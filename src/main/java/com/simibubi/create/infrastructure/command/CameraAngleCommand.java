@@ -12,6 +12,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 
@@ -40,7 +41,7 @@ public class CameraAngleCommand {
 					)
 				).then(Commands.literal("mode")
 					.then(Commands.argument("mode", StringArgument.word())
-						.suggests((ctx, builder) -> {
+						.suggests(((ServerOnlyCustomSuggestion) (server, ctx, builder) -> {
 							String rem = builder.getRemainingLowerCase();
 							for (Mode m : Mode.values()) {
 								String name = m.name().toLowerCase(Locale.ROOT);
@@ -48,7 +49,7 @@ public class CameraAngleCommand {
 									builder.suggest(name);
 							}
 							return builder.buildFuture();
-						})
+						}).toBrigadier())
 						.executes(ctx -> {
 							Mode mode = Mode.valueOf(StringArgument.getString(ctx, "mode").toUpperCase(Locale.ROOT));
 

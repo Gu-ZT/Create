@@ -23,7 +23,10 @@ import com.simibubi.create.foundation.utility.CreatePaths;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 /**
@@ -40,7 +43,7 @@ public class CreateTestCommand {
 		return literal("test")
 			.then(literal("export")
 				.then(argument("path", StringArgument.greedyString())
-					.suggests(CreateTestCommand::getSuggestions)
+					.suggests(((ServerOnlyCustomSuggestion) CreateTestCommand::getSuggestions).toBrigadier())
 					.executes(ctx -> handleExport(
 						ctx.getSource(),
 						ctx.getSource().getLevel(),
@@ -77,7 +80,8 @@ public class CreateTestCommand {
 	}
 
 	// find existing tests and folders for autofill
-	private static CompletableFuture<Suggestions> getSuggestions(CommandContext<CommandSourceStack> context,
+	private static CompletableFuture<Suggestions> getSuggestions(MinecraftServer server,
+																 CommandContext<? extends SuggestionContext> context,
 																 SuggestionsBuilder builder) throws CommandSyntaxException {
 		String path = builder.getRemaining();
 		if (!path.contains("/") || path.contains(".."))
