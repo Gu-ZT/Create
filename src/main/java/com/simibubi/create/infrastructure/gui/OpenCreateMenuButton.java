@@ -7,11 +7,13 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.mutable.MutableObject;
 
 import com.simibubi.create.AllItems;
+import com.simibubi.create.Create;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
 import net.createmod.catnip.gui.ScreenOpener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -20,6 +22,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 import net.neoforged.api.distmarker.Dist;
@@ -29,6 +32,8 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 
 public class OpenCreateMenuButton extends Button.Plain {
 
+	private static final Identifier GOGGLES_TEXTURE = Create.asResource("textures/item/goggles.png");
+
 	public OpenCreateMenuButton(int x, int y) {
 		super(x, y, 20, 20, CommonComponents.EMPTY, OpenCreateMenuButton::click, DEFAULT_NARRATION);
 	}
@@ -36,8 +41,12 @@ public class OpenCreateMenuButton extends Button.Plain {
 	@Override
 	protected void extractContents(GuiGraphicsExtractor graphics) {
 		super.extractContents(graphics);
-		ItemStack icon = AllItems.GOGGLES.asStack();
-		graphics.item(icon, getX() + 2, getY() + 2);
+		if (AllItems.GOGGLES.get().builtInRegistryHolder().areComponentsBound()) {
+			ItemStack icon = AllItems.GOGGLES.asStack();
+			graphics.item(icon, getX() + 2, getY() + 2);
+		} else {
+			graphics.blit(GuiPipeline.TEXTURED, GOGGLES_TEXTURE, getX() + 2, getY() + 2, 0.0F, 0.0F, 16, 16, 16, 16);
+		}
 	}
 
 	public static void click(Button b) {
