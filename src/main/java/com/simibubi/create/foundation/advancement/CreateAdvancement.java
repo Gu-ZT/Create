@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import com.simibubi.create.Create;
@@ -104,10 +105,11 @@ public class CreateAdvancement {
 		for (Consumer<HolderLookup.Provider> deferred : deferredCriteria)
 			deferred.accept(registries);
 
-		if (createBuilder.func != null)
-			createBuilder.icon(createBuilder.func.apply(registries));
+		ItemStack iconStack = createBuilder.func != null
+			? createBuilder.func.apply(registries)
+			: createBuilder.iconSupplier.get();
 
-		ItemStackTemplate iconTemplate = ItemStackTemplate.fromNonEmptyStack(createBuilder.icon);
+		ItemStackTemplate iconTemplate = ItemStackTemplate.fromNonEmptyStack(iconStack);
 		Component titleComponent = Component.translatable(titleKey());
 		Component descComponent = Component.translatable(descriptionKey()).withStyle(s -> s.withColor(0xDBA213));
 
@@ -158,7 +160,8 @@ public class CreateAdvancement {
 		private TaskType type = TaskType.NORMAL;
 		private boolean externalTrigger;
 		private int keyIndex;
-		private ItemStack icon;
+		private Supplier<ItemStack> iconSupplier;
+		private Supplier<ItemLike> iconItem;
 		private Function<Provider, ItemStack> func;
 
 		Builder special(TaskType type) {
@@ -172,15 +175,26 @@ public class CreateAdvancement {
 		}
 
 		Builder icon(ItemProviderEntry<?, ?> item) {
-			return icon(item.asStack());
+			this.iconSupplier = item::asStack;
+			this.iconItem = item::asItem;
+			return this;
 		}
 
 		Builder icon(ItemLike item) {
-			return icon(new ItemStack(item));
+			this.iconSupplier = () -> new ItemStack(item);
+			this.iconItem = () -> item;
+			return this;
 		}
 
 		Builder icon(ItemStack stack) {
-			icon = stack;
+			this.iconSupplier = () -> stack;
+			this.iconItem = stack::getItem;
+			return this;
+		}
+
+		Builder icon(Supplier<ItemStack> supplier) {
+			this.iconSupplier = supplier;
+			this.iconItem = () -> supplier.get().getItem();
 			return this;
 		}
 
@@ -209,16 +223,30 @@ public class CreateAdvancement {
 		}
 
 		Builder whenIconCollected() {
-			return externalTrigger(InventoryChangeTrigger.TriggerInstance.hasItems(icon.getItem()));
+			String key = String.valueOf(keyIndex);
+			deferredCriteria.add(registries -> mcBuilder.addCriterion(key,
+				InventoryChangeTrigger.TriggerInstance.hasItems(iconItem.get())));
+			externalTrigger = true;
+			keyIndex++;
+			return this;
 		}
 
 		Builder whenItemCollected(ItemProviderEntry<?, ?> item) {
-			return whenItemCollected(item.asStack()
-				.getItem());
+			String key = String.valueOf(keyIndex);
+			deferredCriteria.add(registries -> mcBuilder.addCriterion(key,
+				InventoryChangeTrigger.TriggerInstance.hasItems(item.asItem())));
+			externalTrigger = true;
+			keyIndex++;
+			return this;
 		}
 
 		Builder whenItemCollected(ItemLike itemProvider) {
-			return externalTrigger(InventoryChangeTrigger.TriggerInstance.hasItems(itemProvider));
+			String key = String.valueOf(keyIndex);
+			deferredCriteria.add(registries -> mcBuilder.addCriterion(key,
+				InventoryChangeTrigger.TriggerInstance.hasItems(itemProvider)));
+			externalTrigger = true;
+			keyIndex++;
+			return this;
 		}
 
 		Builder whenItemCollected(TagKey<Item> tag) {
@@ -232,7 +260,12 @@ public class CreateAdvancement {
 		}
 
 		Builder awardedForFree() {
-			return externalTrigger(InventoryChangeTrigger.TriggerInstance.hasItems(new ItemLike[] {}));
+			String key = String.valueOf(keyIndex);
+			deferredCriteria.add(registries -> mcBuilder.addCriterion(key,
+				InventoryChangeTrigger.TriggerInstance.hasItems(new ItemLike[] {})));
+			externalTrigger = true;
+			keyIndex++;
+			return this;
 		}
 
 		Builder externalTrigger(Criterion<?> trigger) {

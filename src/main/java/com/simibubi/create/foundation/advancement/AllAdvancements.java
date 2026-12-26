@@ -282,7 +282,7 @@ public class AllAdvancements implements DataProvider {
 
 	// Logistics - Secret
 
-	PACKAGE_CHUTE_THROW = create("package_chute_throw", b -> b.icon(PackageStyles.getDefaultBox())
+	PACKAGE_CHUTE_THROW = create("package_chute_throw", b -> b.icon(PackageStyles::getDefaultBox)
 		.title("Nothing but net")
 		.description("Land your cardboard package throw in an item chute")
 		.after(CARDBOARD_ARMOR)
@@ -361,8 +361,8 @@ public class AllAdvancements implements DataProvider {
 		.description("Lower a Hose Pulley and watch it drain or fill a body of fluid")
 		.after(WATER_SUPPLY)),
 
-	CHOCOLATE_BUCKET = create("chocolate_bucket", b -> b.icon(AllFluids.CHOCOLATE.getBucket()
-			.orElse(Items.AIR))
+	CHOCOLATE_BUCKET = create("chocolate_bucket", b -> b.icon(() -> new ItemStack(AllFluids.CHOCOLATE.getBucket()
+			.orElse(Items.AIR)))
 		.title("A World of Imagination")
 		.description("Obtain a bucket of molten chocolate")
 		.whenIconCollected()
