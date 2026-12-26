@@ -245,11 +245,7 @@ public class ClientEvents {
 		TrackBlockOutline.drawCurveSelection(ms, buffer, camera);
 		TrackTargetingClient.render(ms, buffer, camera);
 		CouplingRenderer.renderAll(ms, buffer, camera);
-		net.minecraft.client.renderer.SubmitNodeStorage couplingStorage = new net.minecraft.client.renderer.SubmitNodeStorage();
-		CarriageCouplingRenderer.renderAll(ms, couplingStorage, camera);
-		net.minecraft.client.renderer.feature.FeatureRenderDispatcher.renderAllFeatures(
-			event.getRenderPass(),
-			Minecraft.getInstance().gameRenderer.featureRenderDispatcher().prepareFrame(couplingStorage));
+		CarriageCouplingRenderer.renderAll(ms, buffer, camera);
 		CreateClient.SCHEMATIC_HANDLER.render(ms, buffer, camera);
 		ChainConveyorInteractionHandler.drawCustomBlockSelection(ms, buffer, camera);
 

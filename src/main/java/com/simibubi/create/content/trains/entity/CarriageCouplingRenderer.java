@@ -4,15 +4,15 @@ import java.util.Collection;
 import java.util.List;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.CreateClient;
 
 import net.createmod.catnip.render.CachedBuffers;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.LightCoordsUtil;
@@ -26,9 +26,11 @@ import net.minecraft.world.phys.Vec3;
 
 public class CarriageCouplingRenderer {
 
-	public static void renderAll(PoseStack ms, SubmitNodeCollector collector, Vec3 camera) {
+	public static void renderAll(PoseStack ms, SuperRenderTypeBuffer buffer, Vec3 camera) {
 		Collection<Train> trains = CreateClient.RAILWAYS.trains.values();
-		RenderType renderType = RenderTypes.solidMovingBlock();
+		if (trains.isEmpty())
+			return;
+		VertexConsumer vb = buffer.getBuffer(RenderTypes.solidMovingBlock());
 		BlockState air = Blocks.AIR.defaultBlockState();
 		float partialTicks = AnimationTickHolder.getPartialTicks();
 		Level level = Minecraft.getInstance().level;
@@ -75,7 +77,7 @@ public class CarriageCouplingRenderer {
 						.rotateYDegrees(-yRot)
 						.rotateXDegrees(xRot)
 						.light(lightCoords)
-						.submitInto(ms, collector, renderType);
+						.renderInto(ms, vb);
 
 					float margin = 3 / 16f;
 					double couplingDistance = train.carriageSpacing.get(i) - 2 * margin
@@ -90,7 +92,7 @@ public class CarriageCouplingRenderer {
 							.scale(1, 1, (float) stretch)
 							.translate(0, 0, j / 4f)
 							.light(lightCoords)
-							.submitInto(ms, collector, renderType);
+							.renderInto(ms, vb);
 					}
 					ms.popPose();
 				}
@@ -105,7 +107,7 @@ public class CarriageCouplingRenderer {
 						.rotateYDegrees(-yRot + 180)
 						.rotateXDegrees(-xRot)
 						.light(lightCoords2)
-						.submitInto(ms, collector, renderType);
+						.renderInto(ms, vb);
 					ms.popPose();
 				}
 
