@@ -2,6 +2,8 @@ package com.simibubi.create.foundation.particle;
 
 import com.mojang.serialization.MapCodec;
 
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
@@ -9,11 +11,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public interface ICustomParticleData<T extends ParticleOptions> {
 
@@ -41,7 +45,14 @@ public interface ICustomParticleData<T extends ParticleOptions> {
 
 	@OnlyIn(Dist.CLIENT)
 	public default ParticleProvider<T> createProvider(ParticleType<T> type) {
-		return getFactory();
+		ParticleProvider<T> factory = getFactory();
+		return new ParticleProvider<>() {
+			@Override
+			public @Nullable Particle createParticle(T options, ClientLevel level, double x, double y, double z,
+				double xSpeed, double ySpeed, double zSpeed, RandomSource random) {
+				return factory.createParticle(options, level, x, y, z, xSpeed, ySpeed, zSpeed, random);
+			}
+		};
 	}
 
 	@OnlyIn(Dist.CLIENT)
