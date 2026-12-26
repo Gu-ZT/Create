@@ -305,6 +305,10 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeInput> {
 		return transitionalItem.getStack();
 	}
 
+	public net.minecraft.world.item.Item getTransitionalItemType() {
+		return transitionalItem.getItem();
+	}
+
 	public record SequencedAssembly(Identifier id, int step, float progress) {
 		public static final Codec<SequencedAssembly> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Identifier.CODEC.fieldOf("id").forGetter(SequencedAssembly::id),

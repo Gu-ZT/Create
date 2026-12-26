@@ -9,6 +9,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.simibubi.create.AllRecipeTypes;
+import com.simibubi.create.foundation.mixin.accessor.ShapedRecipeAccessor;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -45,7 +46,7 @@ public class MechanicalCraftingRecipe extends ShapedRecipe {
 			recipe.group(),
 			recipe.category(),
 			recipe.pattern,
-			ItemStackTemplate.fromNonEmptyStack(recipe.assemble(CraftingInput.EMPTY)),
+			((ShapedRecipeAccessor) recipe).create$getResult(),
 			acceptMirrored
 		);
 	}

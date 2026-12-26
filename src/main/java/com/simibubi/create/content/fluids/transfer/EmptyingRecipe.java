@@ -36,9 +36,10 @@ public class EmptyingRecipe extends StandardProcessingRecipe<SingleRecipeInput> 
 	}
 
 	public FluidStack getResultingFluid() {
-		if (fluidResults.isEmpty())
+		var fluids = getFluidResults();
+		if (fluids.isEmpty())
 			throw new IllegalStateException("Emptying Recipe has no fluid output!");
-		return fluidResults.get(0);
+		return fluids.get(0);
 	}
 
 }

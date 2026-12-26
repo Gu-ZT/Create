@@ -27,6 +27,7 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.FluidStackTemplate;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 public abstract class ProcessingRecipe<I extends RecipeInput, P extends ProcessingRecipeParams> implements Recipe<I> {
 
@@ -93,7 +94,7 @@ public abstract class ProcessingRecipe<I extends RecipeInput, P extends Processi
 				+ getMaxOutputCount() + ").");
 
 		ingredientCount = fluidIngredients.size();
-		outputCount = fluidResults.size();
+		outputCount = !fluidResults.isEmpty() ? fluidResults.size() : params.fluidResultTemplates.size();
 
 		if (ingredientCount > getMaxFluidInputCount())
 			errors.add("Recipe has more fluid inputs (" + ingredientCount + ") than supported ("
@@ -129,6 +130,10 @@ public abstract class ProcessingRecipe<I extends RecipeInput, P extends Processi
 	}
 
 	public NonNullList<FluidStack> getFluidResults() {
+		if (fluidResults.isEmpty() && !params.fluidResultTemplates.isEmpty()) {
+			for (FluidStackTemplate template : params.fluidResultTemplates)
+				fluidResults.add(template.create());
+		}
 		return fluidResults;
 	}
 
