@@ -172,7 +172,6 @@ public class StockKeeperCategoryScreen extends AbstractSimiContainerScreen<Stock
 		if (menu.slotsActive)
 			super.extractRenderState(graphics);
 		else {
-			extractBackground(graphics);
 			for (Renderable widget : this.renderables)
 				widget.extractRenderState(graphics);
 			renderForeground(graphics, mouseX, mouseY, partialTicks);

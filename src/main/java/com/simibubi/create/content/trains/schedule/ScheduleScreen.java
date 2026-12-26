@@ -385,7 +385,6 @@ public class ScheduleScreen extends AbstractSimiContainerScreen<ScheduleMenu> {
 		if (menu.slotsActive)
 			super.extractRenderState(graphics);
 		else {
-			extractBackground(graphics);
 			for (Renderable widget : this.renderables)
 				widget.extractRenderState(graphics);
 			renderForeground(graphics, mouseX, mouseY, partialTicks);
