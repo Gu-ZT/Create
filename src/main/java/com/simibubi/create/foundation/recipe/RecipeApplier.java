@@ -10,7 +10,9 @@ import com.simibubi.create.foundation.item.ItemHelper;
 
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraft.world.level.Level;
 
 public class RecipeApplier {
@@ -36,7 +38,7 @@ public class RecipeApplier {
 			for (int i = 0; i < stackIn.getCount(); i++) {
 				List<ProcessingOutput> outputs =
 					pr instanceof ManualApplicationRecipe mar ? mar.getRollableResults() : pr.getRollableResults();
-				for (ItemStack stack : pr.rollResults(outputs, level.random)) {
+				for (ItemStack stack : pr.rollResults(outputs, level.getRandom())) {
 					for (ItemStack previouslyRolled : stacks) {
 						if (stack.isEmpty())
 							continue;
@@ -53,14 +55,18 @@ public class RecipeApplier {
 
 					stacks.add(stack);
 				}
-				if (returnProcessingRemainder && stackIn.hasCraftingRemainingItem()) {
-					ItemHelper.addToList(stackIn.getCraftingRemainingItem(), stacks);
+				if (returnProcessingRemainder) {
+					ItemStackTemplate remainder = stackIn.getCraftingRemainder();
+					if (remainder != null) {
+						ItemHelper.addToList(remainder.create(), stacks);
+					}
 				}
 
 			}
 		} else {
-			ItemStack out = recipe.getResultItem(level.registryAccess())
-				.copy();
+			ItemStack out = !recipe.display().isEmpty()
+				? recipe.display().getFirst().result().resolveForFirstStack(SlotDisplayContext.fromLevel(level)).copy()
+				: ItemStack.EMPTY;
 			stacks = ItemHelper.multipliedOutput(stackIn, out);
 		}
 

@@ -172,7 +172,7 @@ public class SmartObserverBlockEntity extends SmartBlockEntity implements Cleara
 		if (state.getValue(SmartObserverBlock.POWERED))
 			return;
 		level.setBlockAndUpdate(worldPosition, state.setValue(SmartObserverBlock.POWERED, true));
-		level.updateNeighborsAt(worldPosition, state.getBlock());
+		level.updateNeighborsAt(worldPosition, state.getBlock(), null);
 	}
 
 	private boolean isActive() {
@@ -188,7 +188,7 @@ public class SmartObserverBlockEntity extends SmartBlockEntity implements Cleara
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
-		turnOffTicks = compound.getInt("TurnOff");
+		turnOffTicks = compound.getIntOr("TurnOff", 0);
 	}
 
 	@Override

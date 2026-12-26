@@ -37,9 +37,11 @@ public interface ISyncPersistentData {
 		@Override
 		@OnlyIn(Dist.CLIENT)
 		public void handle(LocalPlayer player) {
-			Entity entityByID = player.clientLevel.getEntity(entityId);
+			Entity entityByID = player.level().getEntity(entityId);
+			if (entityByID == null)
+				return;
 			CompoundTag data = entityByID.getPersistentData();
-			new HashSet<>(data.getAllKeys()).forEach(data::remove);
+			new HashSet<>(data.keySet()).forEach(data::remove);
 			data.merge(readData);
 			if (!(entityByID instanceof ISyncPersistentData))
 				return;

@@ -1,6 +1,5 @@
 package com.simibubi.create.content.kinetics.mechanicalArm;
 
-import net.minecraft.world.ItemInteractionResult;
 
 import org.apache.commons.lang3.mutable.MutableBoolean;
 
@@ -63,8 +62,8 @@ public class ArmBlock extends KineticBlock implements IBE<ArmBlockEntity>, ICogW
 	}
 
 	@Override
-	public void neighborChanged(BlockState state, Level world, BlockPos pos, Block p_220069_4_,
-		BlockPos p_220069_5_, boolean p_220069_6_) {
+	protected void neighborChanged(BlockState state, Level world, BlockPos pos, Block p_220069_4_,
+		net.minecraft.world.level.redstone.@org.jspecify.annotations.Nullable Orientation orientation, boolean p_220069_6_) {
 		withBlockEntityDo(world, pos, ArmBlockEntity::redstoneUpdate);
 	}
 
@@ -84,14 +83,14 @@ public class ArmBlock extends KineticBlock implements IBE<ArmBlockEntity>, ICogW
 	}
 
 	@Override
-	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
 		if (AllItems.GOGGLES.isIn(stack)) {
-			ItemInteractionResult gogglesResult = onBlockEntityUseItemOn(level, pos, ate -> {
+			InteractionResult gogglesResult = onBlockEntityUseItemOn(level, pos, ate -> {
 				if (ate.goggles)
-					return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+					return InteractionResult.TRY_WITH_EMPTY_HAND;
 				ate.goggles = true;
 				ate.notifyUpdate();
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 			});
 			if (gogglesResult.consumesAction())
 				return gogglesResult;
@@ -102,16 +101,16 @@ public class ArmBlock extends KineticBlock implements IBE<ArmBlockEntity>, ICogW
 			if (be.heldItem.isEmpty())
 				return;
 			success.setTrue();
-			if (level.isClientSide)
+			if (level.isClientSide())
 				return;
-			player.getInventory().placeItemBackInInventory(be.heldItem);
+			player.getInventory().placeItemBackInInventory(be.heldItem, net.minecraft.util.Prediction.SERVER_ONLY);
 			be.heldItem = ItemStack.EMPTY;
 			be.phase = Phase.SEARCH_INPUTS;
 			be.setChanged();
 			be.sendData();
 		});
 
-		return success.booleanValue() ? ItemInteractionResult.SUCCESS : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+		return success.booleanValue() ? InteractionResult.SUCCESS : InteractionResult.TRY_WITH_EMPTY_HAND;
 	}
 
 }

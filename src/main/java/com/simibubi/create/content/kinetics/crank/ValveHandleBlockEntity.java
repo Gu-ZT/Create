@@ -36,9 +36,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
-
 public class ValveHandleBlockEntity extends HandCrankBlockEntity {
 
 	public ScrollValueBehaviour angleInput;
@@ -76,9 +73,9 @@ public class ValveHandleBlockEntity extends HandCrankBlockEntity {
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
-		totalUseTicks = compound.getInt("TotalUseTicks");
-		startAngle = compound.getInt("StartAngle");
-		targetAngle = compound.getInt("TargetAngle");
+		totalUseTicks = compound.getIntOr("TotalUseTicks", 0);
+		startAngle = compound.getIntOr("StartAngle", 0);
+		targetAngle = compound.getIntOr("TargetAngle", 0);
 	}
 
 	@Override
@@ -115,7 +112,7 @@ public class ValveHandleBlockEntity extends HandCrankBlockEntity {
 			return false;
 		if (inUse > 0 || cooldown > 0)
 			return false;
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return true;
 
 		// Always overshoot, target will stop early
@@ -143,13 +140,11 @@ public class ValveHandleBlockEntity extends HandCrankBlockEntity {
 	}
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
 	public SuperByteBuffer getRenderedHandle() {
 		return CachedBuffers.block(getBlockState());
 	}
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
 	public boolean shouldRenderShaft() {
 		return false;
 	}
@@ -192,7 +187,7 @@ public class ValveHandleBlockEntity extends HandCrankBlockEntity {
 
 		@Override
 		public void onShortInteract(Player player, InteractionHand hand, Direction side, BlockHitResult hitResult) {
-			if (getWorld().isClientSide)
+			if (getWorld().isClientSide())
 				return;
 			BlockState blockState = blockEntity.getBlockState();
 			if (blockState.getBlock() instanceof ValveHandleBlock vhb)

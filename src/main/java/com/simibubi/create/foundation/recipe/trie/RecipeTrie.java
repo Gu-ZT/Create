@@ -15,6 +15,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.simibubi.create.Create;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
+import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -22,16 +23,16 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.material.Fluid;
 
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class RecipeTrie<R extends Recipe<?>> {
 	private static final int MAX_CACHE_SIZE = Integer.getInteger("create.recipe_trie.max_cache_size", 512);
@@ -52,24 +53,24 @@ public class RecipeTrie<R extends Recipe<?>> {
 		this.universalIngredientId = universalIngredientId;
 	}
 
-	public static @NotNull Set<AbstractVariant> getVariants(@Nullable IItemHandler itemStorage, @Nullable IFluidHandler fluidStorage) {
+	public static @NotNull Set<AbstractVariant> getVariants(@Nullable ResourceHandler<ItemResource> itemStorage, @Nullable ResourceHandler<FluidResource> fluidStorage) {
 		Set<AbstractVariant> variants = new HashSet<>();
 
 		if (itemStorage != null) {
-			for (int slot = 0; slot < itemStorage.getSlots(); slot++) {
-				ItemStack item = itemStorage.getStackInSlot(slot);
-				if (item.isEmpty()) continue;
+			for (int slot = 0; slot < itemStorage.size(); slot++) {
+				ItemResource resource = itemStorage.getResource(slot);
+				if (resource.isEmpty() || itemStorage.getAmountAsLong(slot) <= 0) continue;
 
-				variants.add(new AbstractVariant.AbstractItem(item.getItem()));
+				variants.add(new AbstractVariant.AbstractItem(resource.getItem()));
 			}
 		}
 
 		if (fluidStorage != null) {
-			for (int tank = 0; tank < fluidStorage.getTanks(); tank++) {
-				FluidStack fluid = fluidStorage.getFluidInTank(tank);
-				if (fluid.isEmpty()) continue;
+			for (int tank = 0; tank < fluidStorage.size(); tank++) {
+				FluidResource resource = fluidStorage.getResource(tank);
+				if (resource.isEmpty() || fluidStorage.getAmountAsLong(tank) <= 0) continue;
 
-				variants.add(new AbstractVariant.AbstractFluid(fluid.getFluid()));
+				variants.add(new AbstractVariant.AbstractFluid(resource.getFluid()));
 			}
 		}
 
@@ -183,7 +184,11 @@ public class RecipeTrie<R extends Recipe<?>> {
 		private <R1 extends R> AbstractRecipe<R1> createRecipe(R1 recipe) {
 			Set<AbstractIngredient> ingredients = new HashSet<>();
 
-			for (Ingredient ingredient : recipe.getIngredients()) {
+			List<Ingredient> recipeIngredients = recipe instanceof ProcessingRecipe<?, ?> pr
+				? pr.getIngredients()
+				: recipe.placementInfo().ingredients();
+
+			for (Ingredient ingredient : recipeIngredients) {
 				if (ingredient.isEmpty()) {
 					ingredients.add(AbstractIngredient.Universal.INSTANCE);
 					continue;
@@ -194,9 +199,7 @@ public class RecipeTrie<R extends Recipe<?>> {
 				}
 
 				Set<AbstractVariant> variants = new HashSet<>();
-				for (ItemStack stack : ingredient.getItems()) {
-					variants.add(getOrAssignVariant(stack.getItem()));
-				}
+				ingredient.items().forEach(holder -> variants.add(getOrAssignVariant(holder.value())));
 
 				ingredients.add(new AbstractIngredient(variants));
 			}
@@ -209,8 +212,8 @@ public class RecipeTrie<R extends Recipe<?>> {
 					}
 
 					Set<AbstractVariant> variants = new HashSet<>();
-					for (FluidStack stack : ingredient.getFluids()) {
-						variants.add(getOrAssignVariant(stack.getFluid()));
+					for (Holder<Fluid> holder : ingredient.ingredient().fluids()) {
+						variants.add(getOrAssignVariant(holder.value()));
 					}
 
 					ingredients.add(new AbstractIngredient(variants));

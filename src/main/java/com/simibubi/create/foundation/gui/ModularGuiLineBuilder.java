@@ -11,6 +11,8 @@ import net.createmod.catnip.data.Couple;
 import net.createmod.catnip.data.Pair;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.CommonComponents;
 
 public class ModularGuiLineBuilder {
@@ -62,14 +64,15 @@ public class ModularGuiLineBuilder {
 
 	public ModularGuiLineBuilder addIntegerTextInput(int x, int width, BiConsumer<EditBox, TooltipArea> inputTransform,
 													 String dataKey) {
-		return addTextInput(x, width, inputTransform.andThen((editBox, $) -> editBox.setFilter(s -> {
+		return addTextInput(x, width, inputTransform.andThen((editBox, $) -> editBox.setResponder(s -> {
 			if (s.isEmpty())
-				return true;
+				return;
 			try {
 				Integer.parseInt(s);
-				return true;
 			} catch (NumberFormatException e) {
-				return false;
+				String digits = s.replaceAll("[^0-9-]", "");
+				if (!digits.equals(s))
+					editBox.setValue(digits);
 			}
 		})), dataKey);
 	}
@@ -80,7 +83,7 @@ public class ModularGuiLineBuilder {
 		input.setBordered(false);
 		input.setTextColor(0xffffff);
 		input.setFocused(false);
-		input.mouseClicked(0, 0, 0);
+		input.mouseClicked(new MouseButtonEvent(0, 0, new MouseButtonInfo(0, 0)), false);
 		TooltipArea tooltipArea = new TooltipArea(this.x + x, y - 4, width, 18);
 		inputTransform.accept(input, tooltipArea);
 		target.add(Pair.of(input, dataKey));

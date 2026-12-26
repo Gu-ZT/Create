@@ -1,7 +1,6 @@
 package com.simibubi.create.content.schematics.cannon;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllPartialModels;
@@ -13,11 +12,11 @@ import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRender
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.createmod.ponder.render.VirtualRenderHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -33,11 +32,11 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 
 	@Override
 	protected void renderSafe(SchematicannonBlockEntity blockEntity, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 
 		boolean blocksLaunching = !blockEntity.flyingBlocks.isEmpty();
 		if (blocksLaunching)
-			renderLaunchedBlocks(blockEntity, partialTicks, ms, buffer, light, overlay);
+			renderLaunchedBlocks(blockEntity, partialTicks, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(blockEntity.getLevel()))
 			return;
@@ -54,14 +53,12 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 
 		ms.pushPose();
 
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
-
 		SuperByteBuffer connector = CachedBuffers.partial(AllPartialModels.SCHEMATICANNON_CONNECTOR, state);
 		connector.translate(.5f, 0, .5f);
 		connector.rotate((float) ((yaw + 90) / 180 * Math.PI), Direction.UP);
 		connector.translate(-.5f, 0, -.5f);
 		connector.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 
 		SuperByteBuffer pipe = CachedBuffers.partial(AllPartialModels.SCHEMATICANNON_PIPE, state);
 		pipe.translate(.5f, 15 / 16f, .5f);
@@ -70,7 +67,7 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 		pipe.translate(-.5f, -15 / 16f, -.5f);
 		pipe.translate(0, -recoil / 100, 0);
 		pipe.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 
 		ms.popPose();
 	}
@@ -125,7 +122,7 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 	}
 
 	private static void renderLaunchedBlocks(SchematicannonBlockEntity blockEntity, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 		for (LaunchedItem launched : blockEntity.flyingBlocks) {
 
 			if (launched.ticksRemaining == 0)
@@ -162,8 +159,8 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 			ms.translate(blockLocation.x, blockLocation.y, blockLocation.z);
 
 			ms.translate(.125f, .125f, .125f);
-			ms.mulPose(Axis.YP.rotationDegrees(360 * t));
-			ms.mulPose(Axis.XP.rotationDegrees(360 * t));
+			ms.rotate(Axis.YP.rotationDegrees(360 * t));
+			ms.rotate(Axis.XP.rotationDegrees(360 * t));
 			ms.translate(-.125f, -.125f, -.125f);
 
 			if (launched instanceof ForBlockState) {
@@ -177,17 +174,19 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 				}
 				float scale = .3f;
 				ms.scale(scale, scale, scale);
-				Minecraft.getInstance()
-					.getBlockRenderer()
-					.renderSingleBlock(state, ms, buffer, light, overlay,
-						VirtualRenderHelper.VIRTUAL_DATA, null);
+				CachedBuffers.block(state)
+					.light(light)
+					.overlay(overlay)
+					.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 			} else if (launched instanceof ForEntity) {
 				// Render the item
 				float scale = 1.2f;
 				ms.scale(scale, scale, scale);
+				ItemStackRenderState itemState = new ItemStackRenderState();
 				Minecraft.getInstance()
-					.getItemRenderer()
-					.renderStatic(launched.stack, ItemDisplayContext.GROUND, light, overlay, ms, buffer, blockEntity.getLevel(), 0);
+					.getItemModelResolver()
+					.updateForTopItem(itemState, launched.stack, ItemDisplayContext.GROUND, blockEntity.getLevel(), null, 0);
+				itemState.submit(ms, collector, light, overlay, 0);
 			}
 
 			ms.popPose();
@@ -214,7 +213,7 @@ public class SchematicannonRenderer extends SafeBlockEntityRenderer<Schematicann
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(SchematicannonBlockEntity blockEntity) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 

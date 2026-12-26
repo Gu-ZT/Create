@@ -82,7 +82,7 @@ class SoundScape {
 	}
 
 	public float getVolume() {
-		Entity renderViewEntity = Minecraft.getInstance().cameraEntity;
+		Entity renderViewEntity = Minecraft.getInstance().getCameraEntity();
 		float distanceMultiplier = 0;
 		if (renderViewEntity != null) {
 			double distanceTo = renderViewEntity.position()
@@ -92,7 +92,7 @@ class SoundScape {
 		int soundCount = SoundScapes.getSoundCount(group, pitchGroup);
 		float max = AllConfigs.client().ambientVolumeCap.getF();
 		float argMax = (float) SoundScapes.SOUND_VOLUME_ARG_MAX;
-		return Mth.clamp(soundCount / (argMax * 10f), 0.025f, max) * distanceMultiplier;
+		return Math.clamp(soundCount / (argMax * 10f), 0.025f, max) * distanceMultiplier;
 	}
 
 }

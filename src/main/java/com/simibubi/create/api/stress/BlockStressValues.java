@@ -3,7 +3,7 @@ package com.simibubi.create.api.stress;
 import java.util.function.DoubleSupplier;
 
 import com.simibubi.create.api.registry.SimpleRegistry;
-import com.tterrag.registrate.util.nullness.NonNullConsumer;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
 
 import net.minecraft.world.level.block.Block;
 

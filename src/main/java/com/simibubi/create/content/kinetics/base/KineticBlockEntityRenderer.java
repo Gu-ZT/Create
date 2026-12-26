@@ -1,11 +1,10 @@
 package com.simibubi.create.content.kinetics.base;
 
-import org.apache.commons.lang3.ArrayUtils;
-
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.kinetics.KineticDebugger;
+import com.simibubi.create.content.kinetics.simpleRelays.ICogWheel;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
 
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
@@ -15,43 +14,36 @@ import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.render.SuperByteBufferCache;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Direction.AxisDirection;
-import net.minecraft.util.RandomSource;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-
-import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 public class KineticBlockEntityRenderer<T extends KineticBlockEntity> extends SafeBlockEntityRenderer<T> {
 
 	public static final SuperByteBufferCache.Compartment<BlockState> KINETIC_BLOCK = new SuperByteBufferCache.Compartment<>();
 	public static boolean rainbowMode = false;
 
-	protected static final RenderType[] REVERSED_CHUNK_BUFFER_LAYERS = RenderType.chunkBufferLayers().toArray(RenderType[]::new);
-
-	static {
-		ArrayUtils.reverse(REVERSED_CHUNK_BUFFER_LAYERS);
-	}
-
 	public KineticBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
 	}
 
 	@Override
-	protected void renderSafe(T be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(T be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
 		BlockState state = getRenderedBlockState(be);
 		RenderType type = getRenderType(be, state);
-		renderRotatingBuffer(be, getRotatedModel(be, state), ms, buffer.getBuffer(type), light);
+		renderRotatingBuffer(be, getRotatedModel(be, state), ms, collector, type, light);
 	}
 
 	protected BlockState getRenderedBlockState(T be) {
@@ -59,14 +51,13 @@ public class KineticBlockEntityRenderer<T extends KineticBlockEntity> extends Sa
 	}
 
 	protected RenderType getRenderType(T be, BlockState state) {
-		// TODO: this is not very clean
-		BakedModel model = Minecraft.getInstance()
-			.getBlockRenderer().getBlockModel(state);
-		ChunkRenderTypeSet typeSet = model.getRenderTypes(state, RandomSource.create(42L), ModelData.EMPTY);
-		for (RenderType type : REVERSED_CHUNK_BUFFER_LAYERS)
-			if (typeSet.contains(type))
-				return type;
-		return RenderType.cutoutMipped();
+		BlockStateModel model = Minecraft.getInstance()
+			.getModelManager()
+			.getBlockStateModelSet()
+			.get(state);
+		if (model.hasMaterialFlag(BakedQuad.FLAG_TRANSLUCENT))
+			return RenderTypes.translucentMovingBlock();
+		return RenderTypes.cutoutMovingBlock();
 	}
 
 	protected SuperByteBuffer getRotatedModel(T be, BlockState state) {
@@ -79,9 +70,20 @@ public class KineticBlockEntityRenderer<T extends KineticBlockEntity> extends Sa
 		renderRotatingBuffer(be, superByteBuffer, ms, buffer, light);
 	}
 
+	public static void renderRotatingKineticBlock(KineticBlockEntity be, BlockState renderedState, PoseStack ms,
+												  SubmitNodeCollector collector, RenderType renderType, int light) {
+		SuperByteBuffer superByteBuffer = CachedBuffers.block(KINETIC_BLOCK, renderedState);
+		renderRotatingBuffer(be, superByteBuffer, ms, collector, renderType, light);
+	}
+
 	public static void renderRotatingBuffer(KineticBlockEntity be, SuperByteBuffer superBuffer, PoseStack ms,
 											VertexConsumer buffer, int light) {
 		standardKineticRotationTransform(superBuffer, be, light).renderInto(ms, buffer);
+	}
+
+	public static void renderRotatingBuffer(KineticBlockEntity be, SuperByteBuffer superBuffer, PoseStack ms,
+											SubmitNodeCollector collector, RenderType renderType, int light) {
+		standardKineticRotationTransform(superBuffer, be, light).submitInto(ms, collector, renderType);
 	}
 
 	public static float getAngleForBe(KineticBlockEntity be, final BlockPos pos, Axis axis) {
@@ -124,7 +126,22 @@ public class KineticBlockEntityRenderer<T extends KineticBlockEntity> extends Sa
 	}
 
 	public static float getRotationOffsetForPosition(KineticBlockEntity be, final BlockPos pos, final Axis axis) {
-		return KineticBlockEntityVisual.rotationOffset(be.getBlockState(), axis, pos) + be.getRotationAngleOffset(axis);
+		return rotationOffset(be.getBlockState(), axis, pos) + be.getRotationAngleOffset(axis);
+	}
+
+	public static float rotationOffset(BlockState state, Axis axis, Vec3i pos) {
+		if (shouldOffset(axis, pos)) {
+			return 22.5f;
+		} else {
+			return ICogWheel.isLargeCog(state) ? 11.25f : 0;
+		}
+	}
+
+	public static boolean shouldOffset(Axis axis, Vec3i pos) {
+		int x = (axis == Axis.X) ? 0 : pos.getX();
+		int y = (axis == Axis.Y) ? 0 : pos.getY();
+		int z = (axis == Axis.Z) ? 0 : pos.getZ();
+		return ((x + y + z) % 2) == 0;
 	}
 
 	public static BlockState shaft(Axis axis) {

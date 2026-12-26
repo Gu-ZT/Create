@@ -2,6 +2,7 @@ package com.simibubi.create.infrastructure.command;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.mojang.brigadier.Command;
@@ -18,6 +19,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 
@@ -25,7 +28,7 @@ public class TrainCommand {
 
 	static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("train")
-			.requires(cs -> cs.hasPermission(2))
+			.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
 			.then(Commands.literal("remove")
 				.then(Commands.argument("train", UuidArgument.uuid())
 					.executes(ctx -> runDelete(ctx.getSource(), UuidArgument.getUuid(ctx, "train")))
@@ -77,7 +80,7 @@ public class TrainCommand {
 		}
 
 		ResourceKey<Level> levelKey = presentDimensions.get(0);
-		ServerLevel serverLevel = serverPlayer.getServer().getLevel(levelKey);
+		ServerLevel serverLevel = serverPlayer.level().getServer() != null ? serverPlayer.level().getServer().getLevel(levelKey) : null;
 		Optional<BlockPos> positionInDimension = train.getPositionInDimension(levelKey);
 
 		if (positionInDimension.isEmpty() || serverLevel == null) {
@@ -92,8 +95,10 @@ public class TrainCommand {
 			pos.getX(),
 			pos.getY() + 5,
 			pos.getZ(),
+			Set.of(),
 			serverPlayer.getViewYRot(0),
-			serverPlayer.getViewXRot(0)
+			serverPlayer.getViewXRot(0),
+			false
 		);
 
 		source.sendSuccess(() -> {

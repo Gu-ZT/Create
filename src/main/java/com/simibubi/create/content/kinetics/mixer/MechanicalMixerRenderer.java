@@ -1,7 +1,6 @@
 package com.simibubi.create.content.kinetics.mixer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 
@@ -9,8 +8,9 @@ import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,22 +22,22 @@ public class MechanicalMixerRenderer extends KineticBlockEntityRenderer<Mechanic
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(MechanicalMixerBlockEntity be) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 
 	@Override
-	protected void renderSafe(MechanicalMixerBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(MechanicalMixerBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
 		BlockState blockState = be.getBlockState();
 
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
+		RenderType solid = RenderTypes.solidMovingBlock();
 
 		SuperByteBuffer superBuffer = CachedBuffers.partial(AllPartialModels.SHAFTLESS_COGWHEEL, blockState);
-		standardKineticRotationTransform(superBuffer, be, light).renderInto(ms, vb);
+		standardKineticRotationTransform(superBuffer, be, light).submitInto(ms, collector, solid);
 
 		float renderedHeadOffset = be.getRenderedHeadOffset(partialTicks);
 		float speed = be.getRenderedHeadRotationSpeed(partialTicks);
@@ -47,14 +47,13 @@ public class MechanicalMixerRenderer extends KineticBlockEntityRenderer<Mechanic
 		SuperByteBuffer poleRender = CachedBuffers.partial(AllPartialModels.MECHANICAL_MIXER_POLE, blockState);
 		poleRender.translate(0, -renderedHeadOffset, 0)
 				.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solid);
 
-		VertexConsumer vbCutout = buffer.getBuffer(RenderType.cutoutMipped());
 		SuperByteBuffer headRender = CachedBuffers.partial(AllPartialModels.MECHANICAL_MIXER_HEAD, blockState);
 		headRender.rotateCentered(angle, Direction.UP)
 				.translate(0, -renderedHeadOffset, 0)
 				.light(light)
-				.renderInto(ms, vbCutout);
+				.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 	}
 
 }

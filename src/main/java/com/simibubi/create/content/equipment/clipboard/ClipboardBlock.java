@@ -15,7 +15,6 @@ import com.simibubi.create.content.schematics.requirement.ItemRequirement.Partia
 import org.jetbrains.annotations.NotNull;
 
 import com.google.common.collect.ImmutableList;
-import com.mojang.serialization.MapCodec;
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllShapes;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
@@ -28,6 +27,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.util.Prediction;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -35,8 +36,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -47,6 +48,7 @@ import net.minecraft.world.level.block.state.StateDefinition.Builder;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
@@ -63,8 +65,6 @@ public class ClipboardBlock extends FaceAttachedHorizontalDirectionalBlock
 	implements IBE<ClipboardBlockEntity>, IWrenchable, ProperWaterloggedBlock, SpecialBlockItemRequirement {
 
 	public static final BooleanProperty WRITTEN = BooleanProperty.create("written");
-
-	public static final MapCodec<ClipboardBlock> CODEC = simpleCodec(ClipboardBlock::new);
 
 	public ClipboardBlock(Properties pProperties) {
 		super(pProperties);
@@ -119,7 +119,7 @@ public class ClipboardBlock extends FaceAttachedHorizontalDirectionalBlock
 	@OnlyIn(Dist.CLIENT)
 	private void openScreen(Player player, DataComponentMap components, BlockPos pos) {
 		if (Minecraft.getInstance().player == player)
-			ScreenOpener.open(new ClipboardScreen(player.getInventory().selected, components, pos));
+			ScreenOpener.open(new ClipboardScreen(player.getInventory().getSelectedSlot(), components, pos));
 	}
 
 	@Override
@@ -130,23 +130,23 @@ public class ClipboardBlock extends FaceAttachedHorizontalDirectionalBlock
 	private void breakAndCollect(BlockState pState, Level pLevel, BlockPos pPos, Player pPlayer) {
 		if (pPlayer instanceof FakePlayer)
 			return;
-		if (pLevel.isClientSide)
+		if (pLevel.isClientSide())
 			return;
-		ItemStack cloneItemStack = getCloneItemStack(pLevel, pPos, pState);
+		ItemStack cloneItemStack = getCloneItemStack(pLevel, pPos, pState, false);
 		pLevel.destroyBlock(pPos, false);
 		if (pLevel.getBlockState(pPos) != pState) {
 			Inventory inv = pPlayer.getInventory();
-			ItemStack selected = inv.getSelected();
+			ItemStack selected = inv.getSelectedItem();
 			if (selected.isEmpty()) {
-				inv.setItem(inv.selected, cloneItemStack);
+				inv.setSelectedItem(cloneItemStack);
 			} else {
-				inv.placeItemBackInInventory(cloneItemStack);
+				inv.placeItemBackInInventory(cloneItemStack, Prediction.SERVER_ONLY);
 			}
 		}
 	}
 
 	@Override
-	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
 		return applyComponentsToDropStack(new ItemStack(this), level.getBlockEntity(pos));
 	}
 
@@ -154,7 +154,7 @@ public class ClipboardBlock extends FaceAttachedHorizontalDirectionalBlock
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
 		if (!(level.getBlockEntity(pos) instanceof ClipboardBlockEntity cbe))
 			return state;
-		if (level.isClientSide || player.isCreative())
+		if (level.isClientSide() || player.isCreative())
 			return state;
 		Block.popResource(level, pos, applyComponentsToDropStack(new ItemStack(this), cbe));
 
@@ -185,10 +185,11 @@ public class ClipboardBlock extends FaceAttachedHorizontalDirectionalBlock
 	}
 
 	@Override
-	public BlockState updateShape(BlockState pState, Direction pFacing, BlockState pFacingState, LevelAccessor pLevel,
-		BlockPos pCurrentPos, BlockPos pFacingPos) {
-		updateWater(pLevel, pState, pCurrentPos);
-		return super.updateShape(pState, pFacing, pFacingState, pLevel, pCurrentPos, pFacingPos);
+	protected BlockState updateShape(BlockState pState, LevelReader pLevel, ScheduledTickAccess tickAccess, BlockPos pCurrentPos,
+		Direction pFacing, BlockPos pFacingPos, BlockState pFacingState, RandomSource random) {
+		if (pState.getValue(WATERLOGGED))
+			tickAccess.scheduleTick(pCurrentPos, Fluids.WATER, Fluids.WATER.getTickDelay(pLevel));
+		return super.updateShape(pState, pLevel, tickAccess, pCurrentPos, pFacing, pFacingPos, pFacingState, random);
 	}
 
 	@Override
@@ -199,11 +200,6 @@ public class ClipboardBlock extends FaceAttachedHorizontalDirectionalBlock
 	@Override
 	public BlockEntityType<? extends ClipboardBlockEntity> getBlockEntityType() {
 		return AllBlockEntityTypes.CLIPBOARD.get();
-	}
-
-	@Override
-	protected @NotNull MapCodec<? extends FaceAttachedHorizontalDirectionalBlock> codec() {
-		return CODEC;
 	}
 
 	@Override

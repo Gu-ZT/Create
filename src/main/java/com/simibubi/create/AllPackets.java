@@ -112,10 +112,13 @@ import com.simibubi.create.infrastructure.command.HighlightPacket;
 import com.simibubi.create.infrastructure.debugInfo.ServerDebugInfoPacket;
 
 import net.createmod.catnip.net.base.BasePacketPayload;
-import net.createmod.catnip.net.base.CatnipPacketRegistry;
+import net.createmod.catnip.net.base.ClientboundPacketPayload;
+import net.createmod.catnip.net.base.ServerboundPacketPayload;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public enum AllPackets implements BasePacketPayload.PacketTypeProvider {
 	// Client to Server
@@ -236,27 +239,52 @@ public enum AllPackets implements BasePacketPayload.PacketTypeProvider {
 	CLIENTBOUND_CHAIN_CONVEYOR(ClientboundChainConveyorRidingPacket.class, ClientboundChainConveyorRidingPacket.STREAM_CODEC),
 	SHOP_UPDATE(ShopUpdatePacket.class, ShopUpdatePacket.STREAM_CODEC);;
 
-	private final CatnipPacketRegistry.PacketType<?> type;
+	private final PacketEntry<?> entry;
 
 	<T extends BasePacketPayload> AllPackets(Class<T> clazz, StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
 		String name = this.name().toLowerCase(Locale.ROOT);
-		this.type = new CatnipPacketRegistry.PacketType<>(
+		this.entry = new PacketEntry<>(
 			new CustomPacketPayload.Type<>(Create.asResource(name)),
-			clazz, codec
+			clazz,
+			codec
 		);
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T extends CustomPacketPayload> CustomPacketPayload.Type<T> getType() {
-		return (CustomPacketPayload.Type<T>) this.type.type();
+		return (CustomPacketPayload.Type<T>) this.entry.type();
 	}
 
-	public static void register() {
-		CatnipPacketRegistry packetRegistry = new CatnipPacketRegistry(Create.ID, CreateBuildInfo.VERSION);
+	public static void register(RegisterPayloadHandlersEvent event) {
+		PayloadRegistrar registrar = event.registrar(CreateBuildInfo.VERSION);
 		for (AllPackets packet : AllPackets.values()) {
-			packetRegistry.registerPacket(packet.type);
+			packet.entry.register(registrar);
 		}
-		packetRegistry.registerAllPackets();
+	}
+
+	private record PacketEntry<T extends BasePacketPayload>(
+		CustomPacketPayload.Type<T> type,
+		Class<T> clazz,
+		StreamCodec<? super RegistryFriendlyByteBuf, T> codec
+	) {
+		void register(PayloadRegistrar registrar) {
+			boolean clientbound = ClientboundPacketPayload.class.isAssignableFrom(clazz);
+			boolean serverbound = ServerboundPacketPayload.class.isAssignableFrom(clazz);
+			if (clientbound && serverbound) {
+				registrar.playBidirectional(
+					type,
+					codec,
+					(payload, ctx) -> ((ClientboundPacketPayload) payload).clientHandler(ctx),
+					(payload, ctx) -> ((ServerboundPacketPayload) payload).serverHandler(ctx)
+				);
+			} else if (clientbound) {
+				registrar.playToClient(type, codec, (payload, ctx) -> ((ClientboundPacketPayload) payload).clientHandler(ctx));
+			} else if (serverbound) {
+				registrar.playToServer(type, codec, (payload, ctx) -> ((ServerboundPacketPayload) payload).serverHandler(ctx));
+			} else {
+				throw new IllegalStateException("Packet class " + clazz.getName() + " implements neither ClientboundPacketPayload nor ServerboundPacketPayload");
+			}
+		}
 	}
 }

@@ -5,14 +5,12 @@ import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 
 import com.google.common.base.Joiner;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.simibubi.create.foundation.recipe.IRecipeTypeInfo;
 
-import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -20,16 +18,16 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
 import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
-
-@MethodsReturnNonnullByDefault
-@ParametersAreNonnullByDefault
 public abstract class ProcessingRecipe<I extends RecipeInput, P extends ProcessingRecipeParams> implements Recipe<I> {
 
 	protected P params;
@@ -118,7 +116,6 @@ public abstract class ProcessingRecipe<I extends RecipeInput, P extends Processi
 		return params;
 	}
 
-	@Override
 	public NonNullList<Ingredient> getIngredients() {
 		return ingredients;
 	}
@@ -171,20 +168,18 @@ public abstract class ProcessingRecipe<I extends RecipeInput, P extends Processi
 	// IRecipe<> paperwork
 
 	@Override
-	public ItemStack assemble(I t, HolderLookup.Provider provider) {
-		return getResultItem(provider);
+	public ItemStack assemble(I t) {
+		return getResultItem();
 	}
 
-	@Override
-	public boolean canCraftInDimensions(int width, int height) {
-		return true;
-	}
-
-	@Override
-	public ItemStack getResultItem(HolderLookup.Provider provider) {
+	public ItemStack getResultItem() {
 		return getRollableResults().isEmpty() ? ItemStack.EMPTY
 				: getRollableResults().getFirst()
 				.getStack();
+	}
+
+	public ItemStack getResultItem(HolderLookup.Provider provider) {
+		return getResultItem();
 	}
 
 	@Override
@@ -192,20 +187,37 @@ public abstract class ProcessingRecipe<I extends RecipeInput, P extends Processi
 		return true;
 	}
 
+	@Override
+	public boolean showNotification() {
+		return false;
+	}
+
 	// Processing recipes do not show up in the recipe book
 	@Override
-	public String getGroup() {
+	public String group() {
 		return "processing";
 	}
 
 	@Override
-	public RecipeSerializer<?> getSerializer() {
-		return serializer;
+	public PlacementInfo placementInfo() {
+		return PlacementInfo.NOT_PLACEABLE;
 	}
 
 	@Override
-	public RecipeType<?> getType() {
-		return type;
+	public RecipeBookCategory recipeBookCategory() {
+		return RecipeBookCategories.CRAFTING_MISC;
+	}
+
+	@SuppressWarnings("unchecked")
+	@Override
+	public RecipeSerializer<? extends Recipe<I>> getSerializer() {
+		return (RecipeSerializer<? extends Recipe<I>>) serializer;
+	}
+
+	@SuppressWarnings("unchecked")
+	@Override
+	public RecipeType<? extends Recipe<I>> getType() {
+		return (RecipeType<? extends Recipe<I>>) type;
 	}
 
 	public IRecipeTypeInfo getTypeInfo() {

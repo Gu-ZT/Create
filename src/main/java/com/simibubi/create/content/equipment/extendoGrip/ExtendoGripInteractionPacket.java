@@ -53,10 +53,8 @@ public record ExtendoGripInteractionPacket(InteractionHand hand, int target, Vec
 				return;
 			if (this.hand == null)
 				sender.attack(entityByID);
-			else if (this.point == null)
-				sender.interactOn(entityByID, this.hand);
 			else
-				entityByID.interactAt(sender, this.point, this.hand);
+				sender.interactOn(entityByID, this.hand, this.point != null ? this.point : Vec3.ZERO);
 		}
 	}
 }

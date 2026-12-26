@@ -17,12 +17,13 @@ import net.createmod.catnip.math.VecHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap.Builder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -49,12 +50,12 @@ public class BacktankBlockEntity extends KineticBlockEntity implements Nameable 
 
 	public static Component getDefaultName(BlockState state) {
 		if (AllBlocks.NETHERITE_BACKTANK.has(state)) {
-			AllItems.NETHERITE_BACKTANK.get()
-				.getDescription();
+			return Component.translatable(AllItems.NETHERITE_BACKTANK.get()
+				.getDescriptionId());
 		}
 
-		return AllItems.COPPER_BACKTANK.get()
-			.getDescription();
+		return Component.translatable(AllItems.COPPER_BACKTANK.get()
+			.getDescriptionId());
 	}
 
 	@Override
@@ -87,9 +88,9 @@ public class BacktankBlockEntity extends KineticBlockEntity implements Nameable 
 		}
 
 		int max = BacktankUtil.maxAir(capacityEnchantLevel);
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			Vec3 centerOf = VecHelper.getCenterOf(worldPosition);
-			Vec3 v = VecHelper.offsetRandomly(centerOf, level.random, .65f);
+			Vec3 v = VecHelper.offsetRandomly(centerOf, level.getRandom(), .65f);
 			Vec3 m = centerOf.subtract(v);
 			if (airLevel != max)
 				level.addParticle(new AirParticleData(1, .05f), v.x, v.y, v.z, m.x, m.y, m.z);
@@ -101,13 +102,13 @@ public class BacktankBlockEntity extends KineticBlockEntity implements Nameable 
 
 		int prevComparatorLevel = getComparatorOutput();
 		float abs = Math.abs(getSpeed());
-		int increment = Mth.clamp(((int) abs - 100) / 20, 1, 5);
+		int increment = Math.clamp(((int) abs - 100) / 20, 1, 5);
 		airLevel = Math.min(max, airLevel + increment);
-		if (getComparatorOutput() != prevComparatorLevel && !level.isClientSide)
+		if (getComparatorOutput() != prevComparatorLevel && !level.isClientSide())
 			level.updateNeighbourForOutputSignal(worldPosition, state.getBlock());
 		if (airLevel == max)
 			sendData();
-		airLevelTimer = Mth.clamp((int) (128f - abs / 5f) - 108, 0, 20);
+		airLevelTimer = Math.clamp((int) (128f - abs / 5f) - 108, 0, 20);
 	}
 
 	public int getComparatorOutput() {
@@ -123,7 +124,8 @@ public class BacktankBlockEntity extends KineticBlockEntity implements Nameable 
 		compound.putInt("CapacityEnchantment", capacityEnchantLevel);
 
 		if (this.customName != null)
-			compound.putString("CustomName", Component.Serializer.toJson(this.customName, registries));
+			CatnipCodecUtils.encode(ComponentSerialization.CODEC, registries, this.customName)
+				.ifPresent(tag -> compound.put("CustomName", tag));
 
 		compound.put("Components", CatnipCodecUtils.encode(DataComponentPatch.CODEC, registries, componentPatch)
 			.orElse(new CompoundTag()));
@@ -133,20 +135,20 @@ public class BacktankBlockEntity extends KineticBlockEntity implements Nameable 
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
 		int prev = airLevel;
-		airLevel = compound.getInt("Air");
-		airLevelTimer = compound.getInt("Timer");
-		capacityEnchantLevel = compound.getInt("CapacityEnchantment");
+		airLevel = compound.getIntOr("Air", 0);
+		airLevelTimer = compound.getIntOr("Timer", 0);
+		capacityEnchantLevel = compound.getIntOr("CapacityEnchantment", 0);
 
-		if (compound.contains("CustomName", 8))
-			this.customName = Component.Serializer.fromJson(compound.getString("CustomName"), registries);
+		if (compound.contains("CustomName"))
+			this.customName = CatnipCodecUtils.decode(ComponentSerialization.CODEC, registries, compound.get("CustomName")).orElse(null);
 
-		componentPatch = CatnipCodecUtils.decode(DataComponentPatch.CODEC, registries, compound.getCompound("Components")).orElse(DataComponentPatch.EMPTY);
+		componentPatch = CatnipCodecUtils.decode(DataComponentPatch.CODEC, registries, compound.getCompoundOrEmpty("Components")).orElse(DataComponentPatch.EMPTY);
 		if (prev != 0 && prev != airLevel && airLevel == BacktankUtil.maxAir(capacityEnchantLevel) && clientPacket)
 			playFilledEffect();
 	}
 
 	@Override
-	protected void applyImplicitComponents(DataComponentInput componentInput) {
+	protected void applyImplicitComponents(DataComponentGetter componentInput) {
 		setAirLevel(componentInput.getOrDefault(AllDataComponents.BACKTANK_AIR, 0));
 	}
 

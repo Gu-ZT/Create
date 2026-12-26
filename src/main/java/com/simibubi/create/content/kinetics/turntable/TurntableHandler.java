@@ -39,7 +39,7 @@ public class TurntableHandler {
 		Vec3 offset = mc.player.position().subtract(origin);
 
 		if (offset.length() > 1 / 4f)
-			speed *= (float)Mth.clamp((1 / 2f - offset.length()) * 2, 0, 1);
+			speed *= (float)Math.clamp((1 / 2f - offset.length()) * 2, 0, 1);
 
 		float yRotOffset = speed * deltaTracker.getGameTimeDeltaPartialTick(false);
 		mc.player.setYRot(mc.player.getYRot() - yRotOffset);

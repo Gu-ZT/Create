@@ -9,8 +9,8 @@ import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.data.Iterate;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,7 +24,7 @@ public class GearboxRenderer extends KineticBlockEntityRenderer<GearboxBlockEnti
 	}
 
 	@Override
-	protected void renderSafe(GearboxBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(GearboxBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 			int light, int overlay) {
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
@@ -43,7 +43,7 @@ public class GearboxRenderer extends KineticBlockEntityRenderer<GearboxBlockEnti
 
 			if (be.getSpeed() != 0 && be.hasSource()) {
 				BlockPos source = be.source.subtract(be.getBlockPos());
-				Direction sourceFacing = Direction.getNearest(source.getX(), source.getY(), source.getZ());
+				Direction sourceFacing = Direction.getApproximateNearest(source.getX(), source.getY(), source.getZ());
 				if (sourceFacing.getAxis() == direction.getAxis())
 					angle *= sourceFacing == direction ? 1 : -1;
 				else if (sourceFacing.getAxisDirection() == direction.getAxisDirection())
@@ -54,7 +54,7 @@ public class GearboxRenderer extends KineticBlockEntityRenderer<GearboxBlockEnti
 			angle = angle / 180f * (float) Math.PI;
 
 			kineticRotationTransform(shaft, be, axis, angle, light);
-			shaft.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			shaft.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 		}
 	}
 

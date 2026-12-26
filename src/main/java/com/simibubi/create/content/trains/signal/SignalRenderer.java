@@ -13,11 +13,11 @@ import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -28,7 +28,7 @@ public class SignalRenderer extends SafeBlockEntityRenderer<SignalBlockEntity> {
 	}
 
 	@Override
-	protected void renderSafe(SignalBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(SignalBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
@@ -40,12 +40,12 @@ public class SignalRenderer extends SafeBlockEntityRenderer<SignalBlockEntity> {
 		float renderTime = AnimationTickHolder.getRenderTime(be.getLevel());
 		if (signalState.isRedLight(renderTime))
 			CachedBuffers.partial(AllPartialModels.SIGNAL_ON, blockState)
-				.light(LightTexture.FULL_BLOCK)
-				.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+				.light(LightCoordsUtil.pack(15, 0))
+				.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 		else
 			CachedBuffers.partial(AllPartialModels.SIGNAL_OFF, blockState)
 				.light(light)
-				.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+				.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 
 		BlockPos pos = be.getBlockPos();
 		TrackTargetingBehaviour<SignalBoundary> target = be.edgePoint;
@@ -65,7 +65,7 @@ public class SignalRenderer extends SafeBlockEntityRenderer<SignalBlockEntity> {
 		RenderedTrackOverlayType type =
 			overlayState == OverlayState.DUAL ? RenderedTrackOverlayType.DUAL_SIGNAL : RenderedTrackOverlayType.SIGNAL;
 		TrackTargetingBehaviour.render(level, targetPosition, target.getTargetDirection(), target.getTargetBezier(), ms,
-			buffer, light, overlay, type, 1);
+			collector, light, overlay, type, 1);
 		ms.popPose();
 
 	}

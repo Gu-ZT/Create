@@ -6,6 +6,7 @@ import com.simibubi.create.api.effect.OpenPipeEffectHandler;
 import com.simibubi.create.content.fluids.potion.PotionFluidHandler;
 
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,12 +29,14 @@ public class PotionEffectHandler implements OpenPipeEffectHandler {
 		for (LivingEntity entity : entities) {
 			contents.forEachEffect(effectInstance -> {
 				MobEffect effect = effectInstance.getEffect().value();
-				if (effect.isInstantenous()) {
-					effect.applyInstantenousEffect(null, null, entity, effectInstance.getAmplifier(), 0.5D);
+				if (effect.isInstantaneous()) {
+					if (level instanceof ServerLevel serverLevel) {
+						effect.applyInstantaneousEffect(serverLevel, null, null, entity, effectInstance.getAmplifier(), 0.5D);
+					}
 				} else {
 					entity.addEffect(new MobEffectInstance(effectInstance));
 				}
-			});
+			}, 1.0F);
 		}
 	}
 

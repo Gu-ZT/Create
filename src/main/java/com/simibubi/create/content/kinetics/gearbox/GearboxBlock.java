@@ -30,7 +30,7 @@ public class GearboxBlock extends RotatedPillarKineticBlock implements IBE<Gearb
 
 	@Override
 	public PushReaction getPistonPushReaction(BlockState state) {
-		return PushReaction.PUSH_ONLY;
+		return PushReaction.PUSH;
 	}
 
 	@SuppressWarnings("deprecation")
@@ -42,10 +42,10 @@ public class GearboxBlock extends RotatedPillarKineticBlock implements IBE<Gearb
 	}
 
 	@Override
-	public ItemStack getCloneItemStack(BlockState state, HitResult target, LevelReader level, BlockPos pos,
+	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData,
 			Player player) {
 		if (state.getValue(AXIS).isVertical())
-			return super.getCloneItemStack(state, target, level, pos, player);
+			return super.getCloneItemStack(level, pos, state, includeData, player);
 		return new ItemStack(AllItems.VERTICAL_GEARBOX.get());
 	}
 

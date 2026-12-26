@@ -45,11 +45,13 @@ import net.minecraft.core.Direction.AxisDirection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -60,12 +62,13 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -83,7 +86,6 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
@@ -92,7 +94,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.Tags;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class BeltBlock extends HorizontalKineticBlock
 	implements IBE<BeltBlockEntity>, SpecialBlockItemRequirement, TransformableBlock, ProperWaterloggedBlock {
@@ -133,7 +137,7 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	public ItemStack getCloneItemStack(BlockState state, HitResult target, LevelReader level, BlockPos pos,
+	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData,
 									   Player player) {
 		return AllItems.BELT_CONNECTOR.asStack();
 	}
@@ -150,7 +154,7 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	public void spawnAfterBreak(BlockState state, ServerLevel worldIn, BlockPos pos, ItemStack p_220062_4_, boolean b) {
+	protected void spawnAfterBreak(BlockState state, ServerLevel worldIn, BlockPos pos, ItemStack stack, boolean dropExperience, Entity breaker) {
 		BeltBlockEntity controllerBE = BeltHelper.getControllerBE(worldIn, pos);
 		if (controllerBE != null)
 			controllerBE.getInventory()
@@ -163,8 +167,8 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	public void updateEntityAfterFallOn(BlockGetter worldIn, Entity entityIn) {
-		super.updateEntityAfterFallOn(worldIn, entityIn);
+	public void bounceOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
+		super.bounceOn(worldIn, state, pos, entityIn, fallDistance);
 		BlockPos entityPosition = entityIn.blockPosition();
 		BlockPos beltPos = null;
 
@@ -174,14 +178,17 @@ public class BeltBlock extends HorizontalKineticBlock
 			beltPos = entityPosition.below();
 		if (beltPos == null)
 			return;
-		if (!(worldIn instanceof Level))
-			return;
 
-		entityInside(worldIn.getBlockState(beltPos), (Level) worldIn, beltPos, entityIn);
+		handleEntityInside(worldIn.getBlockState(beltPos), worldIn, beltPos, entityIn);
 	}
 
 	@Override
-	public void entityInside(BlockState state, Level worldIn, BlockPos pos, Entity entityIn) {
+	protected void entityInside(BlockState state, Level worldIn, BlockPos pos, Entity entityIn,
+								InsideBlockEffectApplier effectApplier, boolean isPrecise) {
+		handleEntityInside(state, worldIn, pos, entityIn);
+	}
+
+	private void handleEntityInside(BlockState state, Level worldIn, BlockPos pos, Entity entityIn) {
 		if (!canTransportObjects(state))
 			return;
 		if (entityIn instanceof Player player) {
@@ -199,7 +206,7 @@ public class BeltBlock extends HorizontalKineticBlock
 			return;
 		ItemStack asItem = ItemHelper.fromItemEntity(entityIn);
 		if (!asItem.isEmpty()) {
-			if (worldIn.isClientSide)
+			if (worldIn.isClientSide())
 				return;
 			if (entityIn.getDeltaMovement().y > 0)
 				return;
@@ -210,14 +217,20 @@ public class BeltBlock extends HorizontalKineticBlock
 			if (BeltTunnelInteractionHandler.getTunnelOnPosition(worldIn, pos) != null)
 				return;
 			withBlockEntityDo(worldIn, pos, be -> {
-				IItemHandler handler = worldIn.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
+				ResourceHandler<ItemResource> handler = worldIn.getCapability(Capabilities.Item.BLOCK, pos, state, be, null);
 				if (handler == null)
 					return;
-				ItemStack remainder = handler.insertItem(0, asItem, false);
-				if (remainder.isEmpty())
-					entityIn.discard();
-				else if (entityIn instanceof ItemEntity itemEntity && remainder.getCount() != itemEntity.getItem().getCount())
-					itemEntity.setItem(remainder);
+				try (Transaction tx = Transaction.openRoot()) {
+					int inserted = handler.insert(0, ItemResource.of(asItem), asItem.getCount(), tx);
+					if (inserted > 0) {
+						tx.commit();
+						int remaining = asItem.getCount() - inserted;
+						if (remaining <= 0)
+							entityIn.discard();
+						else if (entityIn instanceof ItemEntity itemEntity)
+							itemEntity.setItem(asItem.copyWithCount(remaining));
+					}
+				}
 			});
 			return;
 		}
@@ -243,22 +256,22 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
 		if (player.isShiftKeyDown() || !player.mayBuild())
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		boolean isWrench = AllItems.WRENCH.isIn(stack);
 		boolean isConnector = AllItems.BELT_CONNECTOR.isIn(stack);
 		boolean isShaft = AllBlocks.SHAFT.isIn(stack);
 		boolean isDye = stack.is(Tags.Items.DYES);
 		boolean hasWater = GenericItemEmptying.emptyItem(level, stack, true)
 			.getFirst()
-			.getFluid()
-			.isSame(Fluids.WATER);
+			.getFluid() == Fluids.WATER;
 		boolean isHand = stack.isEmpty() && hand == InteractionHand.MAIN_HAND;
 
 		if (isDye || hasWater)
-			return onBlockEntityUseItemOn(level, pos,
-				be -> be.applyColor(DyeColor.getColor(stack)) ? ItemInteractionResult.SUCCESS : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION);
+			return getBlockEntityOptional(level, pos)
+				.map(be -> be.applyColor(DyeColor.getColor(stack)) ? InteractionResult.SUCCESS : InteractionResult.TRY_WITH_EMPTY_HAND)
+				.orElse(InteractionResult.TRY_WITH_EMPTY_HAND);
 
 		if (isConnector)
 			return BeltSlicer.useConnector(state, level, pos, player, hand, hitResult, new Feedback());
@@ -267,75 +280,78 @@ public class BeltBlock extends HorizontalKineticBlock
 
 		BeltBlockEntity belt = BeltHelper.getSegmentBE(level, pos);
 		if (belt == null)
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 
 		if (PackageItem.isPackage(stack)) {
 			ItemStack toInsert = stack.copy();
-			IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, belt.getBlockPos(), null);
+			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, belt.getBlockPos(), null);
 			if (handler == null)
-				return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-			ItemStack remainder = handler.insertItem(0, toInsert, false);
-			if (remainder.isEmpty()) {
-				stack.shrink(1);
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.TRY_WITH_EMPTY_HAND;
+			try (Transaction tx = Transaction.openRoot()) {
+				int inserted = handler.insert(0, ItemResource.of(toInsert), toInsert.getCount(), tx);
+				if (inserted == toInsert.getCount()) {
+					tx.commit();
+					stack.shrink(1);
+					return InteractionResult.SUCCESS;
+				}
 			}
 		}
 
 		if (isHand) {
 			BeltBlockEntity controllerBelt = belt.getControllerBE();
 			if (controllerBelt == null)
-				return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-			if (level.isClientSide)
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.TRY_WITH_EMPTY_HAND;
+			if (level.isClientSide())
+				return InteractionResult.SUCCESS;
 			MutableBoolean success = new MutableBoolean(false);
 			controllerBelt.getInventory()
 				.applyToEachWithin(belt.index + .5f, .55f, (transportedItemStack) -> {
 					player.getInventory()
-						.placeItemBackInInventory(transportedItemStack.stack);
+						.placeItemBackInInventory(transportedItemStack.stack, Prediction.SERVER_ONLY);
 					success.setTrue();
 					return TransportedResult.removeItem();
 				});
 			if (success.isTrue())
 				level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, .2f,
-					1f + level.random.nextFloat());
+					1f + level.getRandom().nextFloat());
 		}
 
 		if (isShaft) {
 			if (state.getValue(PART) != BeltPart.MIDDLE)
-				return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-			if (level.isClientSide)
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.TRY_WITH_EMPTY_HAND;
+			if (level.isClientSide())
+				return InteractionResult.SUCCESS;
 			if (!player.isCreative())
 				stack.shrink(1);
 			KineticBlockEntity.switchToBlockState(level, pos, state.setValue(PART, BeltPart.PULLEY));
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
 
 		if (AllBlocks.BRASS_CASING.isIn(stack)) {
 			withBlockEntityDo(level, pos, be -> be.setCasingType(CasingType.BRASS));
 			updateCoverProperty(level, pos, level.getBlockState(pos));
 
-			SoundType soundType = AllBlocks.BRASS_CASING.getDefaultState()
-				.getSoundType(level, pos, player);
-			level.playSound(null, pos, soundType.getPlaceSound(), SoundSource.BLOCKS,
-				(soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
+			BlockSoundSet soundSet = AllBlocks.BRASS_CASING.getDefaultState()
+				.getSounds(level);
+			soundSet.placeSound().ifPresent(sound -> level.playSound(null, pos, sound.value(), SoundSource.BLOCKS,
+				(soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F));
 
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
 
 		if (AllBlocks.ANDESITE_CASING.isIn(stack)) {
 			withBlockEntityDo(level, pos, be -> be.setCasingType(CasingType.ANDESITE));
 			updateCoverProperty(level, pos, level.getBlockState(pos));
 
-			SoundType soundType = AllBlocks.ANDESITE_CASING.getDefaultState()
-				.getSoundType(level, pos, player);
-			level.playSound(null, pos, soundType.getPlaceSound(), SoundSource.BLOCKS,
-				(soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
+			BlockSoundSet soundSet = AllBlocks.ANDESITE_CASING.getDefaultState()
+				.getSounds(level);
+			soundSet.placeSound().ifPresent(sound -> level.playSound(null, pos, sound.value(), SoundSource.BLOCKS,
+				(soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F));
 
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
 
-		return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+		return InteractionResult.TRY_WITH_EMPTY_HAND;
 	}
 
 	@Override
@@ -345,19 +361,19 @@ public class BeltBlock extends HorizontalKineticBlock
 		BlockPos pos = context.getClickedPos();
 
 		if (state.getValue(CASING)) {
-			if (world.isClientSide)
+			if (world.isClientSide())
 				return InteractionResult.SUCCESS;
 			withBlockEntityDo(world, pos, be -> be.setCasingType(CasingType.NONE));
 			return InteractionResult.SUCCESS;
 		}
 
 		if (state.getValue(PART) == BeltPart.PULLEY) {
-			if (world.isClientSide)
+			if (world.isClientSide())
 				return InteractionResult.SUCCESS;
 			KineticBlockEntity.switchToBlockState(world, pos, state.setValue(PART, BeltPart.MIDDLE));
 			if (player != null && !player.isCreative())
 				player.getInventory()
-					.placeItemBackInInventory(AllBlocks.SHAFT.asStack());
+					.placeItemBackInInventory(AllBlocks.SHAFT.asStack(), Prediction.SERVER_ONLY);
 			return InteractionResult.SUCCESS;
 		}
 
@@ -407,11 +423,11 @@ public class BeltBlock extends HorizontalKineticBlock
 
 	@Override
 	public RenderShape getRenderShape(BlockState state) {
-		return state.getValue(CASING) ? RenderShape.MODEL : RenderShape.ENTITYBLOCK_ANIMATED;
+		return state.getValue(CASING) ? RenderShape.MODEL : RenderShape.INVISIBLE;
 	}
 
 	public static void initBelt(Level world, BlockPos pos) {
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return;
 		if (world instanceof ServerLevel && ((ServerLevel) world).getChunkSource()
 			.getGenerator() instanceof DebugLevelSource)
@@ -470,12 +486,10 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	public void onRemove(BlockState state, Level world, BlockPos pos, BlockState newState, boolean isMoving) {
-		super.onRemove(state, world, pos, newState, isMoving);
+	protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel world, BlockPos pos, boolean isMoving) {
+		super.affectNeighborsAfterRemoval(state, world, pos, isMoving);
 
-		if (world.isClientSide)
-			return;
-		if (state.getBlock() == newState.getBlock())
+		if (state.getBlock() == world.getBlockState(pos).getBlock())
 			return;
 		if (isMoving)
 			return;
@@ -509,14 +523,18 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	public BlockState updateShape(BlockState state, Direction side, BlockState p_196271_3_, LevelAccessor world,
-								  BlockPos pos, BlockPos p_196271_6_) {
-		updateWater(world, state, pos);
-		if (side.getAxis()
-			.isHorizontal())
-			updateTunnelConnections(world, pos.above());
-		if (side == Direction.UP)
-			updateCoverProperty(world, pos, state);
+	protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess,
+									 BlockPos pos, Direction side, BlockPos neighborPos, BlockState neighborState,
+									 RandomSource random) {
+		if (state.getValue(WATERLOGGED))
+			scheduledTickAccess.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+		if (level instanceof LevelAccessor world) {
+			if (side.getAxis()
+				.isHorizontal())
+				updateTunnelConnections(world, pos.above());
+			if (side == Direction.UP)
+				updateCoverProperty(world, pos, state);
+		}
 		return state;
 	}
 

@@ -14,8 +14,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -27,7 +28,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class SharedDepotBlockMethods {
 
@@ -35,18 +37,18 @@ public class SharedDepotBlockMethods {
 		return BlockEntityBehaviour.get(worldIn, pos, DepotBehaviour.TYPE);
 	}
 
-	public static ItemInteractionResult onUse(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+	public static InteractionResult onUse(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
 											  InteractionHand hand, BlockHitResult ray) {
 		if (ray.getDirection() != Direction.UP)
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-		if (level.isClientSide)
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
+		if (level.isClientSide())
+			return InteractionResult.SUCCESS;
 
 		DepotBehaviour behaviour = get(level, pos);
 		if (behaviour == null)
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		if (!behaviour.canAcceptItems.get())
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 
 		boolean wasEmptyHanded = stack.isEmpty();
 		boolean shouldntPlaceItem = AllBlocks.MECHANICAL_ARM.isIn(stack);
@@ -54,15 +56,20 @@ public class SharedDepotBlockMethods {
 		ItemStack mainItemStack = behaviour.getHeldItemStack();
 		if (!mainItemStack.isEmpty()) {
 			player.getInventory()
-				.placeItemBackInInventory(mainItemStack);
+				.placeItemBackInInventory(mainItemStack, Prediction.SERVER_ONLY);
 			behaviour.removeHeldItem();
 			level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, .2f,
 				1f + level.getRandom().nextFloat());
 		}
-		ItemStackHandler outputs = behaviour.processingOutputBuffer;
-		for (int i = 0; i < outputs.getSlots(); i++)
-			player.getInventory()
-				.placeItemBackInInventory(outputs.extractItem(i, Item.ABSOLUTE_MAX_STACK_SIZE, false));
+		ItemStacksResourceHandler outputs = behaviour.processingOutputBuffer;
+		for (int i = 0; i < outputs.size(); i++) {
+			int amt = outputs.getAmountAsInt(i);
+			if (amt > 0) {
+				player.getInventory()
+					.placeItemBackInInventory(outputs.getResource(i).toStack(amt), Prediction.SERVER_ONLY);
+				outputs.set(i, ItemResource.EMPTY, 0);
+			}
+		}
 
 		if (!wasEmptyHanded && !shouldntPlaceItem) {
 			TransportedItemStack transported = new TransportedItemStack(stack);
@@ -75,14 +82,14 @@ public class SharedDepotBlockMethods {
 		}
 
 		behaviour.blockEntity.notifyUpdate();
-		return ItemInteractionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
 
 	public static void onLanded(BlockGetter worldIn, Entity entityIn) {
 		ItemStack asItem = ItemHelper.fromItemEntity(entityIn);
 		if (asItem.isEmpty())
 			return;
-		if (entityIn.level().isClientSide)
+		if (entityIn.level().isClientSide())
 			return;
 
 		BlockPos pos = entityIn.blockPosition();
@@ -112,7 +119,7 @@ public class SharedDepotBlockMethods {
 		if (!held.isEmpty())
 			limit = Math.min(limit, held.getMaxStackSize());
 		f = f / limit;
-		return Mth.clamp(Mth.floor(f * 14.0F) + (f > 0 ? 1 : 0), 0, 15);
+		return Math.clamp(Mth.floor(f * 14.0F) + (f > 0 ? 1 : 0), 0, 15);
 	}
 
 }

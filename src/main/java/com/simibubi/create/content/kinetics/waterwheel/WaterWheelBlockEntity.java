@@ -1,5 +1,7 @@
 package com.simibubi.create.content.kinetics.waterwheel;
 
+import net.minecraft.world.InteractionResult;
+
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -25,7 +27,6 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.util.Mth;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -86,21 +87,21 @@ public class WaterWheelBlockEntity extends GeneratingKineticBlockEntity {
 		return (getSize() == 1 ? SMALL_OFFSETS : LARGE_OFFSETS).get(getAxis());
 	}
 
-	public ItemInteractionResult applyMaterialIfValid(ItemStack stack) {
+	public InteractionResult applyMaterialIfValid(ItemStack stack) {
 		if (!(stack.getItem() instanceof BlockItem blockItem))
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		BlockState material = blockItem.getBlock()
 			.defaultBlockState();
 		if (material == this.material)
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		if (!AllBlockTags.WATER_WHEEL_PLANKS.matches(material))
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		if (level.isClientSide() && !isVirtual())
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		this.material = material;
 		notifyUpdate();
 		level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, worldPosition, Block.getId(material));
-		return ItemInteractionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
 
 	protected Axis getAxis() {
@@ -122,7 +123,7 @@ public class WaterWheelBlockEntity extends GeneratingKineticBlockEntity {
 	public void determineAndApplyFlowScore() {
 		Vec3 wheelPlane =
 			Vec3.atLowerCornerOf(new Vec3i(1, 1, 1).subtract(Direction.get(AxisDirection.POSITIVE, getAxis())
-				.getNormal()));
+				.getUnitVec3i()));
 
 		int flowScore = 0;
 		boolean lava = false;
@@ -188,13 +189,13 @@ public class WaterWheelBlockEntity extends GeneratingKineticBlockEntity {
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
-		flowScore = compound.getInt("FlowScore");
+		flowScore = compound.getIntOr("FlowScore", 0);
 
 		BlockState prevMaterial = material;
 		if (!compound.contains("Material"))
 			return;
 
-		material = NbtUtils.readBlockState(blockHolderGetter(), compound.getCompound("Material"));
+		material = NbtUtils.readBlockState(blockHolderGetter(), compound.getCompoundOrEmpty("Material"));
 		if (material.isAir())
 			material = Blocks.SPRUCE_PLANKS.defaultBlockState();
 
@@ -222,7 +223,7 @@ public class WaterWheelBlockEntity extends GeneratingKineticBlockEntity {
 
 	@Override
 	public float getGeneratedSpeed() {
-		return Mth.clamp(flowScore, -1, 1) * 8 / getSize();
+		return Math.clamp(flowScore, -1, 1) * 8 / getSize();
 	}
 
 }

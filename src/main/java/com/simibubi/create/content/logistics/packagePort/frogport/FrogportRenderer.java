@@ -7,12 +7,12 @@ import com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRende
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
@@ -24,7 +24,7 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 
 	@Override
 	protected void renderSafe(FrogportBlockEntity blockEntity, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 		SuperByteBuffer body = CachedBuffers.partial(AllPartialModels.FROGPORT_BODY, blockEntity.getBlockState());
 
 		float yaw = blockEntity.getYaw();
@@ -41,7 +41,7 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 		Vec3 diff = Vec3.ZERO;
 
 		if (blockEntity.addressFilter != null && !blockEntity.addressFilter.isBlank()) {
-            renderNameplateOnHover(blockEntity, Component.literal(blockEntity.addressFilter), 1, ms, buffer, light);
+            renderNameplateOnHover(blockEntity, Component.literal(blockEntity.addressFilter), 1, ms, collector, light);
         }
 
 		if (VisualizationManager.supportsVisualization(blockEntity.getLevel())) {
@@ -56,7 +56,7 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 			tonguePitch = (float) Mth.atan2(diff.y, diff.multiply(1, 0, 1)
 				.length() + (3 / 16f)) * Mth.RAD_TO_DEG;
 			tongueLength = Math.max((float) diff.length(), 1);
-			headPitch = Mth.clamp(tonguePitch * 2, 60, 100);
+			headPitch = Math.clamp(tonguePitch * 2, 60, 100);
 		}
 
 		if (animating) {
@@ -79,7 +79,7 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 				itemDistance = tongueLength;
 			}
 
-			renderPackage(blockEntity, ms, buffer, light, overlay, diff, scale, itemDistance);
+			renderPackage(blockEntity, ms, collector, light, overlay, diff, scale, itemDistance);
 
 		} else {
 			tongueLength = 0;
@@ -99,7 +99,7 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 			.uncenter()
 			.light(light)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 
 		SuperByteBuffer head = CachedBuffers.partial(blockEntity.goggles ? AllPartialModels.FROGPORT_HEAD_GOGGLES : AllPartialModels.FROGPORT_HEAD, blockEntity.getBlockState());
 
@@ -111,9 +111,8 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 			.translateBack(8 / 16f, 10 / 16f, 11 / 16f);
 
 		head.light(light)
-//			.color(color)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 
 		SuperByteBuffer tongue = CachedBuffers.partial(AllPartialModels.FROGPORT_TONGUE, blockEntity.getBlockState());
 
@@ -127,32 +126,16 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 
 		tongue.light(light)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
-
-		// hat
-
-//		SuperByteBuffer hatBuffer = CachedBuffers.partial(AllPartialModels.TRAIN_HAT, blockEntity.getBlockState());
-//		hatBuffer
-//			.translate(8 / 16f, 14 / 16f, 8 / 16f)
-//			.rotateYDegrees(yaw + 180)
-//			.translate(0, 0, -3 / 16f)
-//			.rotateX(-4)
-//			.translateBack(0, 0, -3 / 16f)
-//			.translate(0, 0, 1 / 16f)
-//			.light(light)
-//			.color(color)
-//			.overlay(overlay)
-//			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
-
+			.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 	}
 
-	private void renderPackage(FrogportBlockEntity blockEntity, PoseStack ms, MultiBufferSource buffer, int light,
+	private void renderPackage(FrogportBlockEntity blockEntity, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay, Vec3 diff, float scale, float itemDistance) {
 		if (blockEntity.animatedPackage == null)
 			return;
 		if (scale < 0.45)
 			return;
-		ResourceLocation key = BuiltInRegistries.ITEM.getKey(blockEntity.animatedPackage.getItem());
+		Identifier key = BuiltInRegistries.ITEM.getKey(blockEntity.animatedPackage.getItem());
 		if (key == BuiltInRegistries.ITEM.getDefaultKey())
 			return;
 		SuperByteBuffer rigBuffer =
@@ -173,7 +156,7 @@ public class FrogportRenderer extends SmartBlockEntityRenderer<FrogportBlockEnti
 				.uncenter()
 				.light(light)
 				.overlay(overlay)
-				.renderInto(ms, buffer.getBuffer(RenderType.cutout()));
+				.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 			if (!blockEntity.currentlyDepositing)
 				break;
 		}

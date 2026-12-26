@@ -38,8 +38,8 @@ public class AnalogLeverBlockEntity extends SmartBlockEntity implements IHaveGog
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		state = compound.getInt("State");
-		lastChange = compound.getInt("ChangeTimer");
+		state = compound.getIntOr("State", 0);
+		lastChange = compound.getIntOr("ChangeTimer", 0);
 		clientState.chase(state, 0.2f, Chaser.EXP);
 		super.read(compound, registries, clientPacket);
 	}
@@ -52,7 +52,7 @@ public class AnalogLeverBlockEntity extends SmartBlockEntity implements IHaveGog
 			if (lastChange == 0)
 				updateOutput();
 		}
-		if (level.isClientSide)
+		if (level.isClientSide())
 			clientState.tickChaser();
 	}
 
@@ -73,7 +73,7 @@ public class AnalogLeverBlockEntity extends SmartBlockEntity implements IHaveGog
 	public void changeState(boolean back) {
 		int prevState = state;
 		state += back ? -1 : 1;
-		state = Mth.clamp(state, 0, 15);
+		state = Math.clamp(state, 0, 15);
 		if (prevState != state)
 			lastChange = 15;
 		sendData();

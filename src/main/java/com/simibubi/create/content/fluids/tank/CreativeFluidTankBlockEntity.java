@@ -17,7 +17,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class CreativeFluidTankBlockEntity extends FluidTankBlockEntity {
 
@@ -27,7 +28,7 @@ public class CreativeFluidTankBlockEntity extends FluidTankBlockEntity {
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.FluidHandler.BLOCK,
+				Capabilities.Fluid.BLOCK,
 				AllBlockEntityTypes.CREATIVE_FLUID_TANK.get(),
 				(be, context) -> {
 					if (be.fluidCapability == null)
@@ -49,12 +50,12 @@ public class CreativeFluidTankBlockEntity extends FluidTankBlockEntity {
 
 	public static class CreativeSmartFluidTank extends SmartFluidTank {
 		public static final Codec<CreativeSmartFluidTank> CODEC = RecordCodecBuilder.create(i -> i.group(
-			FluidStack.OPTIONAL_CODEC.fieldOf("fluid").forGetter(FluidTank::getFluid),
-			ExtraCodecs.NON_NEGATIVE_INT.fieldOf("capacity").forGetter(FluidTank::getCapacity)
+			FluidStack.OPTIONAL_CODEC.fieldOf("fluid").forGetter(SmartFluidTank::getFluid),
+			ExtraCodecs.NON_NEGATIVE_INT.fieldOf("capacity").forGetter(SmartFluidTank::getCapacity)
 		).apply(i, (fluid, capacity) -> {
 			CreativeSmartFluidTank tank = new CreativeSmartFluidTank(capacity, $ -> {
 			});
-			tank.setFluid(fluid);
+			tank.setContainedFluid(fluid);
 			return tank;
 		}));
 
@@ -64,29 +65,45 @@ public class CreativeFluidTankBlockEntity extends FluidTankBlockEntity {
 
 		@Override
 		public int getFluidAmount() {
-			return getFluid().isEmpty() ? 0 : getTankCapacity(0);
+			return getFluid().isEmpty() ? 0 : getCapacity();
 		}
 
 		public void setContainedFluid(FluidStack fluidStack) {
-			fluid = fluidStack.copy();
-			if (!fluidStack.isEmpty())
-				fluid.setAmount(getTankCapacity(0));
-			onContentsChanged();
+			if (fluidStack.isEmpty()) {
+				setFluid(FluidStack.EMPTY);
+			} else {
+				setFluid(fluidStack.copyWithAmount(getCapacity()));
+			}
 		}
 
 		@Override
-		public int fill(FluidStack resource, FluidAction action) {
+		public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			return amount;
+		}
+
+		@Override
+		public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			if (index != 0 || resource.isEmpty() || amount <= 0)
+				return 0;
+			FluidResource stored = getResource(0);
+			if (stored.isEmpty() || !stored.equals(resource))
+				return 0;
+			return Math.min(amount, getFluidAmount());
+		}
+
+		@Override
+		public int fill(FluidStack resource, boolean simulate) {
 			return resource.getAmount();
 		}
 
 		@Override
-		public FluidStack drain(FluidStack resource, FluidAction action) {
-			return super.drain(resource, FluidAction.SIMULATE);
+		public FluidStack drain(FluidStack resource, boolean simulate) {
+			return super.drain(resource, true);
 		}
 
 		@Override
-		public FluidStack drain(int maxDrain, FluidAction action) {
-			return super.drain(maxDrain, FluidAction.SIMULATE);
+		public FluidStack drain(int maxDrain, boolean simulate) {
+			return super.drain(maxDrain, true);
 		}
 
 	}

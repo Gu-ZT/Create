@@ -29,7 +29,7 @@ public class ArmAngleTarget {
 			.add(0, ceiling ? -6 / 16f : 6 / 16f, 0);
 		Vec3 clawTarget = target;
 		target = target.add(Vec3.atLowerCornerOf(clawFacing.getOpposite()
-			.getNormal())
+			.getUnitVec3i())
 			.scale(.5f));
 
 		Vec3 diff = target.subtract(origin);
@@ -49,7 +49,7 @@ public class ArmAngleTarget {
 		float b = 15 / 16f; // upper arm length
 		float b2 = b * b;
 		float diffLength =
-			Mth.clamp(Mth.sqrt((float) (diff.y * diff.y + horizontalDistance * horizontalDistance)), 1 / 8f, a + b);
+			Math.clamp(Mth.sqrt((float) (diff.y * diff.y + horizontalDistance * horizontalDistance)), 1 / 8f, a + b);
 		float diffLength2 = diffLength * diffLength;
 
 		float alphaRatio = (-b2 + a2 + diffLength2) / (2 * a * diffLength);

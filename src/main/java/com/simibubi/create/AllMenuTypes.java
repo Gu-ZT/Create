@@ -28,10 +28,10 @@ import com.simibubi.create.content.schematics.table.SchematicTableMenu;
 import com.simibubi.create.content.schematics.table.SchematicTableScreen;
 import com.simibubi.create.content.trains.schedule.ScheduleMenu;
 import com.simibubi.create.content.trains.schedule.ScheduleScreen;
-import com.tterrag.registrate.builders.MenuBuilder.ForgeMenuFactory;
-import com.tterrag.registrate.builders.MenuBuilder.ScreenFactory;
-import com.tterrag.registrate.util.entry.MenuEntry;
-import com.tterrag.registrate.util.nullness.NonNullSupplier;
+import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.ForgeMenuFactory;
+import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.ScreenFactory;
+import dev.anvilcraft.lib.v2.registrum.util.entry.MenuEntry;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;

@@ -9,6 +9,7 @@ import com.simibubi.create.content.fluids.transfer.FillingRecipe;
 import com.simibubi.create.content.fluids.transfer.GenericItemFilling;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -46,12 +47,14 @@ public class FillingBySpout {
 				return requiredFluid.amount();
 		}
 
-		for (RecipeHolder<Recipe<SingleRecipeInput>> recipe : world.getRecipeManager()
-			.getRecipesFor(AllRecipeTypes.FILLING.getType(), input, world)) {
-			FillingRecipe fillingRecipe = (FillingRecipe) recipe.value();
-			SizedFluidIngredient requiredFluid = fillingRecipe.getRequiredFluid();
-			if (requiredFluid.ingredient().test(availableFluid))
-				return requiredFluid.amount();
+		if (world instanceof ServerLevel serverLevel) {
+			for (RecipeHolder<Recipe<SingleRecipeInput>> recipe : serverLevel.recipeAccess().recipeMap()
+				.getRecipesFor(AllRecipeTypes.FILLING.getType(), input, world).toList()) {
+				FillingRecipe fillingRecipe = (FillingRecipe) recipe.value();
+				SizedFluidIngredient requiredFluid = fillingRecipe.getRequiredFluid();
+				if (requiredFluid.ingredient().test(availableFluid))
+					return requiredFluid.amount();
+			}
 		}
 		return GenericItemFilling.getRequiredAmountForItem(world, stack, availableFluid);
 	}
@@ -68,18 +71,20 @@ public class FillingBySpout {
 			.filter(fr -> fr.value().getRequiredFluid()
 					.test(toFill))
 				.orElseGet(() -> {
-					for (RecipeHolder<Recipe<SingleRecipeInput>> recipe : level.getRecipeManager()
-						.getRecipesFor(AllRecipeTypes.FILLING.getType(), input, level)) {
-						FillingRecipe fr = (FillingRecipe) recipe.value();
-						SizedFluidIngredient requiredFluid = fr.getRequiredFluid();
-						if (requiredFluid.test(toFill))
-							return new RecipeHolder<>(recipe.id(), fr);
+					if (level instanceof ServerLevel serverLevel) {
+						for (RecipeHolder<Recipe<SingleRecipeInput>> recipe : serverLevel.recipeAccess().recipeMap()
+							.getRecipesFor(AllRecipeTypes.FILLING.getType(), input, level).toList()) {
+							FillingRecipe fr = (FillingRecipe) recipe.value();
+							SizedFluidIngredient requiredFluid = fr.getRequiredFluid();
+							if (requiredFluid.test(toFill))
+								return new RecipeHolder<>(recipe.id(), fr);
+						}
 					}
 					return null;
 				});
 
 		if (fillingRecipe != null) {
-			List<ItemStack> results = fillingRecipe.value().rollResults(level.random);
+			List<ItemStack> results = fillingRecipe.value().rollResults(level.getRandom());
 			availableFluid.shrink(requiredAmount);
 			stack.shrink(1);
 			return results.isEmpty() ? ItemStack.EMPTY : results.get(0);

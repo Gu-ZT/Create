@@ -7,10 +7,7 @@ import java.util.List;
 
 import net.createmod.catnip.platform.CatnipServices;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.AllSoundEvents;
@@ -23,22 +20,19 @@ import com.simibubi.create.foundation.utility.CreateLang;
 import net.createmod.catnip.lang.FontHelper.Palette;
 import net.createmod.catnip.outliner.Outliner;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.LayeredDraw;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.client.gui.HudLayer;
 
 public class LinkedControllerClientHandler {
 
-	public static final LayeredDraw.Layer OVERLAY = LinkedControllerClientHandler::renderOverlay;
+	public static final HudLayer OVERLAY = LinkedControllerClientHandler::renderOverlay;
 
 	public static Mode MODE = Mode.IDLE;
 	public static int PACKET_RATE = 5;
@@ -137,14 +131,13 @@ public class LinkedControllerClientHandler {
 			return;
 		}
 
-		if (mc.screen != null) {
+		if (mc.gui.screen() != null) {
 			MODE = Mode.IDLE;
 			onReset();
 			return;
 		}
 
-		if (InputConstants.isKeyDown(mc.getWindow()
-			.getWindow(), GLFW.GLFW_KEY_ESCAPE)) {
+		if (InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) {
 			MODE = Mode.IDLE;
 			onReset();
 			return;
@@ -212,21 +205,18 @@ public class LinkedControllerClientHandler {
 		controls.forEach(kb -> kb.setDown(false));
 	}
 
-	public static void renderOverlay(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+	public static void renderOverlay(GuiGraphicsExtractor guiGraphics) {
 		int width1 = guiGraphics.guiWidth();
-									 int height1 = guiGraphics.guiHeight();
+		int height1 = guiGraphics.guiHeight();
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui)
+		if (mc.gui.hud.isHidden())
 			return;
 
 		if (MODE != Mode.BIND)
 			return;
 
-		PoseStack poseStack = guiGraphics.pose();
-		poseStack.pushPose();
-		Screen tooltipScreen = new Screen(CommonComponents.EMPTY) {
-		};
-		tooltipScreen.init(mc, width1, height1);
+		var poseStack = guiGraphics.pose();
+		poseStack.pushMatrix();
 
 		Object[] keys = new Object[6];
 		List<KeyMapping> controls = ControlsUtil.getControls();
@@ -249,10 +239,9 @@ public class LinkedControllerClientHandler {
 		int x = (width1 / 3) - width / 2;
 		int y = height1 - height - 24;
 
-		// TODO
-		guiGraphics.renderComponentTooltip(Minecraft.getInstance().font, list, x, y);
+		guiGraphics.setComponentTooltipForNextFrame(Minecraft.getInstance().font, list, x, y);
 
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
 	public enum Mode {

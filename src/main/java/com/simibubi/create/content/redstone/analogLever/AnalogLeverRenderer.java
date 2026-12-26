@@ -1,7 +1,6 @@
 package com.simibubi.create.content.redstone.analogLever;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
 
@@ -10,8 +9,8 @@ import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.theme.Color;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,15 +22,13 @@ public class AnalogLeverRenderer extends SafeBlockEntityRenderer<AnalogLeverBloc
 	}
 
 	@Override
-	protected void renderSafe(AnalogLeverBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(AnalogLeverBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
 		BlockState leverState = be.getBlockState();
 		float state = be.clientState.getValue(partialTicks);
-
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
 
 		// Handle
 		SuperByteBuffer handle = CachedBuffers.partial(AllPartialModels.ANALOG_LEVER_HANDLE, leverState);
@@ -40,14 +37,14 @@ public class AnalogLeverRenderer extends SafeBlockEntityRenderer<AnalogLeverBloc
 				.rotate(angle, Direction.EAST)
 				.translate(-1 / 2f, -1 / 16f, -1 / 2f);
 		handle.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 
 		// Indicator
 		int color = Color.mixColors(0x2C0300, 0xCD0000, state / 15f);
 		SuperByteBuffer indicator = transform(CachedBuffers.partial(AllPartialModels.ANALOG_LEVER_INDICATOR, leverState), leverState);
 		indicator.light(light)
 				.color(color)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 	private SuperByteBuffer transform(SuperByteBuffer buffer, BlockState leverState) {

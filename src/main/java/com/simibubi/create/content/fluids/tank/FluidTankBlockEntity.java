@@ -25,7 +25,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -36,19 +35,16 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
-import net.neoforged.neoforge.fluids.IFluidTank;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation, IMultiBlockEntityContainer.Fluid {
 
 	private static final int MAX_SIZE = 3;
 
-	protected IFluidHandler fluidCapability;
+	protected ResourceHandler<FluidResource> fluidCapability;
 	protected boolean forceFluidLevelUpdate;
-	protected FluidTank tankInventory;
+	protected SmartFluidTank tankInventory;
 	protected BlockPos controller;
 	protected BlockPos lastKnownPos;
 	protected boolean updateConnectivity;
@@ -82,7 +78,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.FluidHandler.BLOCK,
+				Capabilities.Fluid.BLOCK,
 				AllBlockEntityTypes.FLUID_TANK.get(),
 				(be, context) -> {
 					if (be.fluidCapability == null)
@@ -98,7 +94,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
 	protected void updateConnectivity() {
 		updateConnectivity = false;
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		if (!isController())
 			return;
@@ -155,7 +151,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 	public void initialize() {
 		super.initialize();
 		sendData();
-		if (level.isClientSide)
+		if (level.isClientSide())
 			invalidateRenderBoundingBox();
 	}
 
@@ -168,10 +164,10 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 		if (!hasLevel())
 			return;
 
-		FluidType attributes = newFluidStack.getFluid()
-			.getFluidType();
-		int luminosity = (int) (attributes.getLightLevel(newFluidStack) / 1.2f);
-		boolean reversed = attributes.isLighterThanAir();
+		int luminosity = (int) (newFluidStack.getFluid()
+			.getExtendedProperties()
+			.getLightEmission() / 1.2f);
+		boolean reversed = false;
 		int maxY = (int) ((getFillState() * height) + 1);
 
 		for (int yOffset = 0; yOffset < height; yOffset++) {
@@ -193,7 +189,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 			}
 		}
 
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			setChanged();
 			sendData();
 		}
@@ -207,7 +203,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 	}
 
 	protected void setLuminosity(int luminosity) {
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		if (this.luminosity == luminosity)
 			return;
@@ -230,12 +226,12 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 		tankInventory.setCapacity(blocks * getCapacityMultiplier());
 		int overflow = tankInventory.getFluidAmount() - tankInventory.getCapacity();
 		if (overflow > 0)
-			tankInventory.drain(overflow, FluidAction.EXECUTE);
+			tankInventory.drain(overflow, false);
 		forceFluidLevelUpdate = true;
 	}
 
 	public void removeController(boolean keepFluids) {
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		updateConnectivity = true;
 		if (!keepFluids)
@@ -355,7 +351,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
 	@Override
 	public void setController(BlockPos controller) {
-		if (level.isClientSide && !isVirtual())
+		if (level.isClientSide() && !isVirtual())
 			return;
 		if (controller.equals(this.controller))
 			return;
@@ -370,9 +366,9 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 		invalidateCapabilities();
 	}
 
-	private IFluidHandler handlerForCapability() {
+	private ResourceHandler<FluidResource> handlerForCapability() {
 		return isController() ? (boiler.isActive() ? boiler.createHandler() : tankInventory)
-				: ((getControllerBE() != null) ? getControllerBE().handlerForCapability() : new FluidTank(0));
+				: ((getControllerBE() != null) ? getControllerBE().handlerForCapability() : new SmartFluidTank(0, null));
 	}
 
 	@Override
@@ -397,6 +393,13 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 	}
 
 	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		setRemoved();
+		ConnectivityHandler.splitMulti(this);
+	}
+
+	@Override
 	public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
 		FluidTankBlockEntity controllerBE = getControllerBE();
 		if (controllerBE == null)
@@ -404,7 +407,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 		if (controllerBE.boiler.addToGoggleTooltip(tooltip, isPlayerSneaking, controllerBE.getTotalTankSize()))
 			return true;
 		return containedFluidTooltip(tooltip, isPlayerSneaking,
-			level.getCapability(Capabilities.FluidHandler.BLOCK, controllerBE.getBlockPos(), null));
+			level.getCapability(Capabilities.Fluid.BLOCK, controllerBE.getBlockPos(), null));
 	}
 
 	@Override
@@ -417,7 +420,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 		int prevLum = luminosity;
 
 		updateConnectivity = compound.contains("Uninitialized");
-		luminosity = compound.getInt("Luminosity");
+		luminosity = compound.getIntOr("Luminosity", 0);
 
 		lastKnownPos = null;
 		if (compound.contains("LastKnownPos"))
@@ -428,17 +431,17 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 			controller = NBTHelper.readBlockPos(compound, "Controller");
 
 		if (isController()) {
-			window = compound.getBoolean("Window");
-			width = compound.getInt("Size");
-			height = compound.getInt("Height");
+			window = compound.getBooleanOr("Window", false);
+			width = compound.getIntOr("Size", 1);
+			height = compound.getIntOr("Height", 1);
 			tankInventory.setCapacity(getTotalTankSize() * getCapacityMultiplier());
 
-			tankInventory.readFromNBT(registries, compound.getCompound("TankContent"));
+			tankInventory.readFromNBT(registries, compound.getCompoundOrEmpty("TankContent"));
 			if (tankInventory.getSpace() < 0)
-				tankInventory.drain(-tankInventory.getSpace(), FluidAction.EXECUTE);
+				tankInventory.drain(-tankInventory.getSpace(), false);
 		}
 
-		boiler.read(compound.getCompound("Boiler"), width * width * height);
+		boiler.read(compound.getCompoundOrEmpty("Boiler"), width * width * height);
 
 		if (compound.contains("ForceFluidLevel") || fluidLevel == null)
 			fluidLevel = LerpedFloat.linear()
@@ -483,9 +486,9 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 			compound.putBoolean("Uninitialized", true);
 		compound.put("Boiler", boiler.write());
 		if (lastKnownPos != null)
-			compound.put("LastKnownPos", NbtUtils.writeBlockPos(lastKnownPos));
+			NBTHelper.writeBlockPos(compound, "LastKnownPos", lastKnownPos);
 		if (!isController())
-			compound.put("Controller", NbtUtils.writeBlockPos(controller));
+			NBTHelper.writeBlockPos(compound, "Controller", controller);
 		if (isController()) {
 			compound.putBoolean("Window", window);
 			compound.put("TankContent", tankInventory.writeToNBT(registries, new CompoundTag()));
@@ -518,7 +521,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 		registerAwardables(behaviours, AllAdvancements.STEAM_ENGINE_MAXED, AllAdvancements.PIPE_ORGAN);
 	}
 
-	public FluidTank getTankInventory() {
+	public SmartFluidTank getTankInventory() {
 		return tankInventory;
 	}
 
@@ -640,7 +643,7 @@ public class FluidTankBlockEntity extends SmartBlockEntity implements IHaveGoggl
 	}
 
 	@Override
-	public IFluidTank getTank(int tank) {
+	public SmartFluidTank getTank(int tank) {
 		return tankInventory;
 	}
 

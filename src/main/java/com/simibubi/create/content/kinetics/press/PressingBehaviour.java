@@ -23,8 +23,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -71,15 +72,14 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 
 	@Override
 	public void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		running = compound.getBoolean("Running");
-		mode = Mode.values()[compound.getInt("Mode")];
-		finished = compound.getBoolean("Finished");
-		prevRunningTicks = runningTicks = compound.getInt("Ticks");
+		running = compound.getBooleanOr("Running", false);
+		mode = Mode.values()[compound.getIntOr("Mode", 0)];
+		finished = compound.getBooleanOr("Finished", false);
+		prevRunningTicks = runningTicks = compound.getIntOr("Ticks", 0);
 		super.read(compound, registries, clientPacket);
 
 		if (clientPacket) {
-			NBTHelper.iterateCompoundList(compound.getList("ParticleItems", Tag.TAG_COMPOUND),
-				c -> particleItems.add(ItemStack.parseOptional(registries, c)));
+			particleItems.addAll(NBTHelper.readItemList(compound.getListOrEmpty("ParticleItems"), registries));
 			spawnParticles();
 		}
 	}
@@ -93,7 +93,7 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 		super.write(compound, registries, clientPacket);
 
 		if (clientPacket) {
-			compound.put("ParticleItems", NBTHelper.writeCompoundList(particleItems, s -> (CompoundTag) s.saveOptional(registries)));
+			compound.put("ParticleItems", NBTHelper.writeItemList(particleItems, registries));
 			particleItems.clear();
 		}
 	}
@@ -104,8 +104,8 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 		int runningTicks = Math.abs(this.runningTicks);
 		float ticks = Mth.lerp(partialTicks, prevRunningTicks, runningTicks);
 		if (runningTicks < (CYCLE * 2) / 3)
-			return (float) Mth.clamp(Math.pow(ticks / CYCLE * 2, 3), 0, 1);
-		return Mth.clamp((CYCLE - ticks) / CYCLE * 3, 0, 1);
+			return (float) Math.clamp(Math.pow(ticks / CYCLE * 2, 3), 0, 1);
+		return Math.clamp((CYCLE - ticks) / CYCLE * 3, 0, 1);
 	}
 
 	public void start(Mode mode) {
@@ -133,7 +133,7 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 		BlockPos worldPosition = getPos();
 
 		if (!running || level == null) {
-			if (level != null && !level.isClientSide) {
+			if (level != null && !level.isClientSide()) {
 
 				if (specifics.getKineticSpeed() == 0)
 					return;
@@ -163,7 +163,7 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 			return;
 		}
 
-		if (level.isClientSide && runningTicks == -CYCLE / 2) {
+		if (level.isClientSide() && runningTicks == -CYCLE / 2) {
 			prevRunningTicks = CYCLE / 2;
 			return;
 		}
@@ -175,17 +175,17 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 				applyOnBasin();
 
 			if (level.getBlockState(worldPosition.below(2))
-				.getSoundType() == SoundType.WOOL)
+				.getSounds().filter(BlockSoundSets.WOOL::equals).isPresent())
 				AllSoundEvents.MECHANICAL_PRESS_ACTIVATION_ON_BELT.playOnServer(level, worldPosition);
 			else
 				AllSoundEvents.MECHANICAL_PRESS_ACTIVATION.playOnServer(level, worldPosition, .5f,
 					.75f + (Math.abs(specifics.getKineticSpeed()) / 1024f));
 
-			if (!level.isClientSide)
+			if (!level.isClientSide())
 				blockEntity.sendData();
 		}
 
-		if (!level.isClientSide && runningTicks > CYCLE) {
+		if (!level.isClientSide() && runningTicks > CYCLE) {
 			finished = true;
 			running = false;
 			particleItems.clear();
@@ -199,14 +199,14 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 		if (prevRunningTicks < CYCLE / 2 && runningTicks >= CYCLE / 2) {
 			runningTicks = CYCLE / 2;
 			// Pause the ticks until a packet is received
-			if (level.isClientSide && !blockEntity.isVirtual())
+			if (level.isClientSide() && !blockEntity.isVirtual())
 				runningTicks = -(CYCLE / 2);
 		}
 	}
 
 	protected void applyOnBasin() {
 		Level level = getWorld();
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		particleItems.clear();
 		if (specifics.tryProcessInBasin(false))
@@ -221,7 +221,7 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 
 		particleItems.clear();
 
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 
 		for (Entity entity : level.getEntities(null, bb)) {
@@ -242,7 +242,7 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 		float speed = specifics.getKineticSpeed();
 		if (speed == 0)
 			return 0;
-		return (int) Mth.lerp(Mth.clamp(Math.abs(speed) / 512f, 0, 1), 1, 60);
+		return (int) Mth.lerp(Math.clamp(Math.abs(speed) / 512f, 0, 1), 1, 60);
 	}
 
 	protected void spawnParticles() {
@@ -270,25 +270,26 @@ public class PressingBehaviour extends BeltProcessingBehaviour {
 
 	public void makePressingParticleEffect(Vec3 pos, ItemStack stack, int amount) {
 		Level level = getWorld();
-		if (level == null || !level.isClientSide)
+		if (level == null || !level.isClientSide())
 			return;
 		for (int i = 0; i < amount; i++) {
-			Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, level.random, .125f)
+			Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, level.getRandom(), .125f)
 				.multiply(1, 0, 1);
 			motion = motion.add(0, amount != 1 ? 0.125f : 1 / 16f, 0);
-			level.addParticle(new ItemParticleOption(ParticleTypes.ITEM, stack), pos.x, pos.y - .25f, pos.z, motion.x,
-				motion.y, motion.z);
+			if (!stack.isEmpty())
+				level.addParticle(new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(stack)), pos.x, pos.y - .25f, pos.z, motion.x,
+					motion.y, motion.z);
 		}
 	}
 
 	public void makeCompactingParticleEffect(Vec3 pos, ItemStack stack) {
 		Level level = getWorld();
-		if (level == null || !level.isClientSide)
+		if (level == null || !level.isClientSide() || stack.isEmpty())
 			return;
 		for (int i = 0; i < 20; i++) {
-			Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, level.random, .175f)
+			Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, level.getRandom(), .175f)
 				.multiply(1, 0, 1);
-			level.addParticle(new ItemParticleOption(ParticleTypes.ITEM, stack), pos.x, pos.y, pos.z, motion.x,
+			level.addParticle(new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(stack)), pos.x, pos.y, pos.z, motion.x,
 				motion.y + .25f, motion.z);
 		}
 	}

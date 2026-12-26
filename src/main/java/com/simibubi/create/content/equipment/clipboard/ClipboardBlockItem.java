@@ -14,15 +14,14 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -40,40 +39,39 @@ public class ClipboardBlockItem extends BlockItem implements SupportsItemCopying
 			return InteractionResult.PASS;
 		if (player.isShiftKeyDown())
 			return super.useOn(context);
-		return use(context.getLevel(), player, context.getHand()).getResult();
+		return use(context.getLevel(), player, context.getHand());
 	}
 
 	@Override
-	protected boolean updateCustomBlockEntityTag(BlockPos pPos, Level pLevel, Player pPlayer, ItemStack pStack,
-		BlockState pState) {
-		if (pLevel.isClientSide())
-			return false;
-		if (!(pLevel.getBlockEntity(pPos) instanceof ClipboardBlockEntity cbe))
-			return false;
-		cbe.notifyUpdate();
-		return true;
+	protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
+		boolean placed = super.placeBlock(context, state);
+		if (placed && !context.getLevel().isClientSide()
+			&& context.getLevel().getBlockEntity(context.getClickedPos()) instanceof ClipboardBlockEntity cbe) {
+			cbe.notifyUpdate();
+		}
+		return placed;
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
+	public InteractionResult use(Level world, Player player, InteractionHand hand) {
 		ItemStack heldItem = player.getItemInHand(hand);
 		if (hand == InteractionHand.OFF_HAND)
-			return InteractionResultHolder.pass(heldItem);
+			return InteractionResult.PASS;
 
 		player.getCooldowns()
-			.addCooldown(heldItem.getItem(), 10);
-		if (world.isClientSide)
+			.addCooldown(heldItem, 10);
+		if (world.isClientSide())
 			CatnipServices.PLATFORM.executeOnClientOnly(() -> () -> openScreen(player, heldItem.getComponents()));
 		ClipboardContent content = heldItem.getOrDefault(AllDataComponents.CLIPBOARD_CONTENT, ClipboardContent.EMPTY);
 		heldItem.set(AllDataComponents.CLIPBOARD_CONTENT, content.setType(ClipboardType.EDITING));
 
-		return InteractionResultHolder.success(heldItem);
+		return InteractionResult.SUCCESS;
 	}
 
 	@OnlyIn(Dist.CLIENT)
 	private void openScreen(Player player, DataComponentMap components) {
 		if (Minecraft.getInstance().player == player)
-			ScreenOpener.open(new ClipboardScreen(player.getInventory().selected, components, null));
+			ScreenOpener.open(new ClipboardScreen(player.getInventory().getSelectedSlot(), components, null));
 	}
 
 	public void registerModelOverrides() {

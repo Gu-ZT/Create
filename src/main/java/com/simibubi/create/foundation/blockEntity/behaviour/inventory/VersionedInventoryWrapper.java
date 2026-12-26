@@ -2,21 +2,33 @@ package com.simibubi.create.foundation.blockEntity.behaviour.inventory;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-public class VersionedInventoryWrapper implements IItemHandlerModifiable {
+public class VersionedInventoryWrapper extends DelegatingResourceHandler<ItemResource> {
 
 	public static final AtomicInteger idGenerator = new AtomicInteger();
 
-	private IItemHandlerModifiable inventory;
 	private int version;
-	private int id;
+	private final int id;
+	private final SnapshotJournal<Integer> versionJournal = new SnapshotJournal<>() {
+		@Override
+		protected Integer createSnapshot() {
+			return version;
+		}
 
-	public VersionedInventoryWrapper(IItemHandlerModifiable inventory) {
+		@Override
+		protected void revertToSnapshot(Integer snapshot) {
+			version = snapshot;
+		}
+	};
+
+	public VersionedInventoryWrapper(ResourceHandler<ItemResource> inventory) {
+		super(inventory);
 		this.id = idGenerator.getAndIncrement();
-		this.inventory = inventory;
 		this.version = 0;
 	}
 
@@ -32,61 +44,44 @@ public class VersionedInventoryWrapper implements IItemHandlerModifiable {
 		return id;
 	}
 
-	//
-
 	@Override
-	public int getSlots() {
-		return inventory.getSlots();
-	}
-
-	@Override
-	public int getSlotLimit(int slot) {
-		return inventory.getSlotLimit(slot);
-	}
-
-	@Override
-	public boolean isItemValid(int slot, ItemStack stack) {
-		return inventory.isItemValid(slot, stack);
-	}
-
-	@Override
-	public ItemStack getStackInSlot(int slot) {
-		return inventory.getStackInSlot(slot);
-	}
-
-	//
-
-	@Override
-	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-		int count = stack.getCount();
-		ItemStack result = inventory.insertItem(slot, stack, simulate);
-		if (!simulate && count != result.getCount())
+	public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		int inserted = super.insert(index, resource, amount, transaction);
+		if (inserted > 0) {
+			versionJournal.updateSnapshots(transaction);
 			incrementVersion();
-		return result;
-	}
-
-	@Override
-	public ItemStack extractItem(int slot, int amount, boolean simulate) {
-		ItemStack result = inventory.extractItem(slot, amount, simulate);
-		if (!simulate && !result.isEmpty())
-			incrementVersion();
-		return result;
-	}
-
-	@Override
-	public void setStackInSlot(int slot, ItemStack stack) {
-		ItemStack previousItem = inventory.getStackInSlot(slot);
-		inventory.setStackInSlot(slot, stack);
-
-		if (stack.isEmpty() == previousItem.isEmpty()) {
-			if (stack.isEmpty())
-				return;
-			if (ItemStack.isSameItemSameComponents(stack, previousItem)
-				&& stack.getCount() == previousItem.getCount())
-				return;
 		}
+		return inserted;
+	}
 
-		incrementVersion();
+	@Override
+	public int insert(ItemResource resource, int amount, TransactionContext transaction) {
+		int inserted = super.insert(resource, amount, transaction);
+		if (inserted > 0) {
+			versionJournal.updateSnapshots(transaction);
+			incrementVersion();
+		}
+		return inserted;
+	}
+
+	@Override
+	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		int extracted = super.extract(index, resource, amount, transaction);
+		if (extracted > 0) {
+			versionJournal.updateSnapshots(transaction);
+			incrementVersion();
+		}
+		return extracted;
+	}
+
+	@Override
+	public int extract(ItemResource resource, int amount, TransactionContext transaction) {
+		int extracted = super.extract(resource, amount, transaction);
+		if (extracted > 0) {
+			versionJournal.updateSnapshots(transaction);
+			incrementVersion();
+		}
+		return extracted;
 	}
 
 }

@@ -18,11 +18,11 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class ItemVaultItem extends BlockItem {
@@ -41,22 +41,25 @@ public class ItemVaultItem extends BlockItem {
 	}
 
 	@Override
-	protected boolean updateCustomBlockEntityTag(BlockPos blockPos, Level level, Player player,
-		ItemStack itemStack, BlockState blockState) {
+	protected boolean placeBlock(BlockPlaceContext ctx, BlockState blockState) {
+		if (!super.placeBlock(ctx, blockState))
+			return false;
+		Level level = ctx.getLevel();
+		ItemStack itemStack = ctx.getItemInHand();
 		MinecraftServer minecraftserver = level.getServer();
 		if (minecraftserver == null)
-			return false;
-		CustomData blockEntityData = itemStack.get(DataComponents.BLOCK_ENTITY_DATA);
+			return true;
+		TypedEntityData<BlockEntityType<?>> blockEntityData = itemStack.get(DataComponents.BLOCK_ENTITY_DATA);
 		if (blockEntityData != null) {
-			CompoundTag nbt = blockEntityData.copyTag();
+			CompoundTag nbt = blockEntityData.copyTagWithoutId();
 			nbt.remove("Length");
 			nbt.remove("Size");
 			nbt.remove("Controller");
 			nbt.remove("LastKnownPos");
-			BlockEntity.addEntityType(nbt, ((IBE<?>) this.getBlock()).getBlockEntityType());
-			itemStack.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(nbt));
+			itemStack.set(DataComponents.BLOCK_ENTITY_DATA,
+				TypedEntityData.of(((IBE<?>) this.getBlock()).getBlockEntityType(), nbt));
 		}
-		return super.updateCustomBlockEntityTag(blockPos, level, player, itemStack, blockState);
+		return true;
 	}
 
 	private void tryMultiPlace(BlockPlaceContext ctx) {

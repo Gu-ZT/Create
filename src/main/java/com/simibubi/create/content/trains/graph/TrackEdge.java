@@ -94,7 +94,7 @@ public class TrackEdge {
 
 	public Vec3 getPosition(@Nullable TrackGraph trackGraph, double t) {
 		if (isTurn())
-			return turn.getPosition(Mth.clamp(t, 0, 1));
+			return turn.getPosition(Math.clamp(t, 0, 1));
 		if (trackGraph != null && (node1.location.yOffsetPixels != 0 || node2.location.yOffsetPixels != 0)) {
 			Vec3 positionSmoothed = getPositionSmoothed(trackGraph, t);
 			if (positionSmoothed != null)
@@ -105,7 +105,7 @@ public class TrackEdge {
 
 	public Vec3 getNormal(@Nullable TrackGraph trackGraph, double t) {
 		if (isTurn())
-			return turn.getNormal(Mth.clamp(t, 0, 1));
+			return turn.getNormal(Math.clamp(t, 0, 1));
 		if (trackGraph != null && (node1.location.yOffsetPixels != 0 || node2.location.yOffsetPixels != 0)) {
 			Vec3 normalSmoothed = getNormalSmoothed(trackGraph, t);
 			if (normalSmoothed != null)
@@ -245,8 +245,8 @@ public class TrackEdge {
 		DimensionPalette dimensions) {
 		TrackEdge trackEdge =
 			new TrackEdge(node1, node2, tag.contains("Positions") ? new BezierConnection(tag, BlockPos.ZERO) : null,
-					TrackMaterial.deserialize(tag.getString("Material")));
-		trackEdge.edgeData = EdgeData.read(tag.getCompound("Signals"), trackEdge, graph, dimensions);
+					TrackMaterial.deserialize(tag.getStringOr("Material", "")));
+		trackEdge.edgeData = EdgeData.read(tag.getCompoundOrEmpty("Signals"), trackEdge, graph, dimensions);
 		return trackEdge;
 	}
 

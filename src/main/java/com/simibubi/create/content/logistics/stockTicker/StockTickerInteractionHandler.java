@@ -32,13 +32,15 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 @EventBusSubscriber
 public class StockTickerInteractionHandler {
 
 	@SubscribeEvent
-	public static void interactWithLogisticsManager(PlayerInteractEvent.EntityInteractSpecific event) {
+	public static void interactWithLogisticsManager(PlayerInteractEvent.EntityInteract event) {
 		Entity entity = event.getTarget();
 		Player player = event.getEntity();
 		if (player == null || entity == null)
@@ -71,22 +73,14 @@ public class StockTickerInteractionHandler {
 			return false;
 
 		if (!stbe.behaviour.mayInteract(player)) {
-			player.displayClientMessage(CreateLang.translate("stock_keeper.locked")
+			player.sendOverlayMessage(CreateLang.translate("stock_keeper.locked")
 				.style(ChatFormatting.RED)
-				.component(), true);
+				.component());
 			return true;
 		}
 
 		if (player instanceof ServerPlayer sp) {
-			boolean showLockOption =
-				stbe.behaviour.mayAdministrate(player) && Create.LOGISTICS.isLockable(stbe.behaviour.freqId);
-			boolean isCurrentlyLocked = Create.LOGISTICS.isLocked(stbe.behaviour.freqId);
-
-			sp.openMenu(stbe.new RequestMenuProvider(), buf -> {
-				buf.writeBoolean(showLockOption);
-				buf.writeBoolean(isCurrentlyLocked);
-				buf.writeBlockPos(targetPos);
-			});
+			sp.openMenu(stbe.new RequestMenuProvider());
 			stbe.getRecentSummary()
 				.divideAndSendTo(sp, targetPos);
 		}
@@ -155,7 +149,7 @@ public class StockTickerInteractionHandler {
 			InventorySummary tally = paymentEntries.copy();
 			List<ItemStack> toTransfer = new ArrayList<>();
 
-			for (int i = 0; i < player.getInventory().items.size(); i++) {
+			for (int i = 0; i < player.getInventory().getNonEquipmentItems().size(); i++) {
 				ItemStack item = player.getInventory()
 					.getItem(i);
 				if (item.isEmpty())
@@ -186,7 +180,13 @@ public class StockTickerInteractionHandler {
 			if (simulate)
 				continue;
 
-			toTransfer.forEach(s -> ItemHandlerHelper.insertItemStacked(tickerBE.receivedPayments, s, false));
+			try (Transaction tx = Transaction.openRoot()) {
+				for (ItemStack s : toTransfer) {
+					if (!s.isEmpty())
+						ResourceHandlerUtil.insertStacking(tickerBE.receivedPayments, ItemResource.of(s), s.getCount(), tx);
+				}
+				tx.commit();
+			}
 		}
 
 		tickerBE.broadcastPackageRequest(RequestType.PLAYER, order, null, ShoppingListItem.getAddress(mainHandItem));

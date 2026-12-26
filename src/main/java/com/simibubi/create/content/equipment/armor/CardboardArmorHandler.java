@@ -1,12 +1,11 @@
 package com.simibubi.create.content.equipment.armor;
 
-import java.util.UUID;
-
 import com.simibubi.create.foundation.advancement.AllAdvancements;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -93,14 +92,14 @@ public class CardboardArmorHandler {
 		}
 
 		if (entity instanceof NeutralMob nMob && entity.level() instanceof ServerLevel sl) {
-			UUID uuid = nMob.getPersistentAngerTarget();
-			if (uuid != null && testForStealth(sl.getEntity(uuid)))
+			LivingEntity angerTarget = EntityReference.getLivingEntity(nMob.getPersistentAngerTarget(), sl);
+			if (angerTarget != null && testForStealth(angerTarget))
 				nMob.stopBeingAngry();
 		}
 
 		if (testForStealth(mob.getLastHurtByMob())) {
 			mob.setLastHurtByMob(null);
-			mob.setLastHurtByPlayer(null);
+			mob.setLastHurtByPlayer((Player) null, 0);
 		}
 	}
 

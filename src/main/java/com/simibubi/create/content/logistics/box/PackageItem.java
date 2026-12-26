@@ -3,6 +3,7 @@ package com.simibubi.create.content.logistics.box;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -14,7 +15,6 @@ import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.Create;
 import com.simibubi.create.content.logistics.box.PackageStyles.PackageStyle;
 import com.simibubi.create.content.logistics.stockTicker.PackageOrderWithCrafts;
-import com.simibubi.create.foundation.item.ItemHelper;
 import com.simibubi.create.foundation.utility.GlobCache;
 
 import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
@@ -22,6 +22,8 @@ import net.createmod.catnip.math.VecHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -31,27 +33,33 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class PackageItem extends Item {
 	public static final int SLOTS = 9;
@@ -66,8 +74,8 @@ public class PackageItem extends Item {
 	}
 
 	@Override
-	public String getDescriptionId() {
-		return "item." + Create.ID + (style.rare() ? ".rare_package" : ".package");
+	public Component getName(ItemStack stack) {
+		return Component.translatable("item." + Create.ID + (style.rare() ? ".rare_package" : ".package"));
 	}
 
 	public static boolean isPackage(ItemStack stack) {
@@ -90,14 +98,20 @@ public class PackageItem extends Item {
 	}
 
 	public static ItemStack containing(List<ItemStack> stacks) {
-		ItemStackHandler newInv = new ItemStackHandler(9);
-		stacks.forEach(s -> ItemHandlerHelper.insertItemStacked(newInv, s, false));
+		ItemStacksResourceHandler newInv = new ItemStacksResourceHandler(SLOTS);
+		try (Transaction tx = Transaction.openRoot()) {
+			for (ItemStack s : stacks) {
+				if (!s.isEmpty())
+					ResourceHandlerUtil.insertStacking(newInv, ItemResource.of(s), s.getCount(), tx);
+			}
+			tx.commit();
+		}
 		return containing(newInv);
 	}
 
-	public static ItemStack containing(ItemStackHandler stacks) {
+	public static ItemStack containing(ItemStacksResourceHandler stacks) {
 		ItemStack box = PackageStyles.getRandomBox();
-		box.set(AllDataComponents.PACKAGE_CONTENTS, ItemHelper.containerContentsFromHandler(stacks));
+		box.set(AllDataComponents.PACKAGE_CONTENTS, ItemContainerContents.fromItems(stacks.copyToList()));
 		return box;
 	}
 
@@ -213,20 +227,20 @@ public class PackageItem extends Item {
 		return 1;
 	}
 
-	public static ItemStackHandler getContents(ItemStack box) {
-		ItemStackHandler newInv = new ItemStackHandler(9);
+	public static ItemStacksResourceHandler getContents(ItemStack box) {
+		NonNullList<ItemStack> stacks = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
 		ItemContainerContents contents = box.getOrDefault(AllDataComponents.PACKAGE_CONTENTS, ItemContainerContents.EMPTY);
-		ItemHelper.fillItemStackHandler(contents, newInv);
-		return newInv;
+		contents.copyInto(stacks);
+		return new ItemStacksResourceHandler(stacks);
 	}
 
 	@Override
-	public void appendHoverText(ItemStack stack, TooltipContext tooltipContext, List<Component> tooltipComponents,
-								TooltipFlag tooltipFlag) {
-		super.appendHoverText(stack, tooltipContext, tooltipComponents, tooltipFlag);
+	public void appendHoverText(ItemStack stack, TooltipContext tooltipContext, TooltipDisplay tooltipDisplay,
+								Consumer<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+		super.appendHoverText(stack, tooltipContext, tooltipDisplay, tooltipComponents, tooltipFlag);
 
 		if (stack.has(AllDataComponents.PACKAGE_ADDRESS))
-			tooltipComponents.add(Component.literal("\u2192 " + stack.get(AllDataComponents.PACKAGE_ADDRESS))
+			tooltipComponents.accept(Component.literal("\u2192 " + stack.get(AllDataComponents.PACKAGE_ADDRESS))
 				.withStyle(ChatFormatting.GOLD));
 
 		/*
@@ -248,9 +262,9 @@ public class PackageItem extends Item {
 
 		int visibleNames = 0;
 		int skippedNames = 0;
-		ItemStackHandler contents = getContents(stack);
-		for (int i = 0; i < contents.getSlots(); i++) {
-			ItemStack itemstack = contents.getStackInSlot(i);
+		ItemStacksResourceHandler contents = getContents(stack);
+		for (int i = 0; i < contents.size(); i++) {
+			ItemStack itemstack = ItemUtil.getStack(contents, i);
 			if (itemstack.isEmpty())
 				continue;
 			if (itemstack.getItem() instanceof SpawnEggItem)
@@ -261,7 +275,7 @@ public class PackageItem extends Item {
 			}
 
 			visibleNames++;
-			tooltipComponents.add(itemstack.getHoverName()
+			tooltipComponents.accept(itemstack.getHoverName()
 				.copy()
 				.append(" x")
 				.append(String.valueOf(itemstack.getCount()))
@@ -269,7 +283,7 @@ public class PackageItem extends Item {
 		}
 
 		if (skippedNames > 0)
-			tooltipComponents.add(Component.translatable("container.shulkerBox.more", skippedNames)
+			tooltipComponents.accept(Component.translatable("container.shulkerBox.more", skippedNames)
 				.withStyle(ChatFormatting.ITALIC));
 	}
 
@@ -281,61 +295,64 @@ public class PackageItem extends Item {
 	}
 
 	@Override
-	public UseAnim getUseAnimation(ItemStack pStack) {
-		return UseAnim.BOW;
+	public ItemUseAnimation getUseAnimation(ItemStack pStack) {
+		return ItemUseAnimation.BOW;
 	}
 
-	public InteractionResultHolder<ItemStack> open(Level worldIn, Player playerIn, InteractionHand handIn) {
+	public InteractionResult open(Level worldIn, Player playerIn, InteractionHand handIn) {
 		ItemStack box = playerIn.getItemInHand(handIn);
-		ItemStackHandler contents = getContents(box);
+		ItemStacksResourceHandler contents = getContents(box);
 		ItemStack particle = box.copy();
 
 		playerIn.setItemInHand(handIn, box.getCount() <= 1 ? ItemStack.EMPTY : box.copyWithCount(box.getCount() - 1));
 
 		if (!worldIn.isClientSide()) {
-			for (int i = 0; i < contents.getSlots(); i++) {
-				ItemStack itemstack = contents.getStackInSlot(i);
+			for (int i = 0; i < contents.size(); i++) {
+				ItemStack itemstack = ItemUtil.getStack(contents, i);
 				if (itemstack.isEmpty())
 					continue;
 
-				if (itemstack.getItem() instanceof SpawnEggItem sei && worldIn instanceof ServerLevel sl) {
-					EntityType<?> entitytype = sei.getType(itemstack);
-					Entity entity = entitytype.spawn(sl, itemstack, null, BlockPos.containing(playerIn.position()
-							.add(playerIn.getLookAngle()
-								.multiply(1, 0, 1)
-								.normalize())),
-						MobSpawnType.SPAWN_EGG, false, false);
-					if (entity != null)
-						itemstack.shrink(1);
+				if (itemstack.getItem() instanceof SpawnEggItem && worldIn instanceof ServerLevel sl) {
+					TypedEntityData<EntityType<?>> entityData = itemstack.get(DataComponents.ENTITY_DATA);
+					if (entityData != null) {
+						Entity entity = entityData.type().spawn(sl, itemstack, null, BlockPos.containing(playerIn.position()
+								.add(playerIn.getLookAngle()
+									.multiply(1, 0, 1)
+									.normalize())),
+							EntitySpawnReason.SPAWN_ITEM_USE, false, false);
+						if (entity != null)
+							itemstack.shrink(1);
+					}
 				}
 
-				playerIn.getInventory()
-					.placeItemBackInInventory(itemstack.copy());
+				if (!itemstack.isEmpty())
+					playerIn.getInventory()
+						.placeItemBackInInventory(itemstack.copy(), Prediction.SERVER_ONLY);
 			}
 		}
 
 		Vec3 position = playerIn.position();
 		AllSoundEvents.PACKAGE_POP.playOnServer(worldIn, playerIn.blockPosition());
 
-		if (worldIn.isClientSide()) {
+		if (worldIn.isClientSide() && !particle.isEmpty()) {
 			for (int i = 0; i < 10; i++) {
 				Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, worldIn.getRandom(), .125f);
 				Vec3 pos = position.add(0, 0.5, 0)
 					.add(playerIn.getLookAngle()
 						.scale(.5))
 					.add(motion.scale(4));
-				worldIn.addParticle(new ItemParticleOption(ParticleTypes.ITEM, particle), pos.x, pos.y, pos.z, motion.x,
+				worldIn.addParticle(new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(particle)), pos.x, pos.y, pos.z, motion.x,
 					motion.y, motion.z);
 			}
 		}
 
-		return new InteractionResultHolder<>(InteractionResult.SUCCESS, box);
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
 	public InteractionResult useOn(UseOnContext context) {
 		if (context.getPlayer().isShiftKeyDown()) {
-			return open(context.getLevel(), context.getPlayer(), context.getHand()).getResult();
+			return open(context.getLevel(), context.getPlayer(), context.getHand());
 		}
 
 		Vec3 point = context.getClickLocation();
@@ -348,7 +365,7 @@ public class PackageItem extends Item {
 			.getAxis()
 			.isHorizontal())
 			point = point.add(Vec3.atLowerCornerOf(context.getClickedFace()
-					.getNormal())
+					.getUnitVec3i())
 				.scale(r));
 
 		AABB scanBB = new AABB(point, point).inflate(r, 0, r)
@@ -367,27 +384,26 @@ public class PackageItem extends Item {
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
+	public InteractionResult use(Level world, Player player, InteractionHand hand) {
 		if (player.isShiftKeyDown())
 			return open(world, player, hand);
-		ItemStack itemstack = player.getItemInHand(hand);
 		player.startUsingItem(hand);
-		return InteractionResultHolder.success(itemstack);
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
-	public void releaseUsing(ItemStack stack, Level world, LivingEntity entity, int ticks) {
+	public boolean releaseUsing(ItemStack stack, Level world, LivingEntity entity, int ticks) {
 		if (!(entity instanceof Player player))
-			return;
+			return false;
 		int i = this.getUseDuration(stack, entity) - ticks;
 		if (i < 0)
-			return;
+			return false;
 
 		float f = getPackageVelocity(i);
 		if (f < 0.1D)
-			return;
-		if (world.isClientSide)
-			return;
+			return false;
+		if (world.isClientSide())
+			return true;
 
 		world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SNOWBALL_THROW,
 			SoundSource.NEUTRAL, 0.5F, 0.5F);
@@ -407,6 +423,7 @@ public class PackageItem extends Item {
 		packageEntity.setDeltaMovement(motion);
 		packageEntity.tossedBy = new WeakReference<>(player);
 		world.addFreshEntity(packageEntity);
+		return true;
 	}
 
 	public static float getPackageVelocity(int p_185059_0_) {

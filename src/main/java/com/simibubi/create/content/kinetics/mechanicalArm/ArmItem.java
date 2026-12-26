@@ -5,9 +5,10 @@ import net.createmod.catnip.platform.CatnipServices;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -29,15 +30,15 @@ public class ArmItem extends BlockItem {
 	}
 
 	@Override
-	protected boolean updateCustomBlockEntityTag(BlockPos pos, Level world, Player player, ItemStack p_195943_4_,
-		BlockState p_195943_5_) {
-		if (!world.isClientSide && player instanceof ServerPlayer sp)
-			CatnipServices.NETWORK.sendToClient(sp, new ArmPlacementPacket.ClientBoundRequest(pos));
-		return super.updateCustomBlockEntityTag(pos, world, player, p_195943_4_, p_195943_5_);
+	protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
+		boolean placed = super.placeBlock(context, state);
+		if (placed && !context.getLevel().isClientSide() && context.getPlayer() instanceof ServerPlayer sp)
+			CatnipServices.NETWORK.sendToClient(sp, new ArmPlacementPacket.ClientBoundRequest(context.getClickedPos()));
+		return placed;
 	}
 
 	@Override
-	public boolean canAttackBlock(BlockState state, Level world, BlockPos pos, Player p_195938_4_) {
+	public boolean canDestroyBlock(ItemStack stack, BlockState state, Level world, BlockPos pos, LivingEntity entity) {
 		return !ArmInteractionPoint.isInteractable(world, pos, state);
 	}
 

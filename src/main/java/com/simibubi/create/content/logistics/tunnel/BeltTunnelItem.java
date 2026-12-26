@@ -6,6 +6,7 @@ import com.simibubi.create.content.kinetics.belt.BeltBlockEntity.CasingType;
 import com.simibubi.create.content.kinetics.belt.BeltHelper;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -33,15 +34,17 @@ public class BeltTunnelItem extends BlockItem {
 	}
 
 	@Override
-	protected boolean updateCustomBlockEntityTag(BlockPos pos, Level world, Player p_195943_3_, ItemStack p_195943_4_,
-		BlockState state) {
-		boolean flag = super.updateCustomBlockEntityTag(pos, world, p_195943_3_, p_195943_4_, state);
-		if (!world.isClientSide) {
+	public InteractionResult place(BlockPlaceContext ctx) {
+		InteractionResult result = super.place(ctx);
+		if (result.consumesAction() && !ctx.getLevel().isClientSide()) {
+			Level world = ctx.getLevel();
+			BlockPos pos = ctx.getClickedPos();
+			BlockState state = world.getBlockState(pos);
 			BeltBlockEntity belt = BeltHelper.getSegmentBE(world, pos.below());
 			if (belt != null && belt.casing == CasingType.NONE)
 				belt.setCasingType(AllBlocks.ANDESITE_TUNNEL.has(state) ? CasingType.ANDESITE : CasingType.BRASS);
 		}
-		return flag;
+		return result;
 	}
 
 }

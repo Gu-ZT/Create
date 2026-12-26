@@ -8,7 +8,7 @@ import com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRende
 
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -22,9 +22,9 @@ public class TrackObserverRenderer extends SmartBlockEntityRenderer<TrackObserve
 	}
 
 	@Override
-	protected void renderSafe(TrackObserverBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(TrackObserverBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
@@ -45,7 +45,7 @@ public class TrackObserverRenderer extends SmartBlockEntityRenderer<TrackObserve
 			.translate(targetPosition.subtract(pos));
 		RenderedTrackOverlayType type = RenderedTrackOverlayType.OBSERVER;
 		TrackTargetingBehaviour.render(level, targetPosition, target.getTargetDirection(), target.getTargetBezier(), ms,
-			buffer, light, overlay, type, 1);
+			collector, light, overlay, type, 1);
 		ms.popPose();
 
 	}

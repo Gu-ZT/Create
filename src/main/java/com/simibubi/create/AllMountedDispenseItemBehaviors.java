@@ -10,6 +10,7 @@ import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -17,18 +18,19 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.projectile.SmallFireball;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.BeehiveBlock;
@@ -43,15 +45,18 @@ public class AllMountedDispenseItemBehaviors {
 	private static final MountedDispenseBehavior SPAWN_EGG = new DefaultMountedDispenseBehavior() {
 		@Override
 		protected ItemStack execute(ItemStack stack, MovementContext context, BlockPos pos, Vec3 facing) {
-			if (!(stack.getItem() instanceof SpawnEggItem egg))
+			if (!(stack.getItem() instanceof SpawnEggItem))
 				return super.execute(stack, context, pos, facing);
 
 			if (context.world instanceof ServerLevel serverLevel) {
-				EntityType<?> type = egg.getType(stack);
-				BlockPos offset = BlockPos.containing(facing.x + .7, facing.y + .7, facing.z + .7);
-				Entity entity = type.spawn(serverLevel, stack, null, pos.offset(offset), MobSpawnType.DISPENSER, facing.y < .5, false);
-				if (entity != null) {
-					entity.setDeltaMovement(context.motion.scale(2));
+				TypedEntityData<EntityType<?>> entityData = stack.get(DataComponents.ENTITY_DATA);
+				if (entityData != null) {
+					EntityType<?> type = entityData.type();
+					BlockPos offset = BlockPos.containing(facing.x + .7, facing.y + .7, facing.z + .7);
+					Entity entity = type.spawn(serverLevel, stack, null, pos.offset(offset), EntitySpawnReason.DISPENSER, facing.y < .5, false);
+					if (entity != null) {
+						entity.setDeltaMovement(context.motion.scale(2));
+					}
 				}
 			}
 
@@ -88,13 +93,13 @@ public class AllMountedDispenseItemBehaviors {
 
 		@Override
 		protected void playSound(LevelAccessor level, BlockPos pos) {
-			level.levelEvent(LevelEvent.SOUND_FIREWORK_SHOOT, pos, 0);
+			level.levelEvent(LevelEvent.SOUND_DISPENSER_DISPENSE, pos, 0);
 		}
 	};
 	private static final MountedDispenseBehavior FIRE_CHARGE = new DefaultMountedDispenseBehavior() {
 		@Override
 		protected ItemStack execute(ItemStack stack, MovementContext context, BlockPos pos, Vec3 facing) {
-			RandomSource random = context.world.random;
+			RandomSource random = context.world.getRandom();
 			double x = pos.getX() + facing.x * .7 + .5;
 			double y = pos.getY() + facing.y * .7 + .5;
 			double z = pos.getZ() + facing.z * .7 + .5;
@@ -102,10 +107,10 @@ public class AllMountedDispenseItemBehaviors {
 				context.world,
 				x, y, z,
 				new Vec3(random.nextGaussian() * 0.05 + facing.x + context.motion.x,
-				random.nextGaussian() * 0.05 + facing.y + context.motion.y,
-				random.nextGaussian() * 0.05 + facing.z + context.motion.z).normalize()
+					random.nextGaussian() * 0.05 + facing.y + context.motion.y,
+					random.nextGaussian() * 0.05 + facing.z + context.motion.z).normalize()
 			);
-			fireball.setItem(stack); // copies the stack
+			fireball.setItem(stack);
 			context.world.addFreshEntity(fireball);
 			stack.shrink(1);
 			return stack;
@@ -134,9 +139,7 @@ public class AllMountedDispenseItemBehaviors {
 	private static final MountedDispenseBehavior POTIONS = new MountedProjectileDispenseBehavior() {
 		@Override
 		protected Projectile getProjectile(Level level, double x, double y, double z, ItemStack stack, Direction facing) {
-			ThrownPotion potion = new ThrownPotion(level, x, y, z);
-			potion.setItem(stack); // copies item
-			return potion;
+			return new ThrownSplashPotion(level, x, y, z, stack);
 		}
 
 		@Override
@@ -182,7 +185,6 @@ public class AllMountedDispenseItemBehaviors {
 		MountedDispenseBehavior.REGISTRY.register(Items.BUCKET, BUCKET);
 		MountedDispenseBehavior.REGISTRY.register(Items.GLASS_BOTTLE, BOTTLE);
 
-		// potions can't be automatically converted since they use a weird wrapper thing
 		MountedDispenseBehavior.REGISTRY.register(Items.SPLASH_POTION, POTIONS);
 		MountedDispenseBehavior.REGISTRY.register(Items.LINGERING_POTION, POTIONS);
 	}

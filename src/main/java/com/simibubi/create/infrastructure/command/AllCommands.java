@@ -16,7 +16,6 @@ public class AllCommands {
 		LiteralCommandNode<CommandSourceStack> util = buildClientUtilityCommands();
 
 		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("create")
-			.requires(cs -> cs.hasPermission(0))
 			// general purpose
 			.then(ToggleDebugCommand.register())
 			.then(FabulousWarningCommand.register())
@@ -45,7 +44,6 @@ public class AllCommands {
 		LiteralCommandNode<CommandSourceStack> util = buildUtilityCommands();
 
 		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("create")
-			.requires(cs -> cs.hasPermission(0))
 			// general purpose
 			.then(DumpRailwaysCommand.register())
 			.then(DebugInfoCommand.register())

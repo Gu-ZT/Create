@@ -3,8 +3,8 @@ package com.simibubi.create.content.equipment.zapper;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
+import org.joml.Matrix3x2fStack;
+
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 import com.simibubi.create.foundation.gui.AllIcons;
@@ -14,7 +14,7 @@ import com.simibubi.create.foundation.utility.CreateLang;
 import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -89,7 +89,7 @@ public abstract class ZapperScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		int x = guiLeft;
 		int y = guiTop;
 
@@ -100,8 +100,8 @@ public abstract class ZapperScreen extends AbstractSimiScreen {
 		renderZapper(graphics, x, y);
 	}
 
-	protected void drawOnBackground(GuiGraphics graphics, int x, int y) {
-		graphics.drawString(font, title, x + (background.getWidth() - font.width(title)) / 2, y + 4, 0x54214F, false);
+	protected void drawOnBackground(GuiGraphicsExtractor graphics, int x, int y) {
+		graphics.text(font, title, x + (background.getWidth() - font.width(title)) / 2, y + 4, 0xFF54214F, false);
 	}
 
 	@Override
@@ -117,26 +117,24 @@ public abstract class ZapperScreen extends AbstractSimiScreen {
 		CatnipServices.NETWORK.sendToServer(packet);
 	}
 
-	protected void renderZapper(GuiGraphics graphics, int x, int y) {
+	protected void renderZapper(GuiGraphicsExtractor graphics, int x, int y) {
 		GuiGameElement.of(zapper)
 			.scale(4)
 			.at(x + background.getWidth(), y + background.getHeight() - 48, -200)
 			.render(graphics);
 	}
 
-	protected void renderBlock(GuiGraphics graphics, int x, int y) {
-		PoseStack ms = graphics.pose();
-		ms.pushPose();
-		ms.translate(x + 32, y + 42, 120);
-		ms.mulPose(Axis.XP.rotationDegrees(-25f));
-		ms.mulPose(Axis.YP.rotationDegrees(-45f));
-		ms.scale(20, 20, 20);
+	protected void renderBlock(GuiGraphicsExtractor graphics, int x, int y) {
+		Matrix3x2fStack ms = graphics.pose();
+		ms.pushMatrix();
+		ms.translate(x + 32, y + 42);
+		ms.scale(20, 20);
 
-		BlockState state = zapper.getOrDefault(AllDataComponents.SHAPER_BLOCK_USED, Blocks.AIR.defaultBlockState());;
+		BlockState state = zapper.getOrDefault(AllDataComponents.SHAPER_BLOCK_USED, Blocks.AIR.defaultBlockState());
 
 		GuiGameElement.of(state)
 			.render(graphics);
-		ms.popPose();
+		ms.popMatrix();
 	}
 
 	protected abstract ConfigureZapperPacket getConfigurationPacket();

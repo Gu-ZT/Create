@@ -33,7 +33,7 @@ public class TurntableBlock extends KineticBlock implements IBE<TurntableBlockEn
 
 	@Override
 	public RenderShape getRenderShape(BlockState state) {
-		return RenderShape.ENTITYBLOCK_ANIMATED;
+		return RenderShape.INVISIBLE;
 	}
 
 	@Override
@@ -42,7 +42,7 @@ public class TurntableBlock extends KineticBlock implements IBE<TurntableBlockEn
 	}
 
 	@Override
-	public void entityInside(BlockState state, Level worldIn, BlockPos pos, Entity e) {
+	protected void entityInside(BlockState state, Level worldIn, BlockPos pos, Entity e, net.minecraft.world.entity.InsideBlockEffectApplier effectApplier, boolean isPrecise) {
 		if (!e.onGround())
 			return;
 		if (e.getDeltaMovement().y > 0)
@@ -55,24 +55,24 @@ public class TurntableBlock extends KineticBlock implements IBE<TurntableBlockEn
 			if (speed == 0)
 				return;
 
-			Level world = e.getCommandSenderWorld();
-			if (world.isClientSide && (e instanceof Player)) {
+			Level world = e.level();
+			if (world.isClientSide() && (e instanceof Player)) {
 				if (worldIn.getBlockState(e.blockPosition()) != state) {
 					Vec3 origin = VecHelper.getCenterOf(pos);
 					Vec3 offset = e.position()
 						.subtract(origin);
-					offset = VecHelper.rotate(offset, Mth.clamp(speed, -16, 16) / 1f, Axis.Y);
+					offset = VecHelper.rotate(offset, Math.clamp(speed, -16, 16) / 1f, Axis.Y);
 					Vec3 movement = origin.add(offset)
 						.subtract(e.position());
 					e.setDeltaMovement(e.getDeltaMovement()
 						.add(movement));
-					e.hurtMarked = true;
+					e.needsSync = true;
 				}
 			}
 
 			if ((e instanceof Player))
 				return;
-			if (world.isClientSide)
+			if (world.isClientSide())
 				return;
 
 			if (e instanceof LivingEntity livingEntity) {
@@ -81,7 +81,7 @@ public class TurntableBlock extends KineticBlock implements IBE<TurntableBlockEn
 				e.setYBodyRot(diff);
 				e.setYHeadRot(diff);
 				e.setOnGround(false);
-				e.hurtMarked = true;
+				e.needsSync = true;
 			}
 
 			e.setYRot(e.getYRot() - speed);

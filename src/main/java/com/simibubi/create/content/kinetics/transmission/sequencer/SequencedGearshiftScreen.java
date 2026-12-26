@@ -14,7 +14,7 @@ import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.gui.element.GuiGameElement;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -38,7 +38,7 @@ public class SequencedGearshiftScreen extends AbstractSimiScreen {
 	@Override
 	protected void init() {
 		if (be.computerBehaviour.hasAttachedComputer())
-			minecraft.setScreen(
+			minecraft.gui.setScreen(
 				new ComputerScreen(title, this::renderAdditional, this, be.computerBehaviour::hasAttachedComputer));
 
 		setWindowSize(background.getWidth(), background.getHeight());
@@ -101,7 +101,8 @@ public class SequencedGearshiftScreen extends AbstractSimiScreen {
 		boolean hasModifier = def.hasSpeedParameter;
 
 		ScrollInput value = rowInputs.get(1);
-		value.active = value.visible = hasValue;
+		value.active = hasValue;
+		value.setVisible(hasValue);
 		if (hasValue)
 			value.withRange(1, def.maxValue + 1)
 				.titled(CreateLang.translateDirect(def.parameterKey))
@@ -121,7 +122,8 @@ public class SequencedGearshiftScreen extends AbstractSimiScreen {
 			value.withStepFunction(value.standardStep());
 
 		ScrollInput modifier = rowInputs.get(2);
-		modifier.active = modifier.visible = hasModifier;
+		modifier.active = hasModifier;
+		modifier.setVisible(hasModifier);
 		if (hasModifier)
 			modifier.setState(instruction.speedModifier.ordinal());
 	}
@@ -131,12 +133,12 @@ public class SequencedGearshiftScreen extends AbstractSimiScreen {
 		super.tick();
 
 		if (be.computerBehaviour.hasAttachedComputer())
-			minecraft.setScreen(
+			minecraft.gui.setScreen(
 				new ComputerScreen(title, this::renderAdditional, this, be.computerBehaviour::hasAttachedComputer));
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		int x = guiLeft;
 		int y = guiTop;
 
@@ -171,11 +173,11 @@ public class SequencedGearshiftScreen extends AbstractSimiScreen {
 				label(graphics, 127, yOffset - 1, instruction.speedModifier.label);
 		}
 
-		graphics.drawString(font, title, x + (background.getWidth() - 8) / 2 - font.width(title) / 2, y + 4, 0x592424, false);
+		graphics.text(font, title, x + (background.getWidth() - 8) / 2 - font.width(title) / 2, y + 4, 0xFF592424, false);
 		renderAdditional(graphics, mouseX, mouseY, partialTicks, x, y, background);
 	}
 
-	private void renderAdditional(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks, int guiLeft, int guiTop,
+	private void renderAdditional(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks, int guiLeft, int guiTop,
 								  AllGuiTextures background) {
 		GuiGameElement.of(renderedItem).<GuiGameElement
 				.GuiRenderBuilder>at(guiLeft + background.getWidth() + 6, guiTop + background.getHeight() - 56, 100)
@@ -183,8 +185,8 @@ public class SequencedGearshiftScreen extends AbstractSimiScreen {
 			.render(graphics);
 	}
 
-	private void label(GuiGraphics graphics, int x, int y, Component text) {
-		graphics.drawString(font, text, guiLeft + x, guiTop + 26 + y, 0xFFFFEE);
+	private void label(GuiGraphicsExtractor graphics, int x, int y, Component text) {
+		graphics.text(font, text, guiLeft + x, guiTop + 26 + y, 0xFFFFFFEE);
 	}
 
 	public void sendPacket() {

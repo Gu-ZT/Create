@@ -1,15 +1,16 @@
 package com.simibubi.create.content.kinetics.deployer;
 
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
-import com.simibubi.create.foundation.item.ItemHelper;
 
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-
-public class DeployerItemHandler implements IItemHandlerModifiable {
+public class DeployerItemHandler implements ResourceHandler<ItemResource> {
 	private DeployerBlockEntity be;
 	private DeployerFakePlayer player;
 
@@ -19,13 +20,36 @@ public class DeployerItemHandler implements IItemHandlerModifiable {
 	}
 
 	@Override
-	public int getSlots() {
+	public int size() {
 		return 1 + be.overflowItems.size();
 	}
 
-	@Override
 	public ItemStack getStackInSlot(int slot) {
 		return slot >= be.overflowItems.size() ? getHeld() : be.overflowItems.get(slot);
+	}
+
+	@Override
+	public ItemResource getResource(int index) {
+		ItemStack stack = getStackInSlot(index);
+		return stack.isEmpty() ? ItemResource.EMPTY : ItemResource.of(stack);
+	}
+
+	@Override
+	public long getAmountAsLong(int index) {
+		return getStackInSlot(index).getCount();
+	}
+
+	@Override
+	public long getCapacityAsLong(int index, ItemResource resource) {
+		return resource.isEmpty() ? Item.ABSOLUTE_MAX_STACK_SIZE : resource.getMaxStackSize();
+	}
+
+	@Override
+	public boolean isValid(int index, ItemResource resource) {
+		if (resource.isEmpty())
+			return true;
+		FilteringBehaviour filteringBehaviour = be.getBehaviour(FilteringBehaviour.TYPE);
+		return filteringBehaviour == null || filteringBehaviour.test(resource.toStack(1));
 	}
 
 	public ItemStack getHeld() {
@@ -37,7 +61,7 @@ public class DeployerItemHandler implements IItemHandlerModifiable {
 	public void set(ItemStack stack) {
 		if (player == null)
 			return;
-		if (be.getLevel().isClientSide)
+		if (be.getLevel().isClientSide())
 			return;
 		player.setItemInHand(InteractionHand.MAIN_HAND, stack);
 		be.setChanged();
@@ -45,88 +69,90 @@ public class DeployerItemHandler implements IItemHandlerModifiable {
 	}
 
 	@Override
-	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-		if (slot < be.overflowItems.size())
-			return stack;
-		if (!isItemValid(slot, stack))
-			return stack;
+	public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		if (resource.isEmpty() || amount <= 0)
+			return 0;
+		if (index < be.overflowItems.size())
+			return 0;
+		if (!isValid(index, resource))
+			return 0;
 
 		ItemStack held = getHeld();
+		int maxStack = resource.getMaxStackSize();
 		if (held.isEmpty()) {
-			ItemStack remainder = ItemHelper.limitCountToMaxStackSize(stack, simulate);
-			if (!simulate)
-				set(stack);
-			return remainder;
+			int toInsert = Math.min(amount, maxStack);
+			ItemStack newHeld = resource.toStack(toInsert);
+			new CommitCallback(() -> set(newHeld)).updateSnapshots(transaction);
+			return toInsert;
 		}
 
-		if (!ItemStack.isSameItemSameComponents(held, stack))
-			return stack;
+		if (!resource.matches(held))
+			return 0;
 
 		int space = held.getMaxStackSize() - held.getCount();
-		ItemStack remainder = stack.copy();
-		ItemStack split = remainder.split(space);
+		if (space <= 0)
+			return 0;
 
-		if (space == 0)
-			return stack;
-		if (!simulate) {
-			held = held.copy();
-			held.setCount(held.getCount() + split.getCount());
-			set(held);
-		}
-
-		return remainder;
+		int toInsert = Math.min(amount, space);
+		ItemStack newHeld = held.copyWithCount(held.getCount() + toInsert);
+		new CommitCallback(() -> set(newHeld)).updateSnapshots(transaction);
+		return toInsert;
 	}
 
 	@Override
-	public ItemStack extractItem(int slot, int amount, boolean simulate) {
-		if (amount == 0)
-			return ItemStack.EMPTY;
+	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		if (resource.isEmpty() || amount <= 0)
+			return 0;
 
-		if (slot < be.overflowItems.size()) {
-			ItemStack itemStack = be.overflowItems.get(slot);
+		if (index < be.overflowItems.size()) {
+			ItemStack itemStack = be.overflowItems.get(index);
+			if (itemStack.isEmpty() || !resource.matches(itemStack))
+				return 0;
 			int toExtract = Math.min(amount, itemStack.getCount());
-			ItemStack extracted = simulate ? itemStack.copy() : itemStack.split(toExtract);
-			extracted.setCount(toExtract);
-			if (!simulate && itemStack.isEmpty())
-				be.overflowItems.remove(slot);
-			if (!simulate && !extracted.isEmpty())
+			new CommitCallback(() -> {
+				itemStack.shrink(toExtract);
+				if (itemStack.isEmpty())
+					be.overflowItems.remove(index);
 				be.setChanged();
-			return extracted;
+			}).updateSnapshots(transaction);
+			return toExtract;
 		}
 
 		ItemStack held = getHeld();
-		if (amount == 0 || held.isEmpty())
-			return ItemStack.EMPTY;
+		if (held.isEmpty() || !resource.matches(held))
+			return 0;
 		if (!be.filtering.getFilter()
 			.isEmpty() && be.filtering.test(held))
-			return ItemStack.EMPTY;
-		if (simulate)
-			return held.copy()
-				.split(amount);
+			return 0;
 
-		ItemStack toReturn = held.split(amount);
-		be.setChanged();
-		be.sendData();
-		return toReturn;
+		int toExtract = Math.min(amount, held.getCount());
+		new CommitCallback(() -> {
+			held.shrink(toExtract);
+			be.setChanged();
+			be.sendData();
+		}).updateSnapshots(transaction);
+		return toExtract;
 	}
 
-	@Override
-	public int getSlotLimit(int slot) {
-		return Item.ABSOLUTE_MAX_STACK_SIZE;
-	}
+	private static final class CommitCallback extends SnapshotJournal<Void> {
+		private final Runnable action;
 
-	@Override
-	public boolean isItemValid(int slot, ItemStack stack) {
-		FilteringBehaviour filteringBehaviour = be.getBehaviour(FilteringBehaviour.TYPE);
-		return filteringBehaviour == null || filteringBehaviour.test(stack);
-	}
-
-	@Override
-	public void setStackInSlot(int slot, ItemStack stack) {
-		if (slot < be.overflowItems.size()) {
-			be.overflowItems.set(slot, stack);
-			return;
+		private CommitCallback(Runnable action) {
+			this.action = action;
 		}
-		set(stack);
+
+		@Override
+		protected Void createSnapshot() {
+			return null;
+		}
+
+		@Override
+		protected void revertToSnapshot(Void snapshot) {
+		}
+
+		@Override
+		protected void onRootCommit(Void originalState) {
+			action.run();
+		}
 	}
 }

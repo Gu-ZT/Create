@@ -12,7 +12,10 @@ import com.simibubi.create.foundation.utility.BlockHelper;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -22,8 +25,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -33,7 +38,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
 
 @EventBusSubscriber
 public class ManualApplicationRecipe extends ItemApplicationRecipe {
@@ -51,10 +55,13 @@ public class ManualApplicationRecipe extends ItemApplicationRecipe {
 			return;
 		if (event.isCanceled())
 			return;
+		if (!(level instanceof ServerLevel serverLevel))
+			return;
 
-		RecipeType<Recipe<RecipeWrapper>> type = AllRecipeTypes.ITEM_APPLICATION.getType();
-		Optional<RecipeHolder<Recipe<RecipeWrapper>>> foundRecipe = level.getRecipeManager()
-			.getAllRecipesFor(type)
+		RecipeType<Recipe<RecipeInput>> type = AllRecipeTypes.ITEM_APPLICATION.getType();
+		Optional<RecipeHolder<Recipe<RecipeInput>>> foundRecipe = serverLevel.recipeAccess()
+			.recipeMap()
+			.byType(type)
 			.stream()
 			.filter(r -> {
 				ManualApplicationRecipe mar = (ManualApplicationRecipe) r.value();
@@ -69,16 +76,14 @@ public class ManualApplicationRecipe extends ItemApplicationRecipe {
 		event.setCancellationResult(InteractionResult.SUCCESS);
 		event.setCanceled(true);
 
-		if (level.isClientSide())
-			return;
-
-		level.playSound(null, pos, SoundEvents.COPPER_BREAK, SoundSource.PLAYERS, 1, 1.45f);
+		SoundEvents.COPPER.breakSound().ifPresent(sound ->
+			level.playSound(null, pos, sound.value(), SoundSource.PLAYERS, 1, 1.45f));
 		ManualApplicationRecipe recipe = (ManualApplicationRecipe) foundRecipe.get().value();
 		level.destroyBlock(pos, false);
 
-		BlockState transformedBlock = recipe.transformBlock(blockState, level.random);
+		BlockState transformedBlock = recipe.transformBlock(blockState, level.getRandom());
 		level.setBlock(pos, transformedBlock, Block.UPDATE_ALL);
-		recipe.rollResults(level.random)
+		recipe.rollResults(level.getRandom())
 			.forEach(stack -> Block.popResource(level, pos, stack));
 
 		boolean creative = event.getEntity() != null && event.getEntity()
@@ -92,13 +97,14 @@ public class ManualApplicationRecipe extends ItemApplicationRecipe {
 			} else {
 				Player player = event.getEntity();
 				InteractionHand hand = event.getHand();
-				ItemStack leftover = heldItem.getCraftingRemainingItem();
+				ItemStackTemplate remainder = heldItem.getItem().getCraftingRemainder();
+				ItemStack leftover = remainder != null ? remainder.create() : ItemStack.EMPTY;
 				heldItem.shrink(1);
 				if (heldItem.isEmpty()) {
 					player.setItemInHand(hand, leftover);
-				} else {
+				} else if (!leftover.isEmpty()) {
 					if (!player.getInventory().add(leftover)) {
-						player.drop(leftover, false);
+						player.drop(leftover, false, net.minecraft.util.Prediction.SERVER_ONLY);
 					}
 				}
 			}
@@ -130,8 +136,9 @@ public class ManualApplicationRecipe extends ItemApplicationRecipe {
 
 	public static RecipeHolder<DeployerApplicationRecipe> asDeploying(RecipeHolder<?> recipe) {
 		ManualApplicationRecipe mar = (ManualApplicationRecipe) recipe.value();
-		ResourceLocation id = AllRecipeTypes.CAN_BE_AUTOMATED.test(recipe) ?
-			recipe.id().withSuffix("_using_deployer") : recipe.id();
+		Identifier origId = recipe.id().identifier();
+		Identifier id = AllRecipeTypes.CAN_BE_AUTOMATED.test(recipe) ?
+			origId.withSuffix("_using_deployer") : origId;
 		ItemApplicationRecipe.Builder<DeployerApplicationRecipe> builder =
 			new ItemApplicationRecipe.Builder<>(DeployerApplicationRecipe::new, id)
 					.require(mar.ingredients.get(0))
@@ -140,7 +147,7 @@ public class ManualApplicationRecipe extends ItemApplicationRecipe {
 			builder.output(output);
 		if (mar.shouldKeepHeldItem())
 			builder.toolNotConsumed();
-		return new RecipeHolder<>(id, builder.build());
+		return new RecipeHolder<>(ResourceKey.create(Registries.RECIPE, id), builder.build());
 	}
 
 	public boolean testBlock(BlockState in) {

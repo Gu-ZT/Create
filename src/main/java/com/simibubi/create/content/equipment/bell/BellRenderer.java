@@ -3,12 +3,12 @@ package com.simibubi.create.content.equipment.bell;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
 
+import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.createmod.catnip.math.AngleHelper;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.BellBlock;
@@ -21,7 +21,7 @@ public class BellRenderer<BE extends AbstractBellBlockEntity> extends SafeBlockE
 	}
 
 	@Override
-	protected void renderSafe(BE be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
+	protected void renderSafe(BE be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light, int overlay) {
 		BlockState state = be.getBlockState();
 		Direction facing = state.getValue(BellBlock.FACING);
 		BellAttachType attachment = state.getValue(BellBlock.ATTACHMENT);
@@ -37,7 +37,7 @@ public class BellRenderer<BE extends AbstractBellBlockEntity> extends SafeBlockE
 		bell.rotateCentered(AngleHelper.rad(rY), Direction.UP);
 
 		bell.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutout()));
+			.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 	}
 
 	public static float getSwingAngle(float time) {

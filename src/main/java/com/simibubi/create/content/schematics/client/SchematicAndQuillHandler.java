@@ -53,14 +53,14 @@ public class SchematicAndQuillHandler {
 		if (!AllKeys.ctrlDown())
 			return false;
 		if (secondPos == null)
-			range = (int) Mth.clamp(range + delta, 1, 100);
+			range = (int) Math.clamp(range + delta, 1, 100);
 		if (selectedFace == null)
 			return true;
 
 		AABB bb = new AABB(Vec3.atLowerCornerOf(firstPos), Vec3.atLowerCornerOf(secondPos));
-		Vec3i vec = selectedFace.getNormal();
-		Vec3 projectedView = Minecraft.getInstance().gameRenderer.getMainCamera()
-			.getPosition();
+		Vec3i vec = selectedFace.getUnitVec3i();
+		Vec3 projectedView = Minecraft.getInstance().gameRenderer.mainCamera()
+			.position();
 		if (bb.contains(projectedView))
 			delta *= -1;
 
@@ -167,8 +167,8 @@ public class SchematicAndQuillHandler {
 		if (secondPos != null) {
 			AABB bb = new AABB(Vec3.atLowerCornerOf(firstPos), Vec3.atLowerCornerOf(secondPos)).expandTowards(1, 1, 1)
 				.inflate(.45f);
-			Vec3 projectedView = Minecraft.getInstance().gameRenderer.getMainCamera()
-				.getPosition();
+			Vec3 projectedView = Minecraft.getInstance().gameRenderer.mainCamera()
+				.position();
 			boolean inside = bb.contains(projectedView);
 			PredicateTraceResult result =
 				RaycastHelper.rayTraceUntil(player, 70, pos -> inside ^ bb.contains(VecHelper.getCenterOf(pos)));
@@ -201,7 +201,7 @@ public class SchematicAndQuillHandler {
 
 	private boolean isPresent() {
 		return Minecraft.getInstance() != null && Minecraft.getInstance().level != null
-			&& Minecraft.getInstance().screen == null;
+			&& Minecraft.getInstance().gui.screen() == null;
 	}
 
 	public void saveSchematic(String string, boolean convertImmediately) {

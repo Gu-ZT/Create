@@ -26,14 +26,13 @@ public record LimbSwingUpdatePacket(int entityId, Vec3 position, float limbSwing
 	@Override
 	@OnlyIn(Dist.CLIENT)
 	public void handle(LocalPlayer player) {
-		Entity entity = player.clientLevel.getEntity(entityId);
+		Entity entity = player.level().getEntity(entityId);
 		if (entity == null)
 			return;
 		CompoundTag data = entity.getPersistentData();
 		data.putInt("LastOverrideLimbSwingUpdate", 0);
 		data.putFloat("OverrideLimbSwing", limbSwing);
-		entity.lerpTo(position.x, position.y, position.z, entity.getYRot(),
-				entity.getXRot(), 2);
+		entity.moveOrInterpolateTo(position, entity.getYRot(), entity.getXRot());
 	}
 
 	@Override

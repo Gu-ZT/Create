@@ -6,17 +6,12 @@ import org.jetbrains.annotations.ApiStatus.ScheduledForRemoval;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.simibubi.create.foundation.fluid.FluidIngredientOld;
 import com.simibubi.create.foundation.item.ItemSlots;
 
-import net.minecraft.util.ExtraCodecs;
-
-import net.neoforged.neoforge.common.util.NeoForgeExtraCodecs;
-import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class CreateCodecs {
 	public static final Codec<Integer> INT_STR = Codec.STRING.comapFlatMap(
@@ -30,8 +25,23 @@ public class CreateCodecs {
 		String::valueOf
 	);
 
-	public static final Codec<ItemStackHandler> ITEM_STACK_HANDLER = Codec.lazyInitialized(() -> ItemSlots.CODEC.xmap(
-		slots -> slots.toHandler(ItemStackHandler::new), ItemSlots::fromHandler
+	public static final Codec<ItemStacksResourceHandler> ITEM_STACK_HANDLER = Codec.lazyInitialized(() -> ItemSlots.CODEC.xmap(
+		slots -> {
+			ItemStacksResourceHandler handler = new ItemStacksResourceHandler(slots.getSize());
+			slots.forEach((slot, stack) -> handler.set(slot, ItemResource.of(stack), stack.getCount()));
+			return handler;
+		},
+		handler -> {
+			ItemSlots slots = new ItemSlots();
+			slots.setSize(handler.size());
+			for (int i = 0; i < handler.size(); i++) {
+				ItemResource res = handler.getResource(i);
+				int amount = handler.getAmountAsInt(i);
+				if (!res.isEmpty() && amount > 0)
+					slots.set(i, res.toStack(amount));
+			}
+			return slots;
+		}
 	));
 
 	public static Codec<Integer> boundedIntStr(int min) {
@@ -51,11 +61,7 @@ public class CreateCodecs {
 		);
 	}
 
-	public static Codec<SizedFluidIngredient> FLAT_SIZED_FLUID_INGREDIENT_WITH_TYPE = RecordCodecBuilder.create(instance -> instance.group(
-		NeoForgeRegistries.FLUID_INGREDIENT_TYPES.byNameCodec().fieldOf("type").forGetter(i -> i.ingredient().getType()),
-		FluidIngredient.MAP_CODEC_NONEMPTY.forGetter(SizedFluidIngredient::ingredient),
-		NeoForgeExtraCodecs.optionalFieldAlwaysWrite(ExtraCodecs.POSITIVE_INT, "amount", 1000).forGetter(SizedFluidIngredient::amount)
-	).apply(instance, (type, ingredient, amount) -> new SizedFluidIngredient(ingredient, amount)));
+	public static Codec<SizedFluidIngredient> FLAT_SIZED_FLUID_INGREDIENT_WITH_TYPE = SizedFluidIngredient.CODEC;
 
 	@ScheduledForRemoval(inVersion = "1.21.1+ Port")
 	@Deprecated(since = "6.0.7", forRemoval = true)

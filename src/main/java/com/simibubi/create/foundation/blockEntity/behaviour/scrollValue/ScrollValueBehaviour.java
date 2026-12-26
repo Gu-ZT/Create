@@ -19,7 +19,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,7 +70,7 @@ public class ScrollValueBehaviour extends BlockEntityBehaviour implements ValueS
 
 	@Override
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
-		value = nbt.getInt("ScrollValue");
+		value = nbt.getIntOr("ScrollValue", 0);
 		super.read(nbt, registries, clientPacket);
 	}
 
@@ -107,7 +106,7 @@ public class ScrollValueBehaviour extends BlockEntityBehaviour implements ValueS
 	}
 
 	public void setValue(int value) {
-		value = Mth.clamp(value, min, max);
+		value = Math.clamp(value, min, max);
 		if (value == this.value)
 			return;
 		this.value = value;

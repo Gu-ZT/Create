@@ -1,8 +1,8 @@
 package com.simibubi.create.content.equipment.blueprint;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllItems;
@@ -10,31 +10,32 @@ import com.simibubi.create.content.logistics.filter.AttributeFilterWhitelistMode
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttribute;
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttribute.ItemAttributeEntry;
 import com.simibubi.create.content.logistics.item.filter.attribute.attributes.InTagAttribute;
-import com.simibubi.create.foundation.item.ItemHelper;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.NonNullList;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.Ingredient.ItemValue;
-import net.minecraft.world.item.crafting.Ingredient.TagValue;
-import net.minecraft.world.item.crafting.Ingredient.Value;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.level.Level;
 
 import net.neoforged.neoforge.common.crafting.CompoundIngredient;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class BlueprintItem extends Item {
 
@@ -56,89 +57,103 @@ public class BlueprintItem extends Item {
 		Level world = ctx.getLevel();
 		HangingEntity hangingentity = new BlueprintEntity(world, pos, face, face.getAxis()
 			.isHorizontal() ? Direction.DOWN : ctx.getHorizontalDirection());
-		CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+		TypedEntityData<EntityType<?>> entityData = stack.get(DataComponents.ENTITY_DATA);
 
-		if (customData != null)
-			EntityType.updateCustomEntityTag(world, player, hangingentity, customData);
+		if (entityData != null)
+			EntityType.updateCustomEntityTag(world, player, hangingentity, entityData);
 		if (!hangingentity.survives())
 			return InteractionResult.CONSUME;
-		if (!world.isClientSide) {
+		if (!world.isClientSide()) {
 			hangingentity.playPlacementSound();
 			world.addFreshEntity(hangingentity);
 		}
 
 		stack.shrink(1);
-		return InteractionResult.sidedSuccess(world.isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
-	public static void assignCompleteRecipe(Level level, ItemStackHandler inv, Recipe<?> recipe) {
-		NonNullList<Ingredient> ingredients = recipe.getIngredients();
-
+	public static void assignCompleteRecipe(Level level, ItemStacksResourceHandler inv, Recipe<?> recipe) {
 		for (int i = 0; i < 9; i++)
-			inv.setStackInSlot(i, ItemStack.EMPTY);
-		inv.setStackInSlot(9, recipe.getResultItem(level.registryAccess()));
+			BlueprintEntity.setSlotStack(inv, i, ItemStack.EMPTY);
+		BlueprintEntity.setSlotStack(inv, 9, getResultStack(recipe));
 
 		if (recipe instanceof ShapedRecipe shapedRecipe) {
+			List<Optional<Ingredient>> ingredients = shapedRecipe.getIngredients();
 			for (int row = 0; row < shapedRecipe.getHeight(); row++)
-				for (int col = 0; col < shapedRecipe.getWidth(); col++)
-					inv.setStackInSlot(row * 3 + col,
-						convertIngredientToFilter(ingredients.get(row * shapedRecipe.getWidth() + col)));
+				for (int col = 0; col < shapedRecipe.getWidth(); col++) {
+					Optional<Ingredient> opt = ingredients.get(row * shapedRecipe.getWidth() + col);
+					BlueprintEntity.setSlotStack(inv, row * 3 + col,
+						opt.map(BlueprintItem::convertIngredientToFilter).orElse(ItemStack.EMPTY));
+				}
 		} else {
-			for (int i = 0; i < ingredients.size(); i++)
-				inv.setStackInSlot(i, convertIngredientToFilter(ingredients.get(i)));
+			List<Ingredient> ingredients = recipe.placementInfo().ingredients();
+			for (int i = 0; i < Math.min(9, ingredients.size()); i++)
+				BlueprintEntity.setSlotStack(inv, i, convertIngredientToFilter(ingredients.get(i)));
 		}
+	}
+
+	private static ItemStack getResultStack(Recipe<?> recipe) {
+		if (recipe instanceof ShapelessRecipe shapeless)
+			return shapeless.result().create();
+		for (RecipeDisplay display : recipe.display()) {
+			SlotDisplay result = display.result();
+			if (result instanceof SlotDisplay.ItemStackSlotDisplay stackDisplay)
+				return stackDisplay.stack().create();
+			if (result instanceof SlotDisplay.ItemSlotDisplay itemDisplay)
+				return new ItemStack(itemDisplay.item());
+		}
+		return ItemStack.EMPTY;
 	}
 
 	private static ItemStack convertIngredientToFilter(Ingredient ingredient) {
-		boolean isCompoundIngredient = ingredient.getCustomIngredient() instanceof CompoundIngredient;
-		Value[] acceptedItems = ingredient.values;
-		if (acceptedItems == null || acceptedItems.length > 18)
+		if (ingredient.isEmpty())
 			return ItemStack.EMPTY;
-		if (acceptedItems.length == 0)
-			return ItemStack.EMPTY;
-		if (acceptedItems.length == 1)
-			return convertIItemListToFilter(acceptedItems[0], isCompoundIngredient);
 
-		ItemStack result = AllItems.FILTER.asStack();
-		ItemStackHandler filterItems = AllItems.FILTER.get().getFilterItemHandler(result);
-		for (int i = 0; i < acceptedItems.length; i++)
-			filterItems.setStackInSlot(i, convertIItemListToFilter(acceptedItems[i], isCompoundIngredient));
-		result.set(AllDataComponents.FILTER_ITEMS, ItemHelper.containerContentsFromHandler(filterItems));
-		return result;
-	}
-
-	private static ItemStack convertIItemListToFilter(Value itemList, boolean isCompoundIngredient) {
-		Collection<ItemStack> stacks = itemList.getItems();
-		if (itemList instanceof ItemValue) {
-			for (ItemStack itemStack : stacks)
-				return itemStack;
+		if (ingredient.getCustomIngredient() instanceof CompoundIngredient compound) {
+			List<ItemStack> stacks = new ArrayList<>();
+			for (Ingredient child : compound.children()) {
+				if (stacks.size() >= 18)
+					break;
+				ItemStack childFilter = convertIngredientToFilter(child);
+				if (!childFilter.isEmpty())
+					stacks.add(childFilter);
+			}
+			if (stacks.isEmpty())
+				return ItemStack.EMPTY;
+			if (stacks.size() == 1)
+				return stacks.getFirst();
+			ItemStack result = AllItems.FILTER.asStack();
+			result.set(AllDataComponents.FILTER_ITEMS, ItemContainerContents.fromItems(stacks));
+			result.set(AllDataComponents.FILTER_ITEMS_RESPECT_NBT, true);
+			return result;
 		}
 
-		if (itemList instanceof TagValue tagValue) {
+		HolderSet<Item> values = ingredient.getValues();
+		Optional<TagKey<Item>> tagOpt = values.unwrapKey();
+		if (tagOpt.isPresent()) {
 			ItemStack filterItem = AllItems.ATTRIBUTE_FILTER.asStack();
 			filterItem.set(AllDataComponents.ATTRIBUTE_FILTER_WHITELIST_MODE, AttributeFilterWhitelistMode.WHITELIST_DISJ);
 			List<ItemAttributeEntry> attributes = new ArrayList<>();
-			ItemAttribute at = new InTagAttribute(ItemTags.create(tagValue.tag().location()));
+			ItemAttribute at = new InTagAttribute(tagOpt.get());
 			attributes.add(new ItemAttribute.ItemAttributeEntry(at, false));
 			filterItem.set(AllDataComponents.ATTRIBUTE_FILTER_MATCHED_ATTRIBUTES, attributes);
 			return filterItem;
 		}
 
-		if (isCompoundIngredient) {
-			ItemStack result = AllItems.FILTER.asStack();
-			ItemStackHandler filterItems = AllItems.FILTER.get().getFilterItemHandler(result);
-			int i = 0;
-			for (ItemStack itemStack : stacks) {
-				if (i >= 18)
-					break;
-				filterItems.setStackInSlot(i++, itemStack);
-			}
-			result.set(AllDataComponents.FILTER_ITEMS, ItemHelper.containerContentsFromHandler(filterItems));
-			result.set(AllDataComponents.FILTER_ITEMS_RESPECT_NBT, true);
-			return result;
+		List<ItemStack> stacks = new ArrayList<>();
+		for (Holder<Item> holder : values) {
+			if (stacks.size() >= 18)
+				break;
+			stacks.add(new ItemStack(holder));
 		}
+		if (stacks.isEmpty())
+			return ItemStack.EMPTY;
+		if (stacks.size() == 1)
+			return stacks.getFirst();
 
-		return ItemStack.EMPTY;
+		ItemStack result = AllItems.FILTER.asStack();
+		result.set(AllDataComponents.FILTER_ITEMS, ItemContainerContents.fromItems(stacks));
+		return result;
 	}
 
 }

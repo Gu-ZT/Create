@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 
 import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.kinetics.fan.processing.SplashingRecipe;
-import com.tterrag.registrate.util.entry.ItemEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;

@@ -40,11 +40,6 @@ public class TrackObserverBlock extends Block implements IBE<TrackObserverBlockE
 	}
 
 	@Override
-	public boolean canConnectRedstone(BlockState state, BlockGetter world, BlockPos pos, Direction side) {
-		return true;
-	}
-
-	@Override
 	public Class<TrackObserverBlockEntity> getBlockEntityClass() {
 		return TrackObserverBlockEntity.class;
 	}
@@ -52,11 +47,6 @@ public class TrackObserverBlock extends Block implements IBE<TrackObserverBlockE
 	@Override
 	public BlockEntityType<? extends TrackObserverBlockEntity> getBlockEntityType() {
 		return AllBlockEntityTypes.TRACK_OBSERVER.get();
-	}
-
-	@Override
-	public void onRemove(BlockState state, Level worldIn, BlockPos pos, BlockState newState, boolean isMoving) {
-		IBE.onRemove(state, worldIn, pos, newState);
 	}
 
 }

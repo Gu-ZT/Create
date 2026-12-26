@@ -18,7 +18,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -77,8 +76,8 @@ public class SidedFilteringBehaviour extends FilteringBehaviour {
 
 	@Override
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
-		NBTHelper.iterateCompoundList(nbt.getList("Filters", Tag.TAG_COMPOUND), compound -> {
-			Direction face = Direction.from3DDataValue(compound.getInt("Side"));
+		NBTHelper.iterateCompoundList(nbt.getListOrEmpty("Filters"), compound -> {
+			Direction face = Direction.from3DDataValue(compound.getIntOr("Side", 0));
 			if (sidedFilters.containsKey(face))
 				sidedFilters.get(face)
 					.read(compound, registries, clientPacket);

@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -25,9 +26,6 @@ import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
-import com.simibubi.create.foundation.item.ItemHelper;
-import com.simibubi.create.foundation.item.ItemHelper.ExtractionCountMode;
-import com.simibubi.create.foundation.mixin.accessor.ItemStackHandlerAccessor;
 import com.simibubi.create.foundation.utility.BlockHelper;
 import com.simibubi.create.foundation.utility.CreateLang;
 import com.simibubi.create.infrastructure.config.AllConfigs;
@@ -41,14 +39,17 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Direction.AxisDirection;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap.Builder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.Clearable;
+import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
@@ -71,9 +72,10 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.wrapper.EmptyItemHandler;
+import net.neoforged.neoforge.transfer.EmptyResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuProvider, Clearable {
 	public static final int NEIGHBOUR_CHECKING = 100;
@@ -97,7 +99,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 	private boolean blockSkipped;
 
 	public BlockPos previousTarget;
-	public LinkedHashSet<IItemHandler> attachedInventories;
+	public LinkedHashSet<ResourceHandler<ItemResource>> attachedInventories;
 	public List<LaunchedItem> flyingBlocks;
 	public MaterialChecklist checklist;
 
@@ -145,8 +147,8 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 
 			BlockEntity blockEntity = level.getBlockEntity(worldPosition.relative(facing));
 			if (blockEntity != null) {
-				IItemHandler capability =
-					level.getCapability(Capabilities.ItemHandler.BLOCK, blockEntity.getBlockPos(), facing.getOpposite());
+				ResourceHandler<ItemResource> capability =
+					level.getCapability(Capabilities.Item.BLOCK, blockEntity.getBlockPos(), facing.getOpposite());
 				if (capability != null) {
 					attachedInventories.add(capability);
 				}
@@ -156,32 +158,46 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 
 	@Override
 	public void clearContent() {
-		((ItemStackHandlerAccessor) inventory).create$getStacks().clear();
+		inventory.clear();
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		if (level != null) {
+			for (int i = 0; i < inventory.size(); i++) {
+				ItemStack stack = inventory.getStackInSlot(i);
+				if (!stack.isEmpty())
+					Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), stack);
+			}
+		}
 	}
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		if (!clientPacket) {
-			inventory.deserializeNBT(registries, compound.getCompound("Inventory"));
+			inventory.deserializeNBT(registries, compound.getCompoundOrEmpty("Inventory"));
 		}
 
 		// Gui information
-		statusMsg = compound.getString("Status");
-		schematicProgress = compound.getFloat("Progress");
-		bookPrintingProgress = compound.getFloat("PaperProgress");
-		remainingFuel = compound.getInt("RemainingFuel");
-		String stateString = compound.getString("State");
-		state = stateString.isEmpty() ? State.STOPPED : State.valueOf(compound.getString("State"));
-		blocksPlaced = compound.getInt("AmountPlaced");
-		blocksToPlace = compound.getInt("AmountToPlace");
+		statusMsg = compound.getStringOr("Status", "");
+		schematicProgress = compound.getFloatOr("Progress", 0f);
+		bookPrintingProgress = compound.getFloatOr("PaperProgress", 0f);
+		remainingFuel = compound.getIntOr("RemainingFuel", 0);
+		String stateString = compound.getStringOr("State", "");
+		state = stateString.isEmpty() ? State.STOPPED : State.valueOf(stateString);
+		blocksPlaced = compound.getIntOr("AmountPlaced", 0);
+		blocksToPlace = compound.getIntOr("AmountToPlace", 0);
 
 		missingItem = null;
 		if (compound.contains("MissingItem")) {
-			ItemStack.parse(registries, compound.getCompound("MissingItem")).ifPresent(i -> missingItem = i);
+			CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, registries, compound.getCompoundOrEmpty("MissingItem"))
+				.filter(s -> !s.isEmpty())
+				.ifPresent(i -> missingItem = i);
 		}
 
 		// Settings
-		SchematicannonOptions options = CatnipCodecUtils.decode(SchematicannonOptions.CODEC, registries, compound.getCompound("Options"))
+		SchematicannonOptions options = CatnipCodecUtils.decode(SchematicannonOptions.CODEC, registries, compound.getCompoundOrEmpty("Options"))
 			.orElse(new SchematicannonOptions(2, false, false));
 		replaceMode = options.replaceMode;
 		skipMissing = options.skipMissing;
@@ -189,29 +205,29 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 
 		// Printer & Flying Blocks
 		if (compound.contains("Printer"))
-			printer.fromTag(compound.getCompound("Printer"), clientPacket);
+			printer.fromTag(compound.getCompoundOrEmpty("Printer"), clientPacket);
 		if (compound.contains("FlyingBlocks"))
 			readFlyingBlocks(compound, registries);
 
-		defaultYaw = compound.getFloat("DefaultYaw");
+		defaultYaw = compound.getFloatOr("DefaultYaw", 0f);
 
 		super.read(compound, registries, clientPacket);
 	}
 
 	protected void readFlyingBlocks(CompoundTag compound, HolderLookup.Provider registries) {
-		ListTag tagBlocks = compound.getList("FlyingBlocks", 10);
+		ListTag tagBlocks = compound.getListOrEmpty("FlyingBlocks");
 		if (tagBlocks.isEmpty())
 			flyingBlocks.clear();
 
 		boolean pastDead = false;
 
 		for (int i = 0; i < tagBlocks.size(); i++) {
-			CompoundTag c = tagBlocks.getCompound(i);
+			CompoundTag c = tagBlocks.getCompoundOrEmpty(i);
 			LaunchedItem launched = LaunchedItem.fromNBT(c, registries, blockHolderGetter());
 			BlockPos readBlockPos = launched.target;
 
 			// Always write to Server block entity
-			if (level == null || !level.isClientSide) {
+			if (level == null || !level.isClientSide()) {
 				flyingBlocks.add(launched);
 				continue;
 			}
@@ -252,7 +268,8 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 		compound.putInt("AmountToPlace", blocksToPlace);
 
 		if (missingItem != null)
-			compound.put("MissingItem", missingItem.saveOptional(registries));
+			CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, missingItem)
+				.ifPresent(tag -> compound.put("MissingItem", tag));
 
 		// Settings
 		Tag options = CatnipCodecUtils.encode(SchematicannonOptions.CODEC, registries, new SchematicannonOptions(replaceMode, skipMissing, replaceBlockEntities)).orElseThrow();
@@ -286,7 +303,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 		previousTarget = printer.getCurrentTarget();
 		tickFlyingBlocks();
 
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 
 		// Update Fuel and Paper
@@ -517,25 +534,37 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 
 		// Find and apply damage
 		if (usage == ItemUseType.DAMAGE) {
-			for (IItemHandler cap : attachedInventories) {
+			for (ResourceHandler<ItemResource> cap : attachedInventories) {
 				if (cap == null)
-					cap = EmptyItemHandler.INSTANCE;
-				for (int slot = 0; slot < cap.getSlots(); slot++) {
-					ItemStack extractItem = cap.extractItem(slot, 1, true);
+					cap = EmptyResourceHandler.instance();
+				for (int slot = 0; slot < cap.size(); slot++) {
+					ItemResource res = cap.getResource(slot);
+					if (res.isEmpty())
+						continue;
+					ItemStack extractItem;
+					try (Transaction tx = Transaction.openRoot()) {
+						int extracted = cap.extract(slot, res, 1, tx);
+						extractItem = extracted > 0 ? res.toStack(extracted) : ItemStack.EMPTY;
+					}
 					if (!required.matches(extractItem))
 						continue;
 					if (!extractItem.isDamageableItem())
 						continue;
 
 					if (!simulate) {
-						ItemStack stack = cap.extractItem(slot, 1, false);
-						stack.setDamageValue(stack.getDamageValue() + 1);
-						if (stack.getDamageValue() <= stack.getMaxDamage()) {
-							if (cap.getStackInSlot(slot)
-								.isEmpty())
-								cap.insertItem(slot, stack, false);
-							else
-								ItemHandlerHelper.insertItem(cap, stack, false);
+						try (Transaction tx = Transaction.openRoot()) {
+							int extracted = cap.extract(slot, res, 1, tx);
+							if (extracted > 0) {
+								ItemStack stack = res.toStack(extracted);
+								stack.setDamageValue(stack.getDamageValue() + 1);
+								if (stack.getDamageValue() <= stack.getMaxDamage()) {
+									ItemResource damagedRes = ItemResource.of(stack);
+									int reinserted = cap.insert(slot, damagedRes, stack.getCount(), tx);
+									if (reinserted < stack.getCount())
+										cap.insert(damagedRes, stack.getCount() - reinserted, tx);
+								}
+								tx.commit();
+							}
 						}
 					}
 
@@ -549,13 +578,10 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 		// Find and remove
 		boolean success = false;
 		int amountFound = 0;
-		for (IItemHandler cap : attachedInventories) {
+		for (ResourceHandler<ItemResource> cap : attachedInventories) {
 			if (cap == null)
-				cap = EmptyItemHandler.INSTANCE;
-			amountFound += ItemHelper
-				.extract(cap, required::matches, ExtractionCountMode.UPTO,
-					required.stack.getCount(), true)
-				.getCount();
+				cap = EmptyResourceHandler.instance();
+			amountFound += extractFromHandler(cap, required::matches, required.stack.getCount() - amountFound, true);
 
 			if (amountFound < required.stack.getCount())
 				continue;
@@ -566,13 +592,10 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 
 		if (!simulate && success) {
 			amountFound = 0;
-			for (IItemHandler cap : attachedInventories) {
+			for (ResourceHandler<ItemResource> cap : attachedInventories) {
 				if (cap == null)
-					cap = EmptyItemHandler.INSTANCE;
-				amountFound += ItemHelper
-					.extract(cap, required::matches, ExtractionCountMode.UPTO,
-						required.stack.getCount(), false)
-					.getCount();
+					cap = EmptyResourceHandler.instance();
+				amountFound += extractFromHandler(cap, required::matches, required.stack.getCount() - amountFound, false);
 				if (amountFound < required.stack.getCount())
 					continue;
 				break;
@@ -580,6 +603,27 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 		}
 
 		return success;
+	}
+
+	private static int extractFromHandler(ResourceHandler<ItemResource> handler, Predicate<ItemStack> predicate,
+		int maxAmount, boolean simulate) {
+		if (maxAmount <= 0)
+			return 0;
+		int extractedTotal = 0;
+		try (Transaction tx = Transaction.openRoot()) {
+			for (int slot = 0; slot < handler.size() && extractedTotal < maxAmount; slot++) {
+				ItemResource res = handler.getResource(slot);
+				if (res.isEmpty())
+					continue;
+				if (!predicate.test(res.toStack(1)))
+					continue;
+				int extracted = handler.extract(slot, res, maxAmount - extractedTotal, tx);
+				extractedTotal += extracted;
+			}
+			if (!simulate)
+				tx.commit();
+		}
+		return extractedTotal;
 	}
 
 	public void finishedPrinting() {
@@ -678,19 +722,19 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 			return;
 
 		if (!inventory.getStackInSlot(4)
-			.isEmpty())
-			inventory.getStackInSlot(4)
-				.shrink(1);
-		else {
+			.isEmpty()) {
+			ItemStack fuel = inventory.getStackInSlot(4);
+			fuel.shrink(1);
+			inventory.setStackInSlot(4, fuel);
+		} else {
 			boolean externalGunpowderFound = false;
-			for (IItemHandler cap : attachedInventories) {
-				IItemHandler itemHandler = cap;
+			for (ResourceHandler<ItemResource> cap : attachedInventories) {
+				ResourceHandler<ItemResource> itemHandler = cap;
 
 				if (itemHandler == null)
-					itemHandler = EmptyItemHandler.INSTANCE;
+					itemHandler = EmptyResourceHandler.instance();
 
-				if (ItemHelper.extract(itemHandler, stack -> inventory.isItemValid(4, stack), 1, false)
-					.isEmpty())
+				if (extractFromHandler(itemHandler, stack -> inventory.isItemValid(4, stack), 1, false) <= 0)
 					continue;
 				externalGunpowderFound = true;
 				break;
@@ -846,6 +890,11 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 	}
 
 	@Override
+	public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
+		sendToMenu(buffer);
+	}
+
+	@Override
 	public Component getDisplayName() {
 		return CreateLang.translateDirect("gui.schematicannon.title");
 	}
@@ -863,15 +912,19 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 
 		checklist.gathered.clear();
 		findInventories();
-		for (IItemHandler cap : attachedInventories) {
+		for (ResourceHandler<ItemResource> cap : attachedInventories) {
 			if (cap == null)
 				continue;
-			for (int slot = 0; slot < cap.getSlots(); slot++) {
-				ItemStack stackInSlot = cap.getStackInSlot(slot);
-				if (cap.extractItem(slot, 1, true)
-					.isEmpty())
+			for (int slot = 0; slot < cap.size(); slot++) {
+				ItemResource res = cap.getResource(slot);
+				int amount = cap.getAmountAsInt(slot);
+				if (res.isEmpty() || amount <= 0)
 					continue;
-				checklist.collect(stackInSlot);
+				try (Transaction tx = Transaction.openRoot()) {
+					if (cap.extract(slot, res, 1, tx) <= 0)
+						continue;
+				}
+				checklist.collect(res.toStack(amount));
 			}
 		}
 		sendUpdate = true;
@@ -893,7 +946,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 	}
 
 	@Override
-	protected void applyImplicitComponents(DataComponentInput componentInput) {
+	protected void applyImplicitComponents(DataComponentGetter componentInput) {
 		SchematicannonOptions options = componentInput.getOrDefault(AllDataComponents.SCHEMATICANNON_OPTIONS,
 				new SchematicannonOptions(2, true, false));
 		replaceMode = options.replaceMode;

@@ -10,19 +10,23 @@ import com.simibubi.create.foundation.model.BakedModelWrapperWithData;
 import com.simibubi.create.foundation.model.BakedQuadHelper;
 
 import net.createmod.catnip.data.Iterate;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import net.neoforged.neoforge.client.model.data.ModelData.Builder;
-import net.neoforged.neoforge.client.model.data.ModelProperty;
+import net.neoforged.neoforge.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelData.Builder;
+import net.neoforged.neoforge.model.data.ModelProperty;
 
 public class CTModel extends BakedModelWrapperWithData {
 
@@ -30,7 +34,7 @@ public class CTModel extends BakedModelWrapperWithData {
 
 	private final ConnectedTextureBehaviour behaviour;
 
-	public CTModel(BakedModel originalModel, ConnectedTextureBehaviour behaviour) {
+	public CTModel(BlockStateModel originalModel, ConnectedTextureBehaviour behaviour) {
 		super(originalModel);
 		this.behaviour = behaviour;
 	}
@@ -47,8 +51,8 @@ public class CTModel extends BakedModelWrapperWithData {
 		for (Direction face : Iterate.directions) {
 			BlockState actualState = world.getBlockState(pos);
 			if (!behaviour.buildContextForOccludedDirections()
-				&& !Block.shouldRenderFace(state, world, pos, face, mutablePos.setWithOffset(pos, face))
-				&& !(actualState.getBlock()instanceof CopycatBlock ufb
+				&& !Block.shouldRenderFace(state, world.getBlockState(mutablePos.setWithOffset(pos, face)), face)
+				&& !(actualState.getBlock() instanceof CopycatBlock ufb
 					&& !ufb.canFaceBeOccluded(actualState, face)))
 				continue;
 			CTType dataType = behaviour.getDataType(world, pos, state, face);
@@ -61,41 +65,71 @@ public class CTModel extends BakedModelWrapperWithData {
 	}
 
 	@Override
-	public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource rand, ModelData extraData, RenderType renderType) {
-		List<BakedQuad> quads = super.getQuads(state, side, rand, extraData, renderType);
-		if (!extraData.has(CT_PROPERTY))
-			return quads;
+	public void collectParts(
+		BlockAndTintGetter level,
+		BlockPos pos,
+		BlockState state,
+		RandomSource rand,
+		List<BlockStateModelPart> parts
+	) {
+		List<BlockStateModelPart> originalParts = new ArrayList<>();
+		super.collectParts(level, pos, state, rand, originalParts);
+		if (originalParts.isEmpty())
+			return;
 
-		CTData data = extraData.get(CT_PROPERTY);
-		quads = new ArrayList<>(quads);
+		CTData data = createCTData(level, pos, state);
+		for (BlockStateModelPart part : originalParts) {
+			parts.add(transformPart(part, state, rand, data));
+		}
+	}
 
-		for (int i = 0; i < quads.size(); i++) {
-			BakedQuad quad = quads.get(i);
+	private BlockStateModelPart transformPart(BlockStateModelPart part, BlockState state, RandomSource rand, CTData data) {
+		QuadCollection.Builder builder = new QuadCollection.Builder();
+		boolean changed = false;
 
-			int index = data.get(quad.getDirection());
-			if (index == -1)
-				continue;
-
-			CTSpriteShiftEntry spriteShift = behaviour.getShift(state, rand, quad.getDirection(), quad.getSprite());
-			if (spriteShift == null)
-				continue;
-			if (quad.getSprite() != spriteShift.getOriginal())
-				continue;
-
-			BakedQuad newQuad = BakedQuadHelper.clone(quad);
-			int[] vertexData = newQuad.getVertices();
-
-			for (int vertex = 0; vertex < 4; vertex++) {
-				float u = BakedQuadHelper.getU(vertexData, vertex);
-				float v = BakedQuadHelper.getV(vertexData, vertex);
-				BakedQuadHelper.setU(vertexData, vertex, spriteShift.getTargetU(u, index));
-				BakedQuadHelper.setV(vertexData, vertex, spriteShift.getTargetV(v, index));
+		for (Direction side : Iterate.directions) {
+			for (BakedQuad quad : part.getQuads(side)) {
+				BakedQuad transformed = transformQuad(quad, state, rand, data);
+				if (transformed != quad)
+					changed = true;
+				builder.addCulledFace(side, transformed);
 			}
-
-			quads.set(i, newQuad);
+		}
+		for (BakedQuad quad : part.getQuads(null)) {
+			BakedQuad transformed = transformQuad(quad, state, rand, data);
+			if (transformed != quad)
+				changed = true;
+			builder.addUnculledFace(transformed);
 		}
 
-		return quads;
+		if (!changed)
+			return part;
+		return new SimpleModelWrapper(builder.build(), part.useAmbientOcclusion(), part.particleMaterial());
+	}
+
+	private BakedQuad transformQuad(BakedQuad quad, BlockState state, RandomSource rand, CTData data) {
+		int index = data.get(quad.direction());
+		if (index == -1)
+			return quad;
+
+		TextureAtlasSprite sprite = quad.materialInfo().sprite();
+		CTSpriteShiftEntry spriteShift = behaviour.getShift(state, rand, quad.direction(), sprite);
+		if (spriteShift == null)
+			return quad;
+		if (sprite != spriteShift.getOriginal())
+			return quad;
+
+		long[] newUvs = new long[4];
+		for (int vertex = 0; vertex < 4; vertex++) {
+			float u = BakedQuadHelper.getU(quad, vertex);
+			float v = BakedQuadHelper.getV(quad, vertex);
+			newUvs[vertex] = UVPair.pack(
+				spriteShift.getTargetU(u, index),
+				spriteShift.getTargetV(v, index)
+			);
+		}
+
+		return BakedQuadHelper.withSprite(quad, spriteShift.getTarget(), newUvs[0], newUvs[1], newUvs[2], newUvs[3]);
 	}
 
 	private static class CTData {

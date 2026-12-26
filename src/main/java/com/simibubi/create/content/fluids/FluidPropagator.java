@@ -22,7 +22,8 @@ import com.simibubi.create.foundation.utility.BlockHelper;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.data.Pair;
@@ -38,6 +39,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.redstone.Orientation;
 
 public class FluidPropagator {
 
@@ -134,31 +136,19 @@ public class FluidPropagator {
 		}
 	}
 
-	public static Direction validateNeighbourChange(BlockState state, Level world, BlockPos pos, Block otherBlock,
-		BlockPos neighborPos, boolean isMoving) {
-		if (world.isClientSide)
-			return null;
-		// calling getblockstate() as otherBlock param seems to contain the block which
-		// was replaced
-		otherBlock = world.getBlockState(neighborPos)
-			.getBlock();
+	public static boolean validateNeighbourChange(BlockState state, Level world, BlockPos pos, Block otherBlock,
+		@Nullable Orientation orientation, boolean isMoving) {
+		if (world.isClientSide())
+			return false;
 		if (otherBlock instanceof FluidPipeBlock)
-			return null;
+			return false;
 		if (otherBlock instanceof AxisPipeBlock)
-			return null;
+			return false;
 		if (otherBlock instanceof PumpBlock)
-			return null;
+			return false;
 		if (otherBlock instanceof LiquidBlock)
-			return null;
-		if (getStraightPipeAxis(state) == null && !(state.getBlock() instanceof EncasedPipeBlock))
-			return null;
-		for (Direction d : Iterate.directions) {
-			if (!pos.relative(d)
-				.equals(neighborPos))
-				continue;
-			return d;
-		}
-		return null;
+			return false;
+		return getStraightPipeAxis(state) != null || state.getBlock() instanceof EncasedPipeBlock;
 	}
 
 	public static FluidTransportBehaviour getPipe(BlockGetter reader, BlockPos pos) {
@@ -203,8 +193,8 @@ public class FluidPropagator {
 		BlockEntity blockEntity = world.getBlockEntity(pos);
 		if (blockEntity == null || blockEntity.getLevel() == null)
 			return false;
-		IFluidHandler capability =
-			blockEntity.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, blockEntity.getBlockPos(), side);
+		ResourceHandler<FluidResource> capability =
+			blockEntity.getLevel().getCapability(Capabilities.Fluid.BLOCK, blockEntity.getBlockPos(), side);
 		return capability != null;
 	}
 

@@ -1,5 +1,8 @@
 package com.simibubi.create.content.decoration.copycat;
 
+import java.util.List;
+import java.util.Optional;
+
 import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.AllBlockEntityTypes;
@@ -9,23 +12,25 @@ import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.color.block.BlockColor;
+import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.GrassColor;
@@ -35,22 +40,19 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.LevelEvent;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
+import net.neoforged.neoforge.model.data.ModelData;
 
 public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEntity>, IWrenchable {
 
@@ -80,7 +82,7 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 			Player player = context.getPlayer();
 			if (!player.isCreative())
 				player.getInventory()
-					.placeItemBackInInventory(consumedItem);
+					.placeItemBackInInventory(consumedItem, Prediction.SERVER_ONLY);
 			context.getLevel()
 				.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, context.getClickedPos(), Block.getId(ufte.getBlockState()));
 			ufte.setMaterial(AllBlocks.COPYCAT_BASE.getDefaultState());
@@ -90,9 +92,9 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	}
 
 	@Override
-	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-								 if (player == null)
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (player == null)
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 
 		Direction face = hitResult.getDirection();
 		BlockState materialIn = getAcceptedBlockState(level, pos, stack, face);
@@ -100,37 +102,37 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 		if (materialIn != null)
 			materialIn = prepareMaterial(level, pos, state, player, hand, hitResult, materialIn);
 		if (materialIn == null)
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
 
 		BlockState material = materialIn;
-		return onBlockEntityUseItemOn(level, pos, ufte -> {
+		return onBlockEntityUse(level, pos, ufte -> {
 			if (ufte.getMaterial()
 				.is(material.getBlock())) {
 				if (!ufte.cycleMaterial())
-					return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+					return InteractionResult.TRY_WITH_EMPTY_HAND;
 				ufte.getLevel()
 					.playSound(null, ufte.getBlockPos(), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, .75f,
 						.95f);
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 			}
 			if (ufte.hasCustomMaterial())
-				return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+				return InteractionResult.TRY_WITH_EMPTY_HAND;
 			if (level.isClientSide())
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 
 			ufte.setMaterial(material);
 			ufte.setConsumedItem(stack);
-			ufte.getLevel()
-				.playSound(null, ufte.getBlockPos(), material.getSoundType()
-					.getPlaceSound(), SoundSource.BLOCKS, 1, .75f);
+			material.getSounds(level).placeSound().ifPresent(sound ->
+				ufte.getLevel()
+					.playSound(null, ufte.getBlockPos(), sound.value(), SoundSource.BLOCKS, 1, .75f));
 
 			if (player.isCreative())
-				return ItemInteractionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 
 			stack.shrink(1);
 			if (stack.isEmpty())
 				player.setItemInHand(hand, ItemStack.EMPTY);
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		});
 	}
 
@@ -219,15 +221,6 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	}
 
 	@Override
-	public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
-		if (!pState.hasBlockEntity() || pState.getBlock() == pNewState.getBlock())
-			return;
-		if (!pIsMoving)
-			withBlockEntityDo(pLevel, pPos, ufte -> Block.popResource(pLevel, pPos, ufte.getConsumedItem()));
-		pLevel.removeBlockEntity(pPos);
-	}
-
-	@Override
 	public BlockState playerWillDestroy(Level pLevel, BlockPos pPos, BlockState pState, Player pPlayer) {
 		super.playerWillDestroy(pLevel, pPos, pState, pPlayer);
 		if (pPlayer.isCreative())
@@ -248,8 +241,7 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	// Connected Textures
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
-	public BlockState getAppearance(BlockState state, BlockAndTintGetter level, BlockPos pos, Direction side,
+	public BlockState getAppearance(BlockState state, BlockAndLightGetter level, BlockPos pos, Direction side,
 									@Nullable BlockState queryState, @Nullable BlockPos queryPos) {
 
 		if (isIgnoredConnectivitySide(level, state, side, pos, queryPos))
@@ -261,12 +253,12 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 		return CopycatModel.getMaterial(modelData);
 	}
 
-	public boolean isIgnoredConnectivitySide(BlockAndTintGetter reader, BlockState state, Direction face,
+	public boolean isIgnoredConnectivitySide(BlockGetter reader, BlockState state, Direction face,
 											 @Nullable BlockPos fromPos, @Nullable BlockPos toPos) {
 		return false;
 	}
 
-	public abstract boolean canConnectTexturesToward(BlockAndTintGetter reader, BlockPos fromPos, BlockPos toPos,
+	public abstract boolean canConnectTexturesToward(BlockGetter reader, BlockPos fromPos, BlockPos toPos,
 													 BlockState state);
 
 	//
@@ -288,8 +280,8 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	// Wrapped properties
 
 	@Override
-	public SoundType getSoundType(BlockState state, LevelReader level, BlockPos pos, Entity entity) {
-		return getMaterial(level, pos).getSoundType();
+	public Optional<ResourceKey<BlockSoundSet>> getSounds(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+		return getMaterial(level, pos).getSounds();
 	}
 
 	@Override
@@ -322,12 +314,12 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	}
 
 	@Override
-	public ItemStack getCloneItemStack(BlockState state, HitResult target, LevelReader level, BlockPos pos,
+	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData,
 									   Player player) {
 		BlockState material = getMaterial(level, pos);
 		if (AllBlocks.COPYCAT_BASE.has(material) || player != null && player.isShiftKeyDown())
 			return new ItemStack(this);
-		return material.getCloneItemStack(target, level, pos, player);
+		return material.getCloneItemStack(pos, level, includeData, player);
 	}
 
 	@Override
@@ -342,8 +334,9 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	}
 
 	@Override
-	public float getEnchantPowerBonus(BlockState state, LevelReader level, BlockPos pos) {
-		return getMaterial(level, pos).getEnchantPowerBonus(level, pos);
+	public float getEnchantPowerBonus(BlockState state, BlockGetter level, BlockPos pos) {
+		BlockState material = getMaterial(level, pos);
+		return material.getBlock().getEnchantPowerBonus(material, level, pos);
 	}
 
 	@Override
@@ -352,10 +345,10 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 	}
 
 	@Override
-	public void fallOn(Level pLevel, BlockState pState, BlockPos pPos, Entity pEntity, float p_152430_) {
+	public void fallOn(Level pLevel, BlockState pState, BlockPos pPos, Entity pEntity, double pFallDistance) {
 		BlockState material = getMaterial(pLevel, pPos);
 		material.getBlock()
-			.fallOn(pLevel, material, pPos, pEntity, p_152430_);
+			.fallOn(pLevel, material, pPos, pEntity, pFallDistance);
 	}
 
 	@Override
@@ -365,22 +358,26 @@ public abstract class CopycatBlock extends Block implements IBE<CopycatBlockEnti
 
 	//
 
-	@OnlyIn(Dist.CLIENT)
-	public static BlockColor wrappedColor() {
-		return new WrappedBlockColor();
+	public static List<BlockTintSource> wrappedColor() {
+		return List.of(new WrappedBlockColor());
 	}
 
-	@OnlyIn(Dist.CLIENT)
-	public static class WrappedBlockColor implements BlockColor {
+	public static class WrappedBlockColor implements BlockTintSource {
 
 		@Override
-		public int getColor(BlockState pState, @Nullable BlockAndTintGetter pLevel, @Nullable BlockPos pPos,
-							int pTintIndex) {
-			if (pLevel == null || pPos == null)
-				return GrassColor.get(0.5D, 1.0D);
-			return Minecraft.getInstance()
+		public int color(BlockState pState) {
+			return GrassColor.get(0.5D, 1.0D);
+		}
+
+		@Override
+		public int colorInWorld(BlockState pState, BlockAndTintGetter pLevel, BlockPos pPos) {
+			BlockState material = getMaterial(pLevel, pPos);
+			BlockTintSource source = Minecraft.getInstance()
 				.getBlockColors()
-				.getColor(getMaterial(pLevel, pPos), pLevel, pPos, pTintIndex);
+				.getTintSource(material, 0);
+			if (source != null)
+				return source.colorInWorld(material, pLevel, pPos);
+			return -1;
 		}
 
 	}

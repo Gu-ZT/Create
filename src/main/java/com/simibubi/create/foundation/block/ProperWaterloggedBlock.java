@@ -3,6 +3,8 @@ package com.simibubi.create.foundation.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -23,12 +25,16 @@ public interface ProperWaterloggedBlock extends SimpleWaterloggedBlock {
 	BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
 	default FluidState fluidState(BlockState state) {
-		return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : Fluids.EMPTY.defaultFluidState();
+		return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : Fluids.EMPTY.defaultFluidState();
+	}
+
+	default void updateWater(LevelReader level, ScheduledTickAccess scheduledTickAccess, BlockState state, BlockPos pos) {
+		if (state.getValue(BlockStateProperties.WATERLOGGED))
+			scheduledTickAccess.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
 	}
 
 	default void updateWater(LevelAccessor level, BlockState state, BlockPos pos) {
-		if (state.getValue(BlockStateProperties.WATERLOGGED))
-			level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+		updateWater(level, level, state, pos);
 	}
 
 	default BlockState withWater(BlockState placementState, BlockPlaceContext ctx) {

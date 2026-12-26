@@ -15,7 +15,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -84,13 +83,13 @@ public class ControlledContraptionEntity extends AbstractContraptionEntity {
 			controllerPos = NBTHelper.readBlockPos(compound, "ControllerRelative").offset(blockPosition());
 		if (compound.contains("Axis"))
 			rotationAxis = NBTHelper.readEnum(compound, "Axis", Axis.class);
-		angle = compound.getFloat("Angle");
+		angle = compound.getFloatOr("Angle", 0f);
 	}
 
 	@Override
 	protected void writeAdditional(CompoundTag compound, HolderLookup.Provider registries, boolean spawnPacket) {
 		super.writeAdditional(compound, registries, spawnPacket);
-		compound.put("ControllerRelative", NbtUtils.writeBlockPos(controllerPos.subtract(blockPosition())));
+		NBTHelper.writeBlockPos(compound, "ControllerRelative", controllerPos.subtract(blockPosition()));
 		if (rotationAxis != null)
 			NBTHelper.writeEnum(compound, "Axis", rotationAxis);
 		compound.putFloat("Angle", angle);
@@ -145,12 +144,6 @@ public class ControlledContraptionEntity extends AbstractContraptionEntity {
 	public void teleportTo(double p_70634_1_, double p_70634_3_, double p_70634_5_) {
 	}
 
-	// Always noop this. Controlled Contraptions are given their position on the client from the BE
-	@Override
-	@OnlyIn(Dist.CLIENT)
-	public void lerpTo(double pX, double pY, double pZ, float pYRot, float pXRot, int pSteps) {
-	}
-
 	protected void tickContraption() {
 		angleDelta = angle - prevAngle;
 		prevAngle = angle;
@@ -167,7 +160,7 @@ public class ControlledContraptionEntity extends AbstractContraptionEntity {
 		}
 		if (!controller.isAttachedTo(this)) {
 			controller.attach(this);
-			if (level().isClientSide)
+			if (level().isClientSide())
 				setPos(getX(), getY(), getZ());
 		}
 	}
@@ -183,15 +176,15 @@ public class ControlledContraptionEntity extends AbstractContraptionEntity {
 			return false;
 		Direction facing = bc.getFacing();
 		Vec3 activeAreaOffset = actor.getActiveAreaOffset(context);
-		if (!activeAreaOffset.multiply(VecHelper.axisAlingedPlaneOf(Vec3.atLowerCornerOf(facing.getNormal())))
+		if (!activeAreaOffset.multiply(VecHelper.axisAlingedPlaneOf(Vec3.atLowerCornerOf(facing.getUnitVec3i())))
 			.equals(Vec3.ZERO))
 			return false;
 		if (!VecHelper.onSameAxis(blockInfo.pos(), BlockPos.ZERO, facing.getAxis()))
 			return false;
-		context.motion = Vec3.atLowerCornerOf(facing.getNormal())
+		context.motion = Vec3.atLowerCornerOf(facing.getUnitVec3i())
 			.scale(angleDelta / 360.0);
 		context.relativeMotion = context.motion;
-		int timer = context.data.getInt("StationaryTimer");
+		int timer = context.data.getIntOr("StationaryTimer", 0);
 		if (timer > 0) {
 			context.data.putInt("StationaryTimer", timer - 1);
 			return false;

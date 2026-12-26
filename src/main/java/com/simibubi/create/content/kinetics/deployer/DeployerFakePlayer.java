@@ -1,6 +1,5 @@
 package com.simibubi.create.content.kinetics.deployer;
 
-import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.UUID;
 
@@ -16,6 +15,7 @@ import com.simibubi.create.infrastructure.config.CKinetics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -26,13 +26,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -54,8 +50,19 @@ public class DeployerFakePlayer extends FakePlayer {
 	private UUID owner;
 
 	public DeployerFakePlayer(ServerLevel world, @Nullable UUID owner) {
-		super(world, new DeployerGameProfile(fallbackID, "Deployer", owner));
+		super(world, createGameProfile(owner));
 		this.owner = owner;
+	}
+
+	private static GameProfile createGameProfile(@Nullable UUID owner) {
+		UUID id = owner == null ? fallbackID : owner;
+		String name = "Deployer";
+		if (owner != null) {
+			String lastKnown = UsernameCache.getLastKnownUsername(owner);
+			if (lastKnown != null)
+				name = lastKnown;
+		}
+		return new GameProfile(id, name);
 	}
 
 	@Override
@@ -69,7 +76,6 @@ public class DeployerFakePlayer extends FakePlayer {
 	}
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
 	public EntityDimensions getDefaultDimensions(Pose pose) {
 		return super.getDefaultDimensions(pose).withEyeHeight(0);
 	}
@@ -87,12 +93,6 @@ public class DeployerFakePlayer extends FakePlayer {
 	@Override
 	public boolean canEat(boolean ignoreHunger) {
 		return false;
-	}
-
-	@Override
-	public ItemStack eat(Level level, ItemStack food, FoodProperties foodProperties) {
-		food.shrink(1);
-		return food;
 	}
 
 	@Override
@@ -118,7 +118,7 @@ public class DeployerFakePlayer extends FakePlayer {
 		if (trueSource != null && trueSource instanceof DeployerFakePlayer fakePlayer) {
 			event.getDrops()
 				.forEach(stack -> fakePlayer.getInventory()
-					.placeItemBackInInventory(stack.getItem()));
+					.placeItemBackInInventory(stack.getItem(), Prediction.SERVER_ONLY));
 			event.setCanceled(true);
 		}
 	}
@@ -130,7 +130,7 @@ public class DeployerFakePlayer extends FakePlayer {
 
 	@Override
 	public void remove(RemovalReason p_150097_) {
-		if (blockBreakingProgress != null && !level().isClientSide)
+		if (blockBreakingProgress != null && !level().isClientSide())
 			level().destroyBlockProgress(getId(), blockBreakingProgress.getKey(), -1);
 		super.remove(p_150097_);
 	}
@@ -157,49 +157,6 @@ public class DeployerFakePlayer extends FakePlayer {
 				if (mob instanceof Creeper)
 					event.setCanceled(true);
 			}
-		}
-	}
-
-	// Credit to Mekanism for this approach. Helps fake players get past claims and
-	// protection by other mods
-	private static class DeployerGameProfile extends GameProfile {
-
-		private UUID owner;
-
-		public DeployerGameProfile(UUID id, String name, UUID owner) {
-			super(id, name);
-			this.owner = owner;
-		}
-
-		@Override
-		public UUID getId() {
-			return owner == null ? super.getId() : owner;
-		}
-
-		@Override
-		public String getName() {
-			if (owner == null)
-				return super.getName();
-			String lastKnownUsername = UsernameCache.getLastKnownUsername(owner);
-			return lastKnownUsername == null ? super.getName() : lastKnownUsername;
-		}
-
-		@Override
-		public boolean equals(final Object o) {
-			if (this == o)
-				return true;
-			if (!(o instanceof GameProfile otherProfile))
-				return false;
-			return Objects.equals(getId(), otherProfile.getId()) && Objects.equals(getName(), otherProfile.getName());
-		}
-
-		@Override
-		public int hashCode() {
-			UUID id = getId();
-			String name = getName();
-			int result = id == null ? 0 : id.hashCode();
-			result = 31 * result + (name == null ? 0 : name.hashCode());
-			return result;
 		}
 	}
 }

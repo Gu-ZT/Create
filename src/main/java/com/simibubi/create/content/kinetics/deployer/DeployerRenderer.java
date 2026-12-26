@@ -4,7 +4,6 @@ import static com.simibubi.create.content.kinetics.base.DirectionalAxisKineticBl
 import static com.simibubi.create.content.kinetics.base.DirectionalKineticBlock.FACING;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllPartialModels;
@@ -28,15 +27,15 @@ import net.createmod.catnip.nbt.NBTHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.AxisDirection;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -45,21 +44,23 @@ import net.minecraft.world.phys.Vec3;
 
 public class DeployerRenderer extends SafeBlockEntityRenderer<DeployerBlockEntity> {
 
+	private final ItemStackRenderState itemRenderState = new ItemStackRenderState();
+
 	public DeployerRenderer(BlockEntityRendererProvider.Context context) {
 	}
 
 	@Override
-	protected void renderSafe(DeployerBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(DeployerBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
-		renderItem(be, partialTicks, ms, buffer, light, overlay);
-		FilteringRenderer.renderOnBlockEntity(be, partialTicks, ms, buffer, light, overlay);
+		renderItem(be, partialTicks, ms, collector, light, overlay);
+		FilteringRenderer.renderOnBlockEntity(be, partialTicks, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
-		renderComponents(be, partialTicks, ms, buffer, light, overlay);
+		renderComponents(be, partialTicks, ms, collector, light, overlay);
 	}
 
-	protected void renderItem(DeployerBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderItem(DeployerBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
 
 		if (be.heldItem.isEmpty()) return;
@@ -76,44 +77,44 @@ public class DeployerRenderer extends SafeBlockEntityRenderer<DeployerBlockEntit
 		float xRot = facing == Direction.UP ? 90 : facing == Direction.DOWN ? 270 : 0;
 		boolean displayMode = facing == Direction.UP && be.getSpeed() == 0 && !punching;
 
-		ms.mulPose(Axis.YP.rotationDegrees(yRot));
+		ms.rotate(Axis.YP.rotationDegrees(yRot));
 		if (!displayMode) {
-			ms.mulPose(Axis.XP.rotationDegrees(xRot));
+			ms.rotate(Axis.XP.rotationDegrees(xRot));
 			ms.translate(0, 0, -11 / 16f);
 		}
 
 		if (punching)
 			ms.translate(0, 1 / 8f, -1 / 16f);
 
-		ItemRenderer itemRenderer = Minecraft.getInstance()
-			.getItemRenderer();
+		ItemDisplayContext transform = displayMode
+			? ItemDisplayContext.GROUND
+			: punching ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.FIXED;
 
-		ItemDisplayContext transform = ItemDisplayContext.NONE;
-		BakedModel bakedModel = itemRenderer.getModel(be.heldItem, be.getLevel(), null, 0);
-		boolean isBlockItem = (be.heldItem.getItem() instanceof BlockItem) && bakedModel.isGui3d();
+		Minecraft.getInstance()
+			.getItemModelResolver()
+			.updateForTopItem(itemRenderState, be.heldItem, transform, be.getLevel(), null, 0);
+		boolean isBlockItem = (be.heldItem.getItem() instanceof BlockItem) && itemRenderState.usesBlockLight();
 
 		if (displayMode) {
 			float scale = isBlockItem ? 1.25f : 1;
 			ms.translate(0, isBlockItem ? 9 / 16f : 11 / 16f, 0);
 			ms.scale(scale, scale, scale);
-			transform = ItemDisplayContext.GROUND;
-			ms.mulPose(Axis.YP.rotationDegrees(AnimationTickHolder.getRenderTime(be.getLevel())));
+			ms.rotate(Axis.YP.rotationDegrees(AnimationTickHolder.getRenderTime(be.getLevel())));
 
 		} else {
 			float scale = punching ? .75f : isBlockItem ? .75f - 1 / 64f : .5f;
 			ms.scale(scale, scale, scale);
-			transform = punching ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.FIXED;
 		}
 
-		itemRenderer.render(be.heldItem, transform, false, ms, buffer, light, overlay, bakedModel);
+		itemRenderState.submit(ms, collector, light, overlay, 0);
 		ms.popPose();
 	}
 
-	protected void renderComponents(DeployerBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderComponents(DeployerBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 									int light, int overlay) {
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
+		RenderType solidLayer = RenderTypes.solidMovingBlock();
 		if (!VisualizationManager.supportsVisualization(be.getLevel())) {
-			KineticBlockEntityRenderer.renderRotatingKineticBlock(be, getRenderedBlockState(be), ms, vb, light);
+			KineticBlockEntityRenderer.renderRotatingKineticBlock(be, getRenderedBlockState(be), ms, collector, solidLayer, light);
 		}
 
 		BlockState blockState = be.getBlockState();
@@ -124,15 +125,15 @@ public class DeployerRenderer extends SafeBlockEntityRenderer<DeployerBlockEntit
 
 		transform(pole.translate(offset.x, offset.y, offset.z), blockState, true)
 			.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solidLayer);
 		transform(hand.translate(offset.x, offset.y, offset.z), blockState, false)
 			.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solidLayer);
 	}
 
 	protected Vec3 getHandOffset(DeployerBlockEntity be, float partialTicks, BlockState blockState) {
 		float distance = be.getHandOffset(partialTicks);
-		return Vec3.atLowerCornerOf(blockState.getValue(FACING).getNormal()).scale(distance);
+		return Vec3.atLowerCornerOf(blockState.getValue(FACING).getUnitVec3i()).scale(distance);
 	}
 
 	protected BlockState getRenderedBlockState(KineticBlockEntity be) {
@@ -155,8 +156,8 @@ public class DeployerRenderer extends SafeBlockEntityRenderer<DeployerBlockEntit
 	}
 
 	public static void renderInContraption(MovementContext context, VirtualRenderWorld renderWorld,
-										   ContraptionMatrices matrices, MultiBufferSource buffer) {
-		VertexConsumer builder = buffer.getBuffer(RenderType.solid());
+										   ContraptionMatrices matrices, SubmitNodeCollector collector) {
+		RenderType solidLayer = RenderTypes.solidMovingBlock();
 		BlockState blockState = context.state;
 		Mode mode = NBTHelper.readEnum(context.blockEntityData, "Mode", Mode.class);
 		PartialModel handPose = getHandPose(mode);
@@ -177,11 +178,11 @@ public class DeployerRenderer extends SafeBlockEntityRenderer<DeployerBlockEntit
 			double distance = context.position.distanceTo(center);
 			double nextDistance = context.position.add(context.motion)
 				.distanceTo(center);
-			factor = .5f - Mth.clamp(Mth.lerp(AnimationTickHolder.getPartialTicks(), distance, nextDistance), 0, 1);
+			factor = .5f - Math.clamp(Mth.lerp(AnimationTickHolder.getPartialTicks(), distance, nextDistance), 0, 1);
 		}
 
 		Vec3 offset = Vec3.atLowerCornerOf(blockState.getValue(FACING)
-			.getNormal()).scale(factor);
+			.getUnitVec3i()).scale(factor);
 
 		PoseStack m = matrices.getModel();
 		m.pushPose();
@@ -212,15 +213,16 @@ public class DeployerRenderer extends SafeBlockEntityRenderer<DeployerBlockEntit
 		transform(pole, blockState, true);
 		transform(hand, blockState, false);
 
-		shaft.light(LevelRenderer.getLightColor(renderWorld, context.localPos))
+		int localLight = LightCoordsUtil.getLightCoords(renderWorld, context.localPos);
+		shaft.light(localLight)
 			.useLevelLight(context.world, matrices.getWorld())
-			.renderInto(matrices.getViewProjection(), builder);
-		pole.light(LevelRenderer.getLightColor(renderWorld, context.localPos))
+			.submitInto(matrices.getViewProjection(), collector, solidLayer);
+		pole.light(localLight)
 			.useLevelLight(context.world, matrices.getWorld())
-			.renderInto(matrices.getViewProjection(), builder);
-		hand.light(LevelRenderer.getLightColor(renderWorld, context.localPos))
+			.submitInto(matrices.getViewProjection(), collector, solidLayer);
+		hand.light(localLight)
 			.useLevelLight(context.world, matrices.getWorld())
-			.renderInto(matrices.getViewProjection(), builder);
+			.submitInto(matrices.getViewProjection(), collector, solidLayer);
 
 		m.popPose();
 	}

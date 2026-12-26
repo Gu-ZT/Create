@@ -17,7 +17,6 @@ import com.simibubi.create.content.trains.track.TrackTargetingBehaviour;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
-import dan200.computercraft.api.peripheral.PeripheralCapability;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -69,13 +68,7 @@ public class SignalBlockEntity extends SmartBlockEntity implements Transformable
 	}
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-		if (Mods.COMPUTERCRAFT.isLoaded()) {
-			event.registerBlockEntity(
-				PeripheralCapability.get(),
-				AllBlockEntityTypes.TRACK_SIGNAL.get(),
-				(be, context) -> be.computerBehaviour.getPeripheralCapability()
-			);
-		}
+		// CC: Tweaked compat disabled in Milestone 1 (cc_tweaked_enable=false)
 	}
 
 	@Override
@@ -91,7 +84,7 @@ public class SignalBlockEntity extends SmartBlockEntity implements Transformable
 		super.read(tag, registries, clientPacket);
 		state = NBTHelper.readEnum(tag, "State", SignalState.class);
 		overlay = NBTHelper.readEnum(tag, "Overlay", OverlayState.class);
-		lastReportedPower = tag.getBoolean("Power");
+		lastReportedPower = tag.getBooleanOr("Power", false);
 		invalidateRenderBoundingBox();
 	}
 
@@ -114,7 +107,7 @@ public class SignalBlockEntity extends SmartBlockEntity implements Transformable
 	@Override
 	public void tick() {
 		super.tick();
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 
 		SignalBoundary boundary = getSignal();

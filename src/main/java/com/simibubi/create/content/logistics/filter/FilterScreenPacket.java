@@ -6,6 +6,7 @@ import com.simibubi.create.AllPackets;
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttribute;
 
 import io.netty.buffer.ByteBuf;
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
 import net.createmod.catnip.net.base.ServerboundPacketPayload;
 import net.minecraft.nbt.CompoundTag;
@@ -13,6 +14,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public record FilterScreenPacket(Option option, @Nullable CompoundTag data) implements ServerboundPacketPayload {
 	public static final StreamCodec<ByteBuf, FilterScreenPacket> STREAM_CODEC = StreamCodec.composite(
@@ -43,11 +45,15 @@ public record FilterScreenPacket(Option option, @Nullable CompoundTag data) impl
 				c.respectNBT = true;
 			if (this.option == Option.IGNORE_DATA)
 				c.respectNBT = false;
-			if (this.option == Option.UPDATE_FILTER_ITEM)
-				c.ghostInventory.setStackInSlot(
-					tag.getInt("Slot"),
-					ItemStack.parseOptional(player.registryAccess(), tag.getCompound("Item"))
+			if (this.option == Option.UPDATE_FILTER_ITEM) {
+				ItemStack stack = CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, player.registryAccess(),
+					tag.getCompoundOrEmpty("Item")).orElse(ItemStack.EMPTY);
+				c.ghostInventory.set(
+					tag.getIntOr("Slot", 0),
+					ItemResource.of(stack),
+					stack.getCount()
 				);
+			}
 		}
 
 		if (player.containerMenu instanceof AttributeFilterMenu c) {
@@ -65,7 +71,7 @@ public record FilterScreenPacket(Option option, @Nullable CompoundTag data) impl
 
 		if (player.containerMenu instanceof PackageFilterMenu c) {
 			if (option == Option.UPDATE_ADDRESS)
-				c.address = tag.getString("Address");
+				c.address = tag.getStringOr("Address", "");
 		}
 	}
 

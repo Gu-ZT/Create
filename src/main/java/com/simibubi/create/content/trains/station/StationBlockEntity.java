@@ -14,6 +14,9 @@ import java.util.function.Consumer;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllItems;
@@ -59,7 +62,6 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.utility.CreateLang;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
-import dan200.computercraft.api.peripheral.PeripheralCapability;
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.animation.LerpedFloat.Chaser;
 import net.createmod.catnip.data.Iterate;
@@ -74,21 +76,24 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Direction.AxisDirection;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
@@ -135,18 +140,10 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-			Capabilities.ItemHandler.BLOCK,
+			Capabilities.Item.BLOCK,
 			AllBlockEntityTypes.TRACK_STATION.get(),
 			(be, context) -> be.depotBehaviour.itemHandler
 		);
-
-		if (Mods.COMPUTERCRAFT.isLoaded()) {
-			event.registerBlockEntity(
-				PeripheralCapability.get(),
-				AllBlockEntityTypes.TRACK_STATION.get(),
-				(be, context) -> be.computerBehaviour.getPeripheralCapability()
-			);
-		}
 	}
 
 	@Override
@@ -164,15 +161,15 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 	@Override
 	protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
 		lastException = AssemblyException.read(tag, registries);
-		failedCarriageIndex = tag.getInt("FailedCarriageIndex");
+		failedCarriageIndex = tag.getIntOr("FailedCarriageIndex", -1);
 		super.read(tag, registries, clientPacket);
 		invalidateRenderBoundingBox();
 
 		if (tag.contains("ForceFlag"))
-			trainPresent = tag.getBoolean("ForceFlag");
+			trainPresent = tag.getBooleanOr("ForceFlag", false);
 		if (tag.contains("PrevTrainName"))
-			lastDisassembledTrainName = Component.Serializer.fromJson(tag.getString("PrevTrainName"), registries);
-		lastDisassembledMapColorIndex = tag.getInt("PrevTrainColor");
+			lastDisassembledTrainName = decodeComponent(tag.getStringOr("PrevTrainName", ""), registries);
+		lastDisassembledMapColorIndex = tag.getIntOr("PrevTrainColor", 0);
 
 		if (!clientPacket)
 			return;
@@ -184,7 +181,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 			return;
 		}
 
-		imminentTrain = tag.getUUID("ImminentTrain");
+		imminentTrain = tag.read("ImminentTrain", UUIDUtil.CODEC).orElse(null);
 		trainPresent = tag.contains("TrainPresent");
 		trainCanDisassemble = tag.contains("TrainCanDisassemble");
 		trainBackwards = tag.contains("TrainBackwards");
@@ -198,7 +195,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		tag.putInt("FailedCarriageIndex", failedCarriageIndex);
 
 		if (lastDisassembledTrainName != null)
-			tag.putString("PrevTrainName", Component.Serializer.toJson(lastDisassembledTrainName, registries));
+			tag.putString("PrevTrainName", encodeComponent(lastDisassembledTrainName, registries));
 		tag.putInt("PrevTrainColor", lastDisassembledMapColorIndex);
 
 		super.write(tag, registries, clientPacket);
@@ -208,7 +205,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		if (imminentTrain == null)
 			return;
 
-		tag.putUUID("ImminentTrain", imminentTrain);
+		tag.store("ImminentTrain", UUIDUtil.CODEC, imminentTrain);
 
 		if (trainPresent)
 			NBTHelper.putMarker(tag, "TrainPresent");
@@ -220,6 +217,26 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 			NBTHelper.putMarker(tag, "TrainHasSchedule");
 		if (trainHasAutoSchedule)
 			NBTHelper.putMarker(tag, "TrainHasAutoSchedule");
+	}
+
+	private static String encodeComponent(Component component, HolderLookup.Provider registries) {
+		return ComponentSerialization.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), component)
+			.result()
+			.map(JsonElement::toString)
+			.orElse("");
+	}
+
+	@Nullable
+	private static Component decodeComponent(String json, HolderLookup.Provider registries) {
+		if (json == null || json.isEmpty())
+			return null;
+		try {
+			return ComponentSerialization.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(json))
+				.result()
+				.orElse(null);
+		} catch (Exception e) {
+			return Component.literal(json);
+		}
 	}
 
 	@Nullable
@@ -240,18 +257,18 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 
 	@Override
 	public void lazyTick() {
-		if (isAssembling() && !level.isClientSide)
+		if (isAssembling() && !level.isClientSide())
 			refreshAssemblyInfo();
 		super.lazyTick();
 	}
 
 	@Override
 	public void tick() {
-		if (isAssembling() && level.isClientSide)
+		if (isAssembling() && level.isClientSide())
 			refreshAssemblyInfo();
 		super.tick();
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			float currentTarget = flag.getChaseTarget();
 			if (currentTarget == 0 || flag.settled()) {
 				int target = trainPresent || isAssembling() ? 1 : 0;
@@ -285,7 +302,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 			imminentTrain.runtime.displayLinkUpdateRequested = false;
 		}
 
-		if (!level.isClientSide && computerBehaviour.hasAttachedComputer()) {
+		if (!level.isClientSide() && computerBehaviour.hasAttachedComputer()) {
 			if (this.imminentTrain == null && imminentTrain != null) {
 				computerBehaviour.prepareComputerEvent(
 					new StationTrainPresenceEvent(StationTrainPresenceEvent.Type.IMMINENT, imminentTrain));
@@ -348,8 +365,8 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 					CompoundTag oldData = oldBE.getBogeyData();
 					BlockState newBlock = bogey.getNextSize(oldBE);
 					if (newBlock.getBlock() == bogey)
-						player.displayClientMessage(CreateLang.translateDirect("bogey.style.no_other_sizes")
-							.withStyle(ChatFormatting.RED), true);
+						player.sendOverlayMessage(CreateLang.translateDirect("bogey.style.no_other_sizes")
+							.withStyle(ChatFormatting.RED));
 					level.setBlock(bogeyPos, newBlock, Block.UPDATE_ALL);
 					BlockEntity newEntity = level.getBlockEntity(bogeyPos);
 					if (!(newEntity instanceof AbstractBogeyBlockEntity newBE))
@@ -365,7 +382,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 
 		ItemStack handItem = player.getItemInHand(hand);
 		if (!player.isCreative() && !AllBlocks.RAILWAY_CASING.isIn(handItem)) {
-			player.displayClientMessage(CreateLang.translateDirect("train_assembly.requires_casing"), true);
+			player.sendOverlayMessage(CreateLang.translateDirect("train_assembly.requires_casing"));
 			return false;
 		}
 
@@ -387,11 +404,11 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		}
 		bogeyAnchor = ProperWaterloggedBlock.withWater(level, bogeyAnchor, pos);
 		level.setBlock(targetPos, bogeyAnchor, Block.UPDATE_ALL);
-		player.displayClientMessage(CreateLang.translateDirect("train_assembly.bogey_created"), true);
-		SoundType soundtype = bogeyAnchor.getBlock()
-			.getSoundType(state, level, pos, player);
-		level.playSound(null, pos, soundtype.getPlaceSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F,
-			soundtype.getPitch() * 0.8F);
+		player.sendOverlayMessage(CreateLang.translateDirect("train_assembly.bogey_created"));
+		BlockSoundSet soundSet = bogeyAnchor.getSounds(level);
+		soundSet.placeSound().ifPresent(sound ->
+			level.playSound(null, pos, sound.value(), SoundSource.BLOCKS, (soundSet.volume() + 1.0F) / 2.0F,
+				soundSet.pitch() * 0.8F));
 
 		if (!player.isCreative()) {
 			ItemStack itemInHand = player.getItemInHand(hand);
@@ -506,7 +523,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		if (sender != null && sender.getMainHandItem()
 			.isEmpty()) {
 			sender.getInventory()
-				.placeItemBackInInventory(schedule);
+				.placeItemBackInInventory(schedule, Prediction.SERVER_ONLY);
 			return;
 		}
 
@@ -609,7 +626,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 
 		bogeyCount = bogeyIndex;
 
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		if (prevLength == assemblyLength)
 			return;
@@ -655,7 +672,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 			.get(0)
 			.normalize()
 			.scale(axisDirection.getStep());
-		return assemblyDirection = Direction.getNearest(axis.x, axis.y, axis.z);
+		return assemblyDirection = Direction.getApproximateNearest(axis.x, axis.y, axis.z);
 	}
 
 	@Override
@@ -689,7 +706,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		Vec3 center = Vec3.atBottomCenterOf(trackPosition)
 			.add(0, track.getElevationAtCenter(level, trackPosition, trackState), 0);
 		Collection<DiscoveredLocation> ends = track.getConnected(level, trackPosition, trackState, true, null);
-		Vec3 targetOffset = Vec3.atLowerCornerOf(assemblyDirection.getNormal());
+		Vec3 targetOffset = Vec3.atLowerCornerOf(assemblyDirection.getUnitVec3i());
 		for (DiscoveredLocation end : ends)
 			if (Mth.equal(0, targetOffset.distanceToSqr(end.getLocation()
 				.subtract(center)
@@ -718,7 +735,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		}
 
 		List<TravellingPoint> points = new ArrayList<>();
-		Vec3 directionVec = Vec3.atLowerCornerOf(assemblyDirection.getNormal());
+		Vec3 directionVec = Vec3.atLowerCornerOf(assemblyDirection.getUnitVec3i());
 		TrackGraph graph = null;
 		TrackNode secondNode = null;
 
@@ -981,7 +998,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 		if (axis == null)
 			return false;
 
-		Direction nearest = Direction.getNearest(axis.x, 0, axis.z);
+		Direction nearest = Direction.getApproximateNearest(axis.x, 0, axis.z);
 		flagYRot = (int) (-nearest.toYRot() - 90);
 
 		Vec3 diff = Vec3.atLowerCornerOf(trackPos.subtract(worldPosition))
@@ -990,7 +1007,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 			return true;
 
 		flagFlipped = diff.dot(Vec3.atLowerCornerOf(nearest.getClockWise()
-			.getNormal())) > 0;
+			.getUnitVec3i())) > 0;
 
 		return true;
 	}
@@ -1004,7 +1021,7 @@ public class StationBlockEntity extends SmartBlockEntity implements Transformabl
 
 	public void attachPackagePort(PackagePortBlockEntity ppbe) {
 		GlobalStation station = getStation();
-		if (station == null || level.isClientSide)
+		if (station == null || level.isClientSide())
 			return;
 
 		if (ppbe instanceof PostboxBlockEntity pbe)

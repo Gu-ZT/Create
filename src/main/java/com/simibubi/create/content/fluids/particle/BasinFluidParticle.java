@@ -2,7 +2,6 @@ package com.simibubi.create.content.fluids.particle;
 
 import org.joml.Quaternionf;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.processing.basin.BasinBlock;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
@@ -10,8 +9,8 @@ import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import net.createmod.catnip.math.VecHelper;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -30,7 +29,7 @@ public class BasinFluidParticle extends FluidStackParticle {
 		xd = 0;
 		yd = 0;
 		zd = 0;
-		yOffset = world.random.nextFloat() * 1 / 32f;
+		yOffset = world.getRandom().nextFloat() * 1 / 32f;
 		y += yOffset;
 		quadSize = 0;
 		lifetime = 60;
@@ -68,7 +67,7 @@ public class BasinFluidParticle extends FluidStackParticle {
 				float totalUnits = ((BasinBlockEntity) blockEntity).getTotalFluidUnits(0);
 				if (totalUnits < 1)
 					totalUnits = 0;
-				float fluidLevel = Mth.clamp(totalUnits / 2000, 0, 1);
+				float fluidLevel = Math.clamp(totalUnits / 2000, 0, 1);
 				y = 2 / 16f + basinPos.getY() + 12 / 16f * fluidLevel + yOffset;
 			}
 
@@ -84,14 +83,9 @@ public class BasinFluidParticle extends FluidStackParticle {
 	}
 
 	@Override
-	public void render(VertexConsumer vb, Camera info, float pt) {
-		Quaternionf rotation = info.rotation();
-		Quaternionf prevRotation = new Quaternionf(rotation);
-		rotation.set(-1, 0, 0, 1);
-		rotation.normalize();
-		super.render(vb, info, pt);
-		rotation.set(0, 0, 0, 1);
-		rotation.mul(prevRotation);
+	public void extract(QuadParticleRenderState reusedState, Camera camera, float partialTick) {
+		Quaternionf rotation = new Quaternionf(-1, 0, 0, 1).normalize();
+		this.extractRotatedQuad(reusedState, camera, rotation, partialTick);
 	}
 
 	@Override

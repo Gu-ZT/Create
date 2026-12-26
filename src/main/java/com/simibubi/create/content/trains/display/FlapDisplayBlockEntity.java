@@ -61,7 +61,7 @@ public class FlapDisplayBlockEntity extends KineticBlockEntity {
 	}
 
 	public void updateControllerStatus() {
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 
 		BlockState blockState = getBlockState();
@@ -108,23 +108,24 @@ public class FlapDisplayBlockEntity extends KineticBlockEntity {
 	public void tick() {
 		super.tick();
 		isRunning = super.isSpeedRequirementFulfilled();
-		if ((!level.isClientSide || !isRunning) && !isVirtual())
+		if ((!level.isClientSide() || !isRunning) && !isVirtual())
 			return;
 		int activeFlaps = 0;
 		boolean instant = Math.abs(getSpeed()) > 128;
 		for (FlapDisplayLayout line : lines)
 			for (FlapDisplaySection section : line.getSections())
-				activeFlaps += section.tick(instant, level.random);
+				activeFlaps += section.tick(instant, level.getRandom());
 		if (activeFlaps == 0)
 			return;
 
-		float volume = Mth.clamp(activeFlaps / 20f, 0.25f, 1.5f);
-		float bgVolume = Mth.clamp(activeFlaps / 40f, 0.25f, 1f);
+		float volume = Math.clamp(activeFlaps / 20f, 0.25f, 1.5f);
+		float bgVolume = Math.clamp(activeFlaps / 40f, 0.25f, 1f);
 		BlockPos middle = worldPosition.relative(getDirection().getClockWise(), xSize / 2)
 			.relative(Direction.DOWN, ySize / 2);
 		AllSoundEvents.SCROLL_VALUE.playAt(level, middle, volume, 0.56f, false);
-		level.playLocalSound(middle.getX(), middle.getY(), middle.getZ(), SoundEvents.CALCITE_HIT, SoundSource.BLOCKS,
-			.35f * bgVolume, 1.95f, false);
+		SoundEvents.CALCITE.hitSound().ifPresent(sound ->
+			level.playLocalSound(middle.getX(), middle.getY(), middle.getZ(), sound.value(), SoundSource.BLOCKS,
+				.35f * bgVolume, 1.95f, false));
 	}
 
 	@Override
@@ -227,9 +228,9 @@ public class FlapDisplayBlockEntity extends KineticBlockEntity {
 		int prevX = xSize;
 		int prevY = ySize;
 
-		isController = tag.getBoolean("Controller");
-		xSize = tag.getInt("XSize");
-		ySize = tag.getInt("YSize");
+		isController = tag.getBooleanOr("Controller", false);
+		xSize = tag.getIntOr("XSize", 1);
+		ySize = tag.getIntOr("YSize", 1);
 
 		manualLines = new boolean[ySize * 2];
 		for (int i = 0; i < ySize * 2; i++)
@@ -251,11 +252,11 @@ public class FlapDisplayBlockEntity extends KineticBlockEntity {
 		List<FlapDisplayLayout> lines = getLines();
 		for (int i = 0; i < lines.size(); i++)
 			lines.get(i)
-				.read(tag.getCompound("Display" + i), registries);
+				.read(tag.getCompoundOrEmpty("Display" + i), registries);
 	}
 
 	public int getLineIndexAt(double yCoord) {
-		return (int) Mth.clamp(Math.floor(2 * (worldPosition.getY() - yCoord + 1)), 0, ySize * 2);
+		return (int) Math.clamp(Math.floor(2 * (worldPosition.getY() - yCoord + 1)), 0, ySize * 2);
 	}
 
 	public FlapDisplayBlockEntity getController() {
@@ -302,7 +303,7 @@ public class FlapDisplayBlockEntity extends KineticBlockEntity {
 		if (!isController)
 			return aabb;
 		Vec3i normal = getDirection().getClockWise()
-			.getNormal();
+			.getUnitVec3i();
 		return aabb.expandTowards(normal.getX() * xSize, -ySize, normal.getZ() * xSize);
 	}
 

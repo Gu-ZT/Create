@@ -9,18 +9,25 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider.Context;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 
-public class PackageRenderer extends EntityRenderer<PackageEntity> {
+public class PackageRenderer extends EntityRenderer<PackageEntity, PackageRenderer.PackageRenderState> {
+
+	public static class PackageRenderState extends EntityRenderState {
+		public ItemStack box = ItemStack.EMPTY;
+		public float yRot;
+		public int entityId;
+		public boolean skipRender;
+	}
 
 	public PackageRenderer(Context pContext) {
 		super(pContext);
@@ -28,18 +35,32 @@ public class PackageRenderer extends EntityRenderer<PackageEntity> {
 	}
 
 	@Override
-	public void render(PackageEntity entity, float yaw, float pt, PoseStack ms, MultiBufferSource buffer, int light) {
-		if (!VisualizationManager.supportsVisualization(entity.level())) {
-			ItemStack box = entity.box;
-			if (box.isEmpty() || !PackageItem.isPackage(box))
-				box = AllBlocks.CARDBOARD_BLOCK.asStack();
-			PartialModel model = AllPartialModels.PACKAGES.get(BuiltInRegistries.ITEM.getKey(box.getItem()));
-			renderBox(entity, yaw, ms, buffer, light, model);
-		}
-		super.render(entity, yaw, pt, ms, buffer, light);
+	public PackageRenderState createRenderState() {
+		return new PackageRenderState();
 	}
 
-	public static void renderBox(Entity entity, float yaw, PoseStack ms, MultiBufferSource buffer, int light,
+	@Override
+	public void extractRenderState(PackageEntity entity, PackageRenderState state, float partialTicks) {
+		super.extractRenderState(entity, state, partialTicks);
+		state.skipRender = VisualizationManager.supportsVisualization(entity.level());
+		ItemStack box = entity.box;
+		if (box.isEmpty() || !PackageItem.isPackage(box))
+			box = AllBlocks.CARDBOARD_BLOCK.asStack();
+		state.box = box;
+		state.yRot = entity.getYRot(partialTicks);
+		state.entityId = entity.getId();
+	}
+
+	@Override
+	public void submit(PackageRenderState state, PoseStack ms, SubmitNodeCollector collector, CameraRenderState cameraRenderState) {
+		if (!state.skipRender) {
+			PartialModel model = AllPartialModels.PACKAGES.get(BuiltInRegistries.ITEM.getKey(state.box.getItem()));
+			renderBox(state.entityId, state.yRot, ms, collector, state.lightCoords, model);
+		}
+		super.submit(state, ms, collector, cameraRenderState);
+	}
+
+	public static void renderBox(int entityId, float yaw, PoseStack ms, SubmitNodeCollector collector, int light,
 		PartialModel model) {
 		if (model == null)
 			return;
@@ -47,13 +68,8 @@ public class PackageRenderer extends EntityRenderer<PackageEntity> {
 		sbb.translate(-.5, 0, -.5)
 			.rotateCentered(-AngleHelper.rad(yaw + 90), Direction.UP)
 			.light(light)
-			.nudge(entity.getId());
-		sbb.renderInto(ms, buffer.getBuffer(RenderType.solid()));
-	}
-
-	@Override
-	public ResourceLocation getTextureLocation(PackageEntity pEntity) {
-		return null;
+			.nudge(entityId);
+		sbb.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 }

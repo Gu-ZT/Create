@@ -7,10 +7,9 @@ import com.simibubi.create.content.kinetics.simpleRelays.AbstractSimpleShaftBloc
 
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
@@ -23,20 +22,22 @@ import net.minecraft.world.level.block.FenceBlock;
 
 public class ValueBoxRenderer {
 
-	public static void renderItemIntoValueBox(ItemStack filter, PoseStack ms, MultiBufferSource buffer, int light,
+	public static void renderItemIntoValueBox(ItemStack filter, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
+		if (filter.isEmpty())
+			return;
 		Minecraft mc = Minecraft.getInstance();
-		ItemRenderer itemRenderer = mc.getItemRenderer();
-		BakedModel modelWithOverrides = itemRenderer.getModel(filter, null, null, 0);
-		boolean blockItem = modelWithOverrides.isGui3d();
+		ItemStackRenderState itemState = new ItemStackRenderState();
+		mc.getItemModelResolver().updateForTopItem(itemState, filter, ItemDisplayContext.FIXED, mc.level, null, 0);
+		boolean blockItem = itemState.usesBlockLight();
 		float scale = (!blockItem ? .5f : 1f) + 1 / 64f;
 		float zOffset = (!blockItem ? -.15f : 0) + customZOffset(filter.getItem());
 		ms.scale(scale, scale, scale);
 		ms.translate(0, 0, zOffset);
-		itemRenderer.render(filter, ItemDisplayContext.FIXED, false, ms, buffer, light, overlay, modelWithOverrides);
+		itemState.submit(ms, collector, light, overlay, 0);
 	}
 
-	public static void renderFlatItemIntoValueBox(ItemStack filter, PoseStack ms, MultiBufferSource buffer, int light,
+	public static void renderFlatItemIntoValueBox(ItemStack filter, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 		if (filter.isEmpty())
 			return;
@@ -68,8 +69,9 @@ public class ValueBoxRenderer {
 			.normal()
 			.set(copy);
 		Minecraft mc = Minecraft.getInstance();
-		mc.getItemRenderer()
-			.renderStatic(filter, ItemDisplayContext.GUI, itemLight, OverlayTexture.NO_OVERLAY, squashedMS, buffer, mc.level, 0);
+		ItemStackRenderState itemState = new ItemStackRenderState();
+		mc.getItemModelResolver().updateForTopItem(itemState, filter, ItemDisplayContext.GUI, mc.level, null, 0);
+		itemState.submit(squashedMS, collector, itemLight, OverlayTexture.NO_OVERLAY, 0);
 
 		ms.popPose();
 	}

@@ -13,7 +13,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class CurvedTrackDestroyPacket extends BlockEntityConfigurationPacket<TrackBlockEntity> {
@@ -39,7 +39,7 @@ public class CurvedTrackDestroyPacket extends BlockEntityConfigurationPacket<Tra
 	@Override
 	protected void applySettings(ServerPlayer player, TrackBlockEntity be) {
 		int verifyDistance = AllConfigs.server().trains.maxTrackPlacementLength.get() * 4;
-		if (!player.canInteractWithBlock(be.getBlockPos(), verifyDistance)) {
+		if (!player.isWithinBlockInteractionRange(be.getBlockPos(), verifyDistance)) {
 			Create.LOGGER.warn("{} too far away from destroyed Curve track", player.getScoreboardName());
 			return;
 		}
@@ -57,19 +57,20 @@ public class CurvedTrackDestroyPacket extends BlockEntityConfigurationPacket<Tra
 
 		if (wrench) {
 			AllSoundEvents.WRENCH_REMOVE.playOnServer(player.level(), soundSource, 1,
-				level.random.nextFloat() * .5f + .5f);
+				level.getRandom().nextFloat() * .5f + .5f);
 			if (!player.isCreative() && bezierConnection != null)
 				bezierConnection.addItemsToPlayer(player);
 		} else if (!player.isCreative() && bezierConnection != null)
 			bezierConnection.spawnItems(level);
 
 		bezierConnection.spawnDestroyParticles(level);
-		SoundType soundtype = blockState.getSoundType(level, pos, player);
-		if (soundtype == null)
+		BlockSoundSet soundSet = blockState.getSounds(level);
+		if (soundSet == null)
 			return;
 
-		level.playSound(null, soundSource, soundtype.getBreakSound(), SoundSource.BLOCKS,
-			(soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
+		soundSet.breakSound().ifPresent(sound ->
+			level.playSound(null, soundSource, sound.value(), SoundSource.BLOCKS,
+				(soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F));
 	}
 
 	@Override

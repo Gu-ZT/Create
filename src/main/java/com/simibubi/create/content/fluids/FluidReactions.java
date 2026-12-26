@@ -72,23 +72,25 @@ public class FluidReactions {
 	public static void handlePipeSpillCollisionFallback(PipeCollisionEvent.Spill event) {
 		Fluid pf = event.getPipeFluid();
 		Fluid wf = event.getWorldFluid();
+		FluidState worldFluidState = event.getLevel().getFluidState(event.getPos());
+		boolean worldIsSource = worldFluidState.isSource();
 
-		if (FluidHelper.isTag(pf, FluidTags.WATER) && wf == Fluids.LAVA) {
+		if (FluidHelper.isTag(pf, FluidTags.WATER) && wf == Fluids.LAVA && worldIsSource) {
 			event.setState(Blocks.OBSIDIAN.defaultBlockState());
-		} else if (pf == Fluids.WATER && wf == Fluids.FLOWING_LAVA) {
+		} else if (pf == Fluids.WATER && wf == Fluids.LAVA && !worldIsSource) {
 			event.setState(Blocks.COBBLESTONE.defaultBlockState());
-		} else if (pf == Fluids.LAVA && wf == Fluids.WATER) {
+		} else if (pf == Fluids.LAVA && wf == Fluids.WATER && worldIsSource) {
 			event.setState(Blocks.STONE.defaultBlockState());
-		} else if (pf == Fluids.LAVA && wf == Fluids.FLOWING_WATER) {
+		} else if (pf == Fluids.LAVA && wf == Fluids.WATER && !worldIsSource) {
 			event.setState(Blocks.COBBLESTONE.defaultBlockState());
 		}
 
 		if (pf == Fluids.LAVA) {
-			BlockState lavaInteraction = AllFluids.getLavaInteraction(wf.defaultFluidState());
+			BlockState lavaInteraction = AllFluids.getLavaInteraction(worldFluidState);
 			if (lavaInteraction != null) {
 				event.setState(lavaInteraction);
 			}
-		} else if (wf == Fluids.FLOWING_LAVA && FluidHelper.hasBlockState(pf)) {
+		} else if (wf == Fluids.LAVA && !worldIsSource && FluidHelper.hasBlockState(pf)) {
 			BlockState lavaInteraction = AllFluids.getLavaInteraction(FluidHelper.convertToFlowing(pf).defaultFluidState());
 			if (lavaInteraction != null) {
 				event.setState(lavaInteraction);

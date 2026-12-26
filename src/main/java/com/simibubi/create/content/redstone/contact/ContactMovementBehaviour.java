@@ -8,7 +8,6 @@ import com.simibubi.create.content.contraptions.elevator.ElevatorContraption;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -19,7 +18,7 @@ public class ContactMovementBehaviour implements MovementBehaviour {
 	@Override
 	public Vec3 getActiveAreaOffset(MovementContext context) {
 		return Vec3.atLowerCornerOf(context.state.getValue(RedstoneContactBlock.FACING)
-			.getNormal())
+			.getUnitVec3i())
 			.scale(.65f);
 	}
 
@@ -28,7 +27,7 @@ public class ContactMovementBehaviour implements MovementBehaviour {
 		BlockState block = context.state;
 		Level world = context.world;
 
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return;
 		if (context.firstMovement)
 			return;
@@ -39,9 +38,9 @@ public class ContactMovementBehaviour implements MovementBehaviour {
 			return;
 
 		Vec3 contact = Vec3.atLowerCornerOf(block.getValue(RedstoneContactBlock.FACING)
-			.getNormal());
+			.getUnitVec3i());
 		contact = context.rotation.apply(contact);
-		Direction direction = Direction.getNearest(contact.x, contact.y, contact.z);
+		Direction direction = Direction.getApproximateNearest(contact.x, contact.y, contact.z);
 
 		if (visitedState.getValue(RedstoneContactBlock.FACING) != direction.getOpposite())
 			return;
@@ -51,7 +50,7 @@ public class ContactMovementBehaviour implements MovementBehaviour {
 		if (AllBlocks.ELEVATOR_CONTACT.has(visitedState) && context.contraption instanceof ElevatorContraption ec)
 			ec.broadcastFloorData(world, pos);
 
-		context.data.put("lastContact", NbtUtils.writeBlockPos(pos));
+		NBTHelper.writeBlockPos(context.data, "lastContact", pos);
 		return;
 	}
 

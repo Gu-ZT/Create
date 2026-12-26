@@ -83,10 +83,10 @@ public class TrainRelocator {
 		if (player.isSpectator())
 			return;
 
-		if (!player.canInteractWithBlock(relocatingOrigin, 24) || player.isShiftKeyDown()) {
+		if (!player.isWithinBlockInteractionRange(relocatingOrigin, 24) || player.isShiftKeyDown()) {
 			relocatingTrain = null;
-			player.displayClientMessage(CreateLang.translateDirect("train.relocate.abort")
-				.withStyle(ChatFormatting.RED), true);
+			player.sendOverlayMessage(CreateLang.translateDirect("train.relocate.abort")
+				.withStyle(ChatFormatting.RED));
 			return;
 		}
 
@@ -214,7 +214,7 @@ public class TrainRelocator {
 			blockingIndex.increment();
 		});
 
-		if (level.isClientSide && simulate && !recordedVecs.isEmpty()) {
+		if (level.isClientSide() && simulate && !recordedVecs.isEmpty()) {
 			toVisualise = new ArrayList<>();
 			toVisualise.add(recordedVecs.get(0));
 		}
@@ -225,7 +225,7 @@ public class TrainRelocator {
 			boolean blocking = i >= blockingIndex.intValue() - 1;
 			boolean collided =
 				!blocked.booleanValue() && train.findCollidingTrain(level, vec1, vec2, level.dimension()) != null;
-			if (level.isClientSide && simulate)
+			if (level.isClientSide() && simulate)
 				toVisualise.add(vec2);
 			if (collided || blocking)
 				return false;
@@ -299,34 +299,34 @@ public class TrainRelocator {
 			if (entity instanceof AbstractContraptionEntity ce && Math.abs(ce.getPosition(0)
 				.subtract(ce.getPosition(1))
 				.lengthSqr()) > 1 / 1024d) {
-				player.displayClientMessage(CreateLang.translateDirect("train.cannot_relocate_moving")
-					.withStyle(ChatFormatting.RED), true);
+				player.sendOverlayMessage(CreateLang.translateDirect("train.cannot_relocate_moving")
+					.withStyle(ChatFormatting.RED));
 				relocatingTrain = null;
 				return;
 			}
 
 			if (!AllItems.WRENCH.isIn(player.getMainHandItem())) {
-				player.displayClientMessage(CreateLang.translateDirect("train.relocate.abort")
-					.withStyle(ChatFormatting.RED), true);
+				player.sendOverlayMessage(CreateLang.translateDirect("train.relocate.abort")
+					.withStyle(ChatFormatting.RED));
 				relocatingTrain = null;
 				return;
 			}
 
-			if (!player.canInteractWithBlock(relocatingOrigin, 24)) {
-				player.displayClientMessage(CreateLang.translateDirect("train.relocate.too_far")
-					.withStyle(ChatFormatting.RED), true);
+			if (!player.isWithinBlockInteractionRange(relocatingOrigin, 24)) {
+				player.sendOverlayMessage(CreateLang.translateDirect("train.relocate.too_far")
+					.withStyle(ChatFormatting.RED));
 				return;
 			}
 
 			Boolean success = relocateClient(relocating, true);
 			if (success == null) {
-				player.displayClientMessage(CreateLang.translateDirect("train.relocate", relocating.name), true);
+				player.sendOverlayMessage(CreateLang.translateDirect("train.relocate", relocating.name));
 			} else if (success) {
-				player.displayClientMessage(CreateLang.translateDirect("train.relocate.valid")
-					.withStyle(ChatFormatting.GREEN), true);
+				player.sendOverlayMessage(CreateLang.translateDirect("train.relocate.valid")
+					.withStyle(ChatFormatting.GREEN));
 			} else {
-				player.displayClientMessage(CreateLang.translateDirect("train.relocate.invalid")
-					.withStyle(ChatFormatting.RED), true);
+				player.sendOverlayMessage(CreateLang.translateDirect("train.relocate.invalid")
+					.withStyle(ChatFormatting.RED));
 			}
 			return;
 		}

@@ -1,23 +1,22 @@
 package com.simibubi.create.infrastructure.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.simibubi.create.content.kinetics.KineticDebugger;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
 public class ToggleDebugCommand {
 	public static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("rainbowDebug")
-			.requires(cs -> cs.hasPermission(0))
-			.then(Commands.argument("status", BoolArgumentType.bool())
+			.then(Commands.argument("status", BooleanArgument.bool())
 				.executes(ctx -> {
-					KineticDebugger.rainbowDebug = BoolArgumentType.getBool(ctx, "status");
+					KineticDebugger.rainbowDebug = BooleanArgument.getBool(ctx, "status");
 					Component text = boolToText(KineticDebugger.rainbowDebug)
 						.append(Component.literal(" Rainbow Debug Utility").withStyle(ChatFormatting.WHITE));
 

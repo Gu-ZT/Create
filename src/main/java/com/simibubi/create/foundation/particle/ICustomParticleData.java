@@ -5,12 +5,13 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
-
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -39,8 +40,16 @@ public interface ICustomParticleData<T extends ParticleOptions> {
 	public ParticleProvider<T> getFactory();
 
 	@OnlyIn(Dist.CLIENT)
-	public default void register(ParticleType<T> type, RegisterParticleProvidersEvent event) {
-		event.registerSpecial(type, getFactory());
+	public default ParticleProvider<T> createProvider(ParticleType<T> type) {
+		return getFactory();
+	}
+
+	@OnlyIn(Dist.CLIENT)
+	public default void register(ParticleType<T> type, RegisterEvent.RegisterHelper<ParticleProvider<?>> helper) {
+		Identifier id = BuiltInRegistries.PARTICLE_TYPE.getKey(type);
+		if (id != null) {
+			helper.register(id, createProvider(type));
+		}
 	}
 
 }

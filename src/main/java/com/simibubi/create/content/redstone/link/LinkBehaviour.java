@@ -20,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -107,7 +108,7 @@ public class LinkBehaviour extends BlockEntityBehaviour implements IRedstoneLink
 	@Override
 	public void initialize() {
 		super.initialize();
-		if (getWorld().isClientSide)
+		if (getWorld().isClientSide())
 			return;
 		getHandler().addToNetwork(getWorld(), this);
 		newPosition = true;
@@ -121,7 +122,7 @@ public class LinkBehaviour extends BlockEntityBehaviour implements IRedstoneLink
 	@Override
 	public void unload() {
 		super.unload();
-		if (getWorld().isClientSide)
+		if (getWorld().isClientSide())
 			return;
 		getHandler().removeFromNetwork(getWorld(), this);
 	}
@@ -131,13 +132,29 @@ public class LinkBehaviour extends BlockEntityBehaviour implements IRedstoneLink
 		return true;
 	}
 
+	private static CompoundTag saveItemOptional(HolderLookup.Provider registries, ItemStack stack) {
+		if (stack.isEmpty())
+			return new CompoundTag();
+		return ItemStack.OPTIONAL_CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), stack)
+			.result()
+			.filter(CompoundTag.class::isInstance)
+			.map(CompoundTag.class::cast)
+			.orElseGet(CompoundTag::new);
+	}
+
+	private static ItemStack parseItemOptional(HolderLookup.Provider registries, CompoundTag tag) {
+		if (tag.isEmpty())
+			return ItemStack.EMPTY;
+		return ItemStack.OPTIONAL_CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag)
+			.result()
+			.orElse(ItemStack.EMPTY);
+	}
+
 	@Override
 	public void write(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
 		super.write(nbt, registries, clientPacket);
-		nbt.put("FrequencyFirst", frequencyFirst.getStack()
-			.saveOptional(registries));
-		nbt.put("FrequencyLast", frequencyLast.getStack()
-			.saveOptional(registries));
+		nbt.put("FrequencyFirst", saveItemOptional(registries, frequencyFirst.getStack()));
+		nbt.put("FrequencyLast", saveItemOptional(registries, frequencyLast.getStack()));
 		nbt.putLong("LastKnownPosition", blockEntity.getBlockPos()
 			.asLong());
 	}
@@ -146,12 +163,12 @@ public class LinkBehaviour extends BlockEntityBehaviour implements IRedstoneLink
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
 		long positionInTag = blockEntity.getBlockPos()
 			.asLong();
-		long positionKey = nbt.getLong("LastKnownPosition");
+		long positionKey = nbt.getLongOr("LastKnownPosition", 0L);
 		newPosition = positionInTag != positionKey;
 
 		super.read(nbt, registries, clientPacket);
-		frequencyFirst = Frequency.of(ItemStack.parseOptional(registries, nbt.getCompound("FrequencyFirst")));
-		frequencyLast = Frequency.of(ItemStack.parseOptional(registries, nbt.getCompound("FrequencyLast")));
+		frequencyFirst = Frequency.of(parseItemOptional(registries, nbt.getCompoundOrEmpty("FrequencyFirst")));
+		frequencyLast = Frequency.of(parseItemOptional(registries, nbt.getCompoundOrEmpty("FrequencyLast")));
 	}
 
 	public void setFrequency(boolean first, ItemStack stack) {
@@ -234,10 +251,8 @@ public class LinkBehaviour extends BlockEntityBehaviour implements IRedstoneLink
 
 	@Override
 	public boolean writeToClipboard(@NotNull HolderLookup.Provider registries, CompoundTag tag, Direction side) {
-		tag.put("First", frequencyFirst.getStack()
-			.saveOptional(registries));
-		tag.put("Last", frequencyLast.getStack()
-			.saveOptional(registries));
+		tag.put("First", saveItemOptional(registries, frequencyFirst.getStack()));
+		tag.put("Last", saveItemOptional(registries, frequencyLast.getStack()));
 		return true;
 	}
 
@@ -247,8 +262,8 @@ public class LinkBehaviour extends BlockEntityBehaviour implements IRedstoneLink
 			return false;
 		if (simulate)
 			return true;
-		setFrequency(true, ItemStack.parseOptional(registries, tag.getCompound("First")));
-		setFrequency(false, ItemStack.parseOptional(registries, tag.getCompound("Last")));
+		setFrequency(true, parseItemOptional(registries, tag.getCompoundOrEmpty("First")));
+		setFrequency(false, parseItemOptional(registries, tag.getCompoundOrEmpty("Last")));
 		return true;
 	}
 

@@ -24,10 +24,8 @@ import net.createmod.catnip.levelWrappers.SchematicLevel;
 import net.createmod.catnip.outliner.AABBOutline;
 import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.LayeredDraw;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
@@ -47,8 +45,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.gui.HudLayer;
 
-public class SchematicHandler implements LayeredDraw.Layer {
+public class SchematicHandler implements HudLayer {
 
 	private String displayedSchematic;
 	private SchematicTransformation transformation;
@@ -157,8 +156,8 @@ public class SchematicHandler implements LayeredDraw.Layer {
 				blockEntity.setLevel(w);
 			fixControllerBlockEntities(w);
 		} catch (Exception e) {
-			Minecraft.getInstance().player.displayClientMessage(CreateLang.translate("schematic.error")
-				.component(), false);
+			Minecraft.getInstance().player.sendSystemMessage(CreateLang.translate("schematic.error")
+				.component());
 			Create.LOGGER.error("Failed to load Schematic for Previewing", e);
 			return;
 		}
@@ -253,15 +252,16 @@ public class SchematicHandler implements LayeredDraw.Layer {
 	}
 
 	@Override
-	public void render(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+	public void render(GuiGraphicsExtractor guiGraphics) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui || !active)
+		if (mc.gui.hud.isHidden() || !active)
 			return;
+		float partialTicks = AnimationTickHolder.getPartialTicksUI();
 		if (activeSchematicItem != null)
 			this.overlay.renderOn(guiGraphics, activeHotbarSlot);
 		currentTool.getTool()
-			.renderOverlay(mc.gui, guiGraphics, deltaTracker.getGameTimeDeltaPartialTick(false), guiGraphics.guiWidth(), guiGraphics.guiHeight());
-		selectionScreen.renderPassive(guiGraphics, deltaTracker.getGameTimeDeltaPartialTick(false));
+			.renderOverlay(mc.gui, guiGraphics, partialTicks, guiGraphics.guiWidth(), guiGraphics.guiHeight());
+		selectionScreen.renderPassive(guiGraphics, partialTicks);
 	}
 
 	public boolean onMouseInput(int button, boolean pressed) {
@@ -319,7 +319,7 @@ public class SchematicHandler implements LayeredDraw.Layer {
 			return null;
 
 		activeSchematicItem = stack;
-		activeHotbarSlot = player.getInventory().selected;
+		activeHotbarSlot = player.getInventory().getSelectedSlot();
 		return stack;
 	}
 

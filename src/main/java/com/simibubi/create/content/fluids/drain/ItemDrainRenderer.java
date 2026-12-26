@@ -15,10 +15,9 @@ import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.platform.NeoForgeCatnipServices;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -35,14 +34,14 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 	}
 
 	@Override
-	protected void renderSafe(ItemDrainBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(ItemDrainBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
-		renderFluid(be, partialTicks, ms, buffer, light);
-		renderItem(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
+		renderFluid(be, partialTicks, ms, collector, light);
+		renderItem(be, partialTicks, ms, collector, light, overlay);
 	}
 
-	protected void renderItem(ItemDrainBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderItem(ItemDrainBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		TransportedItemStack transported = be.heldItem;
 		if (transported == null)
@@ -63,7 +62,7 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 		float sideOffset = Mth.lerp(partialTicks, transported.prevSideOffset, transported.sideOffset);
 
 		Vec3 offsetVec = Vec3.atLowerCornerOf(insertedFrom.getOpposite()
-			.getNormal())
+			.getUnitVec3i())
 			.scale(.5f - offset);
 		ms.translate(offsetVec.x, offsetVec.y, offsetVec.z);
 		boolean alongX = insertedFrom.getClockWise()
@@ -74,12 +73,13 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 
 		ItemStack itemStack = transported.stack;
 		Random r = new Random(0);
-		ItemRenderer itemRenderer = Minecraft.getInstance()
-			.getItemRenderer();
+		ItemStackRenderState itemState = new ItemStackRenderState();
+		Minecraft.getInstance()
+			.getItemModelResolver()
+			.updateForTopItem(itemState, itemStack, ItemDisplayContext.FIXED, be.getLevel(), null, 0);
 		int count = (int) (Mth.log2((int) (itemStack.getCount()))) / 2;
 		boolean renderUpright = BeltHelper.isItemUpright(itemStack);
-		BakedModel bakedModel = itemRenderer.getModel(itemStack, null, null, 0);
-		boolean blockItem = bakedModel.isGui3d();
+		boolean blockItem = itemState.usesBlockLight();
 
 		if (renderUpright)
 			ms.translate(0, 3 / 32d, 0);
@@ -93,7 +93,7 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 			msr.rotateZDegrees(-verticalAngle);
 
 		if (renderUpright) {
-			Vec3 cameraPosition = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+			Vec3 cameraPosition = Minecraft.getInstance().gameRenderer.mainCamera().position();
 			Vec3 vectorForOffset = itemPosition.add(offsetVec);
 			Vec3 diff = vectorForOffset.subtract(cameraPosition);
 
@@ -103,7 +103,7 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 				diff = VecHelper.rotate(diff, -verticalAngle, Direction.Axis.Z);
 
 			float yRot = (float) Mth.atan2(diff.z, -diff.x);
-			ms.mulPose(Axis.YP.rotation((float) (yRot - Math.PI / 2)));
+			ms.rotate(Axis.YP.rotation((float) (yRot - Math.PI / 2)));
 			ms.translate(0, 0, -1 / 16f);
 		}
 
@@ -114,7 +114,7 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 			ms.scale(.5f, .5f, .5f);
 			if (!blockItem && !renderUpright)
 				msr.rotateXDegrees(90);
-			itemRenderer.render(itemStack, ItemDisplayContext.FIXED, false, ms, buffer, light, overlay, bakedModel);
+			itemState.submit(ms, collector, light, overlay, 0);
 			ms.popPose();
 
 			if (!renderUpright) {
@@ -128,7 +128,7 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 		ms.popPose();
 	}
 
-	protected void renderFluid(ItemDrainBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderFluid(ItemDrainBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light) {
 		SmartFluidTankBehaviour tank = be.internalTank;
 		if (tank == null)
@@ -147,7 +147,7 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 			ms.pushPose();
 			ms.translate(0, yOffset, 0);
 			NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack, min, yMin - yOffset, min, max, yMin,
-				max, buffer, ms, light, false, false);
+				max, collector, ms, light, false, false);
 			ms.popPose();
 		}
 
@@ -165,14 +165,14 @@ public class ItemDrainRenderer extends SmartBlockEntityRenderer<ItemDrainBlockEn
 		int processingTicks = be.processingTicks;
 		float processingPT = be.processingTicks - partialTicks;
 		float processingProgress = 1 - (processingPT - 5) / 10;
-		processingProgress = Mth.clamp(processingProgress, 0, 1);
+		processingProgress = Math.clamp(processingProgress, 0, 1);
 		float radius = 0;
 
 		if (processingTicks != -1) {
 			radius = (float) (Math.pow(((2 * processingProgress) - 1), 2) - 1);
 			AABB bb = new AABB(0.5, 1.0, 0.5, 0.5, 0.25, 0.5).inflate(radius / 32f);
 			NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack2, (float) bb.minX, (float) bb.minY, (float) bb.minZ,
-				(float) bb.maxX, (float) bb.maxY, (float) bb.maxZ, buffer, ms, light, true, false);
+				(float) bb.maxX, (float) bb.maxY, (float) bb.maxZ, collector, ms, light, true, false);
 		}
 
 	}

@@ -1,16 +1,16 @@
 package com.simibubi.create.content.equipment.toolbox;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRenderer;
 
+import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.createmod.catnip.data.Iterate;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -22,7 +22,7 @@ public class ToolboxRenderer extends SmartBlockEntityRenderer<ToolboxBlockEntity
 
 	@Override
 	protected void renderSafe(ToolboxBlockEntity blockEntity, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 
 		BlockState blockState = blockEntity.getBlockState();
 		Direction facing = blockState.getValue(ToolboxBlock.FACING)
@@ -34,7 +34,7 @@ public class ToolboxRenderer extends SmartBlockEntityRenderer<ToolboxBlockEntity
 		float lidAngle = blockEntity.lid.getValue(partialTicks);
 		float drawerOffset = blockEntity.drawers.getValue(partialTicks);
 
-		VertexConsumer builder = buffer.getBuffer(RenderType.cutoutMipped());
+		RenderType renderType = RenderTypes.cutoutMovingBlock();
 		lid.center()
 			.rotateYDegrees(-facing.toYRot())
 			.uncenter()
@@ -42,15 +42,15 @@ public class ToolboxRenderer extends SmartBlockEntityRenderer<ToolboxBlockEntity
 			.rotateXDegrees(135 * lidAngle)
 			.translate(0, -6 / 16f, -12 / 16f)
 			.light(light)
-			.renderInto(ms, builder);
+			.submitInto(ms, collector, renderType);
 
 		for (int offset : Iterate.zeroAndOne) {
 			drawer.center()
-					.rotateYDegrees(-facing.toYRot())
-					.uncenter()
-					.translate(0, offset * 1 / 8f, -drawerOffset * .175f * (2 - offset))
-					.light(light)
-					.renderInto(ms, builder);
+				.rotateYDegrees(-facing.toYRot())
+				.uncenter()
+				.translate(0, offset * 1 / 8f, -drawerOffset * .175f * (2 - offset))
+				.light(light)
+				.submitInto(ms, collector, renderType);
 		}
 
 	}

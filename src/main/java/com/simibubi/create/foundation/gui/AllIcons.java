@@ -2,26 +2,28 @@ package com.simibubi.create.foundation.gui;
 
 import org.joml.Matrix4f;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.Create;
 
+import net.createmod.catnip.gui.UIRenderHelper;
 import net.createmod.catnip.gui.element.DelegatedStencilElement;
 import net.createmod.catnip.gui.element.ScreenElement;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.catnip.theme.Color;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 public class AllIcons implements ScreenElement {
 
-	public static final ResourceLocation ICON_ATLAS = Create.asResource("textures/gui/icons.png");
+	public static final Identifier ICON_ATLAS = Create.asResource("textures/gui/icons.png");
 	public static final int ICON_ATLAS_SIZE = 256;
 
 	private static int x = 0, y = -1;
@@ -185,21 +187,32 @@ public class AllIcons implements ScreenElement {
 
 	@OnlyIn(Dist.CLIENT)
 	public void bind() {
-		RenderSystem.setShaderTexture(0, ICON_ATLAS);
+		UIRenderHelper.setLastBoundTexture(ICON_ATLAS);
 	}
 
 	@OnlyIn(Dist.CLIENT)
 	@Override
-	public void render(GuiGraphics graphics, int x, int y) {
-		graphics.blit(ICON_ATLAS, x, y, 0, iconX, iconY, 16, 16, 256, 256);
+	public void render(GuiGraphicsExtractor graphics, int x, int y) {
+		graphics.blit(GuiPipeline.TEXTURED, ICON_ATLAS, x, y, (float) iconX, (float) iconY, 16, 16, ICON_ATLAS_SIZE,
+			ICON_ATLAS_SIZE);
 	}
 
 	@OnlyIn(Dist.CLIENT)
-	public void render(PoseStack ms, MultiBufferSource buffer, int color) {
-		VertexConsumer builder = buffer.getBuffer(RenderType.text(ICON_ATLAS));
-		Matrix4f matrix = ms.last().pose();
+	public void render(PoseStack ms, SubmitNodeCollector collector, int color) {
+		collector.submitCustomGeometry(ms, RenderTypes.text(ICON_ATLAS),
+			(pose, builder) -> renderQuad(pose.pose(), builder, color));
+	}
+
+	@OnlyIn(Dist.CLIENT)
+	public void render(PoseStack ms, SuperRenderTypeBuffer buffer, int color) {
+		VertexConsumer builder = buffer.getBuffer(RenderTypes.text(ICON_ATLAS));
+		renderQuad(ms.last().pose(), builder, color);
+	}
+
+	@OnlyIn(Dist.CLIENT)
+	private void renderQuad(Matrix4f matrix, VertexConsumer builder, int color) {
 		Color rgb = new Color(color);
-		int light = LightTexture.FULL_BRIGHT;
+		int light = LightCoordsUtil.FULL_BRIGHT;
 
 		Vec3 vec1 = new Vec3(0, 0, 0);
 		Vec3 vec2 = new Vec3(0, 1, 0);

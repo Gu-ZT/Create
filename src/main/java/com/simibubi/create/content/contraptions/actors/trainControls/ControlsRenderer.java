@@ -11,17 +11,17 @@ import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class ControlsRenderer {
 
 	public static void render(MovementContext context, VirtualRenderWorld renderWorld, ContraptionMatrices matrices,
-		MultiBufferSource buffer, float equipAnimation, float firstLever, float secondLever) {
+		SubmitNodeCollector buffer, float equipAnimation, float firstLever, float secondLever) {
 		BlockState state = context.state;
 		Direction facing = state.getValue(ControlsBlock.FACING);
 
@@ -32,14 +32,14 @@ public class ControlsRenderer {
 			.center()
 			.rotateYDegrees(hAngle)
 			.uncenter()
-			.light(LevelRenderer.getLightColor(renderWorld, context.localPos))
+			.light(LightCoordsUtil.getLightCoords(renderWorld, context.localPos))
 			.useLevelLight(context.world, matrices.getWorld())
-			.renderInto(matrices.getViewProjection(), buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(matrices.getViewProjection(), buffer, RenderTypes.cutoutMovingBlock());
 
 		double yOffset = Mth.lerp(equipAnimation * equipAnimation, -0.15f, 0.05f);
 
 		for (boolean first : Iterate.trueAndFalse) {
-			float vAngle = Mth.clamp(first ? firstLever * 70 - 25 : secondLever * 15, -45, 45);
+			float vAngle = Math.clamp(first ? firstLever * 70 - 25 : secondLever * 15, -45, 45);
 			SuperByteBuffer lever = CachedBuffers.partial(AllPartialModels.TRAIN_CONTROLS_LEVER, state);
 			ms.pushPose();
 			TransformStack.of(ms)
@@ -53,9 +53,9 @@ public class ControlsRenderer {
 				.translate(0, -6 / 16f, -3 / 16f)
 				.translate(first ? 0 : 6 / 16f, 0, 0);
 			lever.transform(ms)
-				.light(LevelRenderer.getLightColor(renderWorld, context.localPos))
+				.light(LightCoordsUtil.getLightCoords(renderWorld, context.localPos))
 				.useLevelLight(context.world, matrices.getWorld())
-				.renderInto(matrices.getViewProjection(), buffer.getBuffer(RenderType.solid()));
+				.submitInto(matrices.getViewProjection(), buffer, RenderTypes.solidMovingBlock());
 			ms.popPose();
 		}
 

@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
+import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -40,9 +41,9 @@ public abstract class AbstractBellBlock<BE extends AbstractBellBlockEntity> exte
 	}
 
 	@Override
-	public void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pBlock, BlockPos pFromPos,
+	protected void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pBlock, @Nullable Orientation orientation,
 		boolean pIsMoving) {
-		if (pLevel.isClientSide)
+		if (pLevel.isClientSide())
 			return;
 		boolean shouldPower = pLevel.hasNeighborSignal(pPos);
 		if (shouldPower == pState.getValue(POWERED))
@@ -70,7 +71,7 @@ public abstract class AbstractBellBlock<BE extends AbstractBellBlockEntity> exte
 
 	protected boolean ring(Level world, BlockPos pos, Direction direction, Player player) {
 		BE be = getBlockEntity(world, pos);
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return true;
 		if (be == null || !be.ring(world, pos, direction))
 			return false;

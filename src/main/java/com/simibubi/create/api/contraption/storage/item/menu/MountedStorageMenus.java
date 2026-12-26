@@ -16,7 +16,8 @@ import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.MenuConstructor;
 import net.minecraft.world.inventory.MenuType;
 
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 /**
  * Methods for creating generic menus usable by mounted storages.
@@ -28,14 +29,14 @@ public class MountedStorageMenus {
 	);
 
 	@Nullable
-	public static MenuProvider createGeneric(Component menuName, IItemHandlerModifiable handler,
+	public static MenuProvider createGeneric(Component menuName, ResourceHandler<ItemResource> handler,
 											 Predicate<Player> stillValid, Consumer<Player> onClose) {
-		int rows = handler.getSlots() / 9;
+		int rows = handler.size() / 9;
 		if (rows < 1 || rows > 6)
 			return null;
 
 		// make sure rows are full
-		if (handler.getSlots() % 9 != 0)
+		if (handler.size() % 9 != 0)
 			return null;
 
 		MenuType<?> type = GENERIC_CHEST_MENUS.get(rows - 1);
@@ -45,9 +46,9 @@ public class MountedStorageMenus {
 	}
 
 	@Nullable
-	public static MenuProvider createGeneric9x9(Component name, IItemHandlerModifiable handler,
+	public static MenuProvider createGeneric9x9(Component name, ResourceHandler<ItemResource> handler,
 												Predicate<Player> stillValid, Consumer<Player> onClose) {
-		if (handler.getSlots() != 9)
+		if (handler.size() != 9)
 			return null;
 
 		Container wrapper = new StorageInteractionWrapper(handler, stillValid, onClose);

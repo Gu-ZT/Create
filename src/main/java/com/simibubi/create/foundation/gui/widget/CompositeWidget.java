@@ -1,12 +1,13 @@
 package com.simibubi.create.foundation.gui.widget;
 
 import net.createmod.catnip.gui.TickableGuiEventListener;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -63,16 +64,16 @@ public class CompositeWidget extends AbstractContainerEventHandler implements Na
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		this.getChildAt(mouseX, mouseY).ifPresent(hovered -> this.hovered = hovered);
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		this.getChildAt(graphics.mouseX(), graphics.mouseY()).ifPresent(hovered -> this.hovered = hovered);
 
 		for (Renderable renderable : this.renderables) {
-			renderable.render(graphics, mouseX, mouseY, partialTicks);
+			renderable.extractRenderState(graphics);
 		}
 	}
 
 	@Override
-	public NarrationPriority narrationPriority() {
+	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
 		if (this.getFocused() instanceof NarratableEntry) {
 			return NarrationPriority.FOCUSED;
 		} else if (this.hovered instanceof NarratableEntry) {

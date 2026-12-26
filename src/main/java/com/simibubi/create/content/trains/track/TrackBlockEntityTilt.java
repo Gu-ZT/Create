@@ -15,7 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.data.ModelProperty;
+import net.neoforged.neoforge.model.data.ModelProperty;
 
 public class TrackBlockEntityTilt {
 
@@ -104,11 +104,11 @@ public class TrackBlockEntityTilt {
 		boolean flipRotation = diff.dot(new Vec3(1, 0, 2).normalize()) <= 0;
 		smoothingAngle = Optional.of(Math.toDegrees(Mth.atan2(m, 1)) * (flipRotation ? -1 : 1));
 
-		int smoothingParam = Mth.clamp((int) (m * baseAxisLength * 16), 0, 15);
+		int smoothingParam = Math.clamp((int) (m * baseAxisLength * 16), 0, 15);
 
 		Couple<Integer> smoothingResult = Couple.create(0, smoothingParam);
 		Vec3 raisedOffset = diff.normalize()
-			.add(0, Mth.clamp(m, 0, 1 - 1 / 512.0), 0)
+			.add(0, Math.clamp(m, 0, 1 - 1 / 512.0), 0)
 			.normalize()
 			.scale(baseAxisLength);
 

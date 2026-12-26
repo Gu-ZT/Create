@@ -28,7 +28,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -37,14 +36,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class BeltTunnelBlockEntity extends SmartBlockEntity {
 
 	public Map<Direction, LerpedFloat> flaps;
 	public Set<Direction> sides;
 
-	protected IItemHandler cap = null;
+	protected ResourceHandler<ItemResource> cap = null;
 	protected List<Pair<Direction, Boolean>> flapsToSend;
 
 	public BeltTunnelBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
@@ -56,14 +56,14 @@ public class BeltTunnelBlockEntity extends SmartBlockEntity {
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.ItemHandler.BLOCK,
+				Capabilities.Item.BLOCK,
 				AllBlockEntityTypes.ANDESITE_TUNNEL.get(),
 				(be, context) ->  {
 					if (be.cap == null) {
 						if (AllBlocks.BELT.has(be.level.getBlockState(be.worldPosition.below()))) {
 							BlockEntity beBelow = be.level.getBlockEntity(be.worldPosition.below());
 							if (beBelow != null) {
-								IItemHandler capBelow = be.level.getCapability(Capabilities.ItemHandler.BLOCK, be.worldPosition.below(), Direction.UP);
+								ResourceHandler<ItemResource> capBelow = be.level.getCapability(Capabilities.Item.BLOCK, be.worldPosition.below(), Direction.UP);
 								if (capBelow != null) {
 									be.cap = capBelow;
 								}
@@ -108,16 +108,14 @@ public class BeltTunnelBlockEntity extends SmartBlockEntity {
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		Set<Direction> newFlaps = new HashSet<>(6);
-		ListTag flapsNBT = compound.getList("Flaps", Tag.TAG_INT);
-		for (Tag inbt : flapsNBT)
-			if (inbt instanceof IntTag)
-				newFlaps.add(Direction.from3DDataValue(((IntTag) inbt).getAsInt()));
+		ListTag flapsNBT = compound.getListOrEmpty("Flaps");
+		for (int i = 0; i < flapsNBT.size(); i++)
+			flapsNBT.getInt(i).ifPresent(v -> newFlaps.add(Direction.from3DDataValue(v)));
 
 		sides.clear();
-		ListTag sidesNBT = compound.getList("Sides", Tag.TAG_INT);
-		for (Tag inbt : sidesNBT)
-			if (inbt instanceof IntTag)
-				sides.add(Direction.from3DDataValue(((IntTag) inbt).getAsInt()));
+		ListTag sidesNBT = compound.getListOrEmpty("Sides");
+		for (int i = 0; i < sidesNBT.size(); i++)
+			sidesNBT.getInt(i).ifPresent(v -> sides.add(Direction.from3DDataValue(v)));
 
 		for (Direction d : Iterate.directions)
 			if (!newFlaps.contains(d))
@@ -175,7 +173,7 @@ public class BeltTunnelBlockEntity extends SmartBlockEntity {
 	}
 
 	public void flap(Direction side, boolean inward) {
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			if (flaps.containsKey(side))
 				flaps.get(side)
 					.setValue(inward ? -1 : 1);
@@ -194,7 +192,7 @@ public class BeltTunnelBlockEntity extends SmartBlockEntity {
 	@Override
 	public void tick() {
 		super.tick();
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			if (!flapsToSend.isEmpty())
 				sendFlaps();
 			return;
@@ -204,7 +202,7 @@ public class BeltTunnelBlockEntity extends SmartBlockEntity {
 
 	private void sendFlaps() {
 		if (level instanceof ServerLevel serverLevel)
-			CatnipServices.NETWORK.sendToClientsTrackingChunk(serverLevel, new ChunkPos(worldPosition), new TunnelFlapPacket(this, flapsToSend));
+			CatnipServices.NETWORK.sendToClientsTrackingChunk(serverLevel, ChunkPos.containing(worldPosition), new TunnelFlapPacket(this, flapsToSend));
 
 		flapsToSend.clear();
 	}

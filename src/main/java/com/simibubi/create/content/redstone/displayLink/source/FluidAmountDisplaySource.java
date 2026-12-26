@@ -11,7 +11,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 public class FluidAmountDisplaySource extends SingleLineDisplaySource {
 
@@ -23,19 +24,21 @@ public class FluidAmountDisplaySource extends SingleLineDisplaySource {
 
 		TankManipulationBehaviour tankManipulationBehaviour = cobe.getBehaviour(TankManipulationBehaviour.OBSERVE);
 		FilteringBehaviour filteringBehaviour = cobe.getBehaviour(FilteringBehaviour.TYPE);
-		IFluidHandler handler = tankManipulationBehaviour.getInventory();
+		ResourceHandler<FluidResource> handler = tankManipulationBehaviour.getInventory();
 
 		if (handler == null)
 			return EMPTY_LINE;
 
 		long collected = 0;
-		for (int i = 0; i < handler.getTanks(); i++) {
-			FluidStack stack = handler.getFluidInTank(i);
-			if (stack.isEmpty())
+		for (int i = 0; i < handler.size(); i++) {
+			FluidResource res = handler.getResource(i);
+			int amount = handler.getAmountAsInt(i);
+			if (res.isEmpty() || amount <= 0)
 				continue;
+			FluidStack stack = res.toStack(amount);
 			if (!filteringBehaviour.test(stack))
 				continue;
-			collected += stack.getAmount();
+			collected += amount;
 		}
 
 		return Component.literal(FluidFormatter.asString(collected, false));

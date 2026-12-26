@@ -9,8 +9,8 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -21,14 +21,14 @@ public class MechanicalPressRenderer extends KineticBlockEntityRenderer<Mechanic
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(MechanicalPressBlockEntity be) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 
 	@Override
-	protected void renderSafe(MechanicalPressBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(MechanicalPressBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
@@ -42,7 +42,7 @@ public class MechanicalPressRenderer extends KineticBlockEntityRenderer<Mechanic
 			blockState.getValue(HORIZONTAL_FACING));
 		headRender.translate(0, -renderedHeadOffset, 0)
 			.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 	@Override

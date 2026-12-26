@@ -10,9 +10,9 @@ import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -22,9 +22,9 @@ public class BacktankRenderer extends KineticBlockEntityRenderer<BacktankBlockEn
 	}
 
 	@Override
-	protected void renderSafe(BacktankBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(BacktankBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		BlockState blockState = be.getBlockState();
 		SuperByteBuffer cogs = CachedBuffers.partial(getCogsModel(blockState), blockState);
@@ -36,7 +36,7 @@ public class BacktankRenderer extends KineticBlockEntityRenderer<BacktankBlockEn
 				Direction.EAST)
 			.translate(0, -6.5f / 16, -11f / 16);
 		cogs.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 	@Override

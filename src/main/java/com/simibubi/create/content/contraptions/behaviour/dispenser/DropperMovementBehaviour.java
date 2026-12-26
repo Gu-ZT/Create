@@ -13,25 +13,26 @@ import com.simibubi.create.foundation.item.ItemHelper;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.LevelEvent;
 
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class DropperMovementBehaviour implements MovementBehaviour {
 	@Override
 	public void visitNewPosition(MovementContext context, BlockPos pos) {
-		if (context.world.isClientSide)
+		if (context.world.isClientSide())
 			return;
 
 		MountedItemStorage storage = context.getItemStorage();
 		if (storage == null)
 			return;
 
-		int slot = getSlot(storage, context.world.random, context.contraption.getStorage().getAllItems());
+		int slot = getSlot(storage, context.world.getRandom(), context.contraption.getStorage().getAllItems());
 		if (slot == -1) {
 			// all slots empty
 			failDispense(context, pos);
@@ -52,7 +53,7 @@ public class DropperMovementBehaviour implements MovementBehaviour {
 	/**
 	 * Finds a dispensable slot. Empty slots are skipped and nearly-empty slots are topped off.
 	 */
-	private static int getSlot(MountedItemStorage storage, RandomSource random, IItemHandler contraptionInventory) {
+	private static int getSlot(MountedItemStorage storage, RandomSource random, ResourceHandler<ItemResource> contraptionInventory) {
 		IntList filledSlots = new IntArrayList();
 		for (int i = 0; i < storage.getSlots(); i++) {
 			ItemStack stack = storage.getStackInSlot(i);
@@ -79,7 +80,7 @@ public class DropperMovementBehaviour implements MovementBehaviour {
 	}
 
 	@Nullable
-	private static ItemStack tryTopOff(ItemStack stack, IItemHandler from) {
+	private static ItemStack tryTopOff(ItemStack stack, ResourceHandler<ItemResource> from) {
 		Predicate<ItemStack> test = otherStack -> ItemStack.isSameItemSameComponents(stack, otherStack);
 		int needed = stack.getMaxStackSize() - stack.getCount();
 

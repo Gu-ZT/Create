@@ -15,7 +15,7 @@ import com.simibubi.create.content.logistics.depot.storage.DepotMountedStorageTy
 import com.simibubi.create.content.logistics.vault.ItemVaultMountedStorageType;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.impl.contraption.storage.FallbackMountedStorageType;
-import com.tterrag.registrate.util.entry.RegistryEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 
 import net.minecraft.world.level.block.Blocks;
 

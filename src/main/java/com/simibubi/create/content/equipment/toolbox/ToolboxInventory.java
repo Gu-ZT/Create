@@ -19,16 +19,22 @@ import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.common.util.ValueIOSerializable;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-import net.neoforged.neoforge.items.ItemStackHandler;
-
-// TODO - This should use NonNullList<ItemStack>
-public class ToolboxInventory extends ItemStackHandler {
+public class ToolboxInventory extends ItemStacksResourceHandler implements ValueIOSerializable {
 	public static final int STACKS_PER_COMPARTMENT = 4;
 	public static final Codec<ToolboxInventory> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 		ItemSlots.maxSizeCodec(8 * STACKS_PER_COMPARTMENT).fieldOf("items").forGetter(ItemSlots::fromHandler),
@@ -66,6 +72,14 @@ public class ToolboxInventory extends ItemStackHandler {
 		settling = false;
 		for (int i = 0; i < 8; i++)
 			filters.add(ItemStack.EMPTY);
+	}
+
+	public int getSlots() {
+		return size();
+	}
+
+	public ItemStack getStackInSlot(int slot) {
+		return ItemHelper.getStack(this, slot);
 	}
 
 	public void inLimitedMode(Consumer<ToolboxInventory> action) {
@@ -121,6 +135,12 @@ public class ToolboxInventory extends ItemStackHandler {
 	}
 
 	@Override
+	public boolean isValid(int slot, @NotNull ItemResource resource) {
+		if (resource.isEmpty())
+			return true;
+		return isItemValid(slot, resource.toStack(1));
+	}
+
 	public boolean isItemValid(int slot, ItemStack stack) {
 		if (!stack.getItem().canFitInsideContainerItems())
 			return false;
@@ -132,13 +152,12 @@ public class ToolboxInventory extends ItemStackHandler {
 		if (limitedMode && filter.isEmpty())
 			return false;
 		if (filter.isEmpty() || ToolboxInventory.canItemsShareCompartment(filter, stack))
-			return super.isItemValid(slot, stack);
+			return true;
 		return false;
 	}
 
-	@Override
 	public void setStackInSlot(int slot, ItemStack stack) {
-		super.setStackInSlot(slot, stack);
+		set(slot, stack.isEmpty() ? ItemResource.EMPTY : ItemResource.of(stack), stack.getCount());
 		int compartment = slot / STACKS_PER_COMPARTMENT;
 		if (!stack.isEmpty() && filters.get(compartment)
 			.isEmpty()) {
@@ -148,43 +167,74 @@ public class ToolboxInventory extends ItemStackHandler {
 	}
 
 	@Override
-	public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-		ItemStack insertItem = super.insertItem(slot, stack, simulate);
-		if (insertItem.getCount() != stack.getCount()) {
+	public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+		int inserted = super.insert(slot, resource, amount, transaction);
+		if (inserted > 0 && !resource.isEmpty()) {
 			int compartment = slot / STACKS_PER_COMPARTMENT;
-			if (!stack.isEmpty() && filters.get(compartment)
-				.isEmpty()) {
-				filters.set(compartment, stack.copyWithCount(1));
+			if (filters.get(compartment).isEmpty()) {
+				filters.set(compartment, resource.toStack(1));
 				notifyUpdate();
 			}
 		}
-		return insertItem;
+		return inserted;
+	}
+
+	public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
+		if (stack.isEmpty())
+			return ItemStack.EMPTY;
+		try (Transaction tx = Transaction.openRoot()) {
+			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
+			if (!simulate)
+				tx.commit();
+			if (inserted >= stack.getCount())
+				return ItemStack.EMPTY;
+			return stack.copyWithCount(stack.getCount() - inserted);
+		}
+	}
+
+	public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
+		if (amount <= 0)
+			return ItemStack.EMPTY;
+		ItemResource res = getResource(slot);
+		if (res.isEmpty())
+			return ItemStack.EMPTY;
+		try (Transaction tx = Transaction.openRoot()) {
+			int extracted = extract(slot, res, amount, tx);
+			if (!simulate)
+				tx.commit();
+			return extracted <= 0 ? ItemStack.EMPTY : res.toStack(extracted);
+		}
 	}
 
 	@Override
+	protected void onContentsChanged(int slot, ItemStack previousContents) {
+		super.onContentsChanged(slot, previousContents);
+		onContentsChanged(slot);
+	}
+
+	public void onContentsChanged(int slot) {
+		if (!settling && (blockEntity == null || blockEntity.getLevel() == null || !blockEntity.getLevel().isClientSide()))
+			settle(slot / STACKS_PER_COMPARTMENT);
+		notifyUpdate();
+	}
+
 	public @NotNull CompoundTag serializeNBT(@NotNull HolderLookup.Provider registries) {
-		CompoundTag compound = super.serializeNBT(registries);
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+		serialize(output);
+		CompoundTag compound = output.buildResult();
 		compound.put("Compartments", NBTHelper.writeItemList(filters, registries));
 		return compound;
 	}
 
-	@Override
-	protected void onContentsChanged(int slot) {
-		if (!settling && (blockEntity == null || !blockEntity.getLevel().isClientSide))
-			settle(slot / STACKS_PER_COMPARTMENT);
-		notifyUpdate();
-		super.onContentsChanged(slot);
-	}
-
-	@Override
 	public void deserializeNBT(@NotNull HolderLookup.Provider registries, CompoundTag nbt) {
-		filters = NBTHelper.readItemList(nbt.getList("Compartments", Tag.TAG_COMPOUND), registries);
+		filters = NBTHelper.readItemList(nbt.getListOrEmpty("Compartments"), registries);
 		if (filters.size() != 8) {
 			filters.clear();
 			for (int i = 0; i < 8; i++)
 				filters.add(ItemStack.EMPTY);
 		}
-		super.deserializeNBT(registries, nbt);
+		ValueInput input = TagValueInput.create(ProblemReporter.DISCARDING, registries, nbt);
+		deserialize(input);
 	}
 
 	public ItemStack distributeToCompartment(@NotNull ItemStack stack, int compartment, boolean simulate) {

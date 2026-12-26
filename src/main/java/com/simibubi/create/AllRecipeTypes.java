@@ -4,14 +4,12 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipeParams;
-
 import org.jetbrains.annotations.ApiStatus.Internal;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import com.mojang.serialization.Codec;
-import com.simibubi.create.compat.jei.ConversionRecipe;
+import com.mojang.serialization.MapCodec;
 import com.simibubi.create.content.equipment.sandPaper.SandPaperPolishingRecipe;
 import com.simibubi.create.content.equipment.toolbox.ToolboxDyeingRecipe;
 import com.simibubi.create.content.fluids.transfer.EmptyingRecipe;
@@ -20,6 +18,7 @@ import com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import com.simibubi.create.content.kinetics.crusher.CrushingRecipe;
 import com.simibubi.create.content.kinetics.deployer.DeployerApplicationRecipe;
 import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe;
+import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipeParams;
 import com.simibubi.create.content.kinetics.deployer.ManualApplicationRecipe;
 import com.simibubi.create.content.kinetics.fan.processing.HauntingRecipe;
 import com.simibubi.create.content.kinetics.fan.processing.SplashingRecipe;
@@ -31,7 +30,6 @@ import com.simibubi.create.content.kinetics.saw.CuttingRecipe;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.recipe.StandardProcessingRecipe;
-import com.simibubi.create.content.processing.recipe.StandardProcessingRecipe.Serializer;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipeSerializer;
 import com.simibubi.create.foundation.recipe.IRecipeTypeInfo;
 import com.simibubi.create.foundation.recipe.ItemCopyingRecipe;
@@ -39,7 +37,9 @@ import com.simibubi.create.foundation.recipe.ItemCopyingRecipe;
 import net.createmod.catnip.lang.Lang;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -47,7 +47,6 @@ import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipePattern;
-import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraft.world.level.Level;
 
 import net.neoforged.bus.api.IEventBus;
@@ -56,7 +55,6 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 public enum AllRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
 
-	CONVERSION(ConversionRecipe::new),
 	CRUSHING(CrushingRecipe::new),
 	CUTTING(CuttingRecipe::new),
 	MILLING(MillingRecipe::new),
@@ -72,17 +70,29 @@ public enum AllRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
 	EMPTYING(EmptyingRecipe::new),
 	ITEM_APPLICATION(ManualApplicationRecipe::new),
 
-	MECHANICAL_CRAFTING(MechanicalCraftingRecipe.Serializer::new),
-	SEQUENCED_ASSEMBLY(SequencedAssemblyRecipeSerializer::new),
+	MECHANICAL_CRAFTING(() -> new RecipeSerializer<>(
+		MechanicalCraftingRecipe.Serializer.CODEC,
+		MechanicalCraftingRecipe.Serializer.STREAM_CODEC
+	)),
+	SEQUENCED_ASSEMBLY(SequencedAssemblyRecipeSerializer::create),
 
-	TOOLBOX_DYEING(() -> new SimpleCraftingRecipeSerializer<>(ToolboxDyeingRecipe::new), () -> RecipeType.CRAFTING, false),
-	ITEM_COPYING(() -> new SimpleCraftingRecipeSerializer<>(ItemCopyingRecipe::new), () -> RecipeType.CRAFTING, false);
+	TOOLBOX_DYEING(
+		() -> new RecipeSerializer<>(MapCodec.unit(new ToolboxDyeingRecipe()), StreamCodec.unit(new ToolboxDyeingRecipe())),
+		() -> RecipeType.CRAFTING,
+		false
+	),
+	ITEM_COPYING(
+		() -> new RecipeSerializer<>(MapCodec.unit(new ItemCopyingRecipe()), StreamCodec.unit(new ItemCopyingRecipe())),
+		() -> RecipeType.CRAFTING,
+		false
+	);
 
 	public static final Predicate<RecipeHolder<?>> CAN_BE_AUTOMATED = r -> !r.id()
-			.getPath()
-			.endsWith("_manual_only");
+		.identifier()
+		.getPath()
+		.endsWith("_manual_only");
 
-	public final ResourceLocation id;
+	public final Identifier id;
 	public final Supplier<RecipeSerializer<?>> serializerSupplier;
 	private final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<?>> serializerObject;
 	@Nullable
@@ -119,13 +129,22 @@ public enum AllRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
 	}
 
 	AllRecipeTypes(StandardProcessingRecipe.Factory<?> processingFactory) {
-		this(() -> new Serializer<>(processingFactory));
+		this(() -> StandardProcessingRecipe.createSerializer(processingFactory));
 		isProcessingRecipe = true;
 	}
 
 	AllRecipeTypes(ProcessingRecipe.Factory<ItemApplicationRecipeParams, ? extends ItemApplicationRecipe> itemApplicationFactory) {
-		this(() -> new ItemApplicationRecipe.Serializer<>(itemApplicationFactory));
+		this(createItemAppSerializer(itemApplicationFactory));
 		isProcessingRecipe = true;
+	}
+
+	private static <R extends ItemApplicationRecipe> Supplier<RecipeSerializer<?>> createItemAppSerializer(
+		ProcessingRecipe.Factory<ItemApplicationRecipeParams, R> factory
+	) {
+		return () -> new RecipeSerializer<>(
+			ProcessingRecipe.codec(factory, ItemApplicationRecipeParams.CODEC),
+			ProcessingRecipe.streamCodec(factory, ItemApplicationRecipeParams.STREAM_CODEC)
+		);
 	}
 
 	@Internal
@@ -136,7 +155,7 @@ public enum AllRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
 	}
 
 	@Override
-	public ResourceLocation getId() {
+	public Identifier getId() {
 		return id;
 	}
 
@@ -153,8 +172,9 @@ public enum AllRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
 	}
 
 	public <I extends RecipeInput, R extends Recipe<I>> Optional<RecipeHolder<R>> find(I inv, Level world) {
-		return world.getRecipeManager()
-			.getRecipeFor(getType(), inv, world);
+		if (world instanceof ServerLevel serverLevel)
+			return serverLevel.recipeAccess().getRecipeFor(getType(), inv, serverLevel);
+		return Optional.empty();
 	}
 
 	public static boolean shouldIgnoreInAutomation(RecipeHolder<?> recipe) {
@@ -173,5 +193,4 @@ public enum AllRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
 		private static final DeferredRegister<RecipeSerializer<?>> SERIALIZER_REGISTER = DeferredRegister.create(BuiltInRegistries.RECIPE_SERIALIZER, Create.ID);
 		private static final DeferredRegister<RecipeType<?>> TYPE_REGISTER = DeferredRegister.create(Registries.RECIPE_TYPE, Create.ID);
 	}
-
 }

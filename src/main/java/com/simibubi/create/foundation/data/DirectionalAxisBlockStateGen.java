@@ -1,14 +1,13 @@
 package com.simibubi.create.foundation.data;
 
 import com.simibubi.create.content.kinetics.gauge.GaugeBlock;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelGenerator;
 
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.generators.ModelFile;
 
 public abstract class DirectionalAxisBlockStateGen extends SpecialBlockStateGen {
 
@@ -40,17 +39,6 @@ public abstract class DirectionalAxisBlockStateGen extends SpecialBlockStateGen 
 	}
 
 	public abstract <T extends Block> String getModelPrefix(DataGenContext<Block, T> ctx,
-		RegistrateBlockstateProvider prov, BlockState state);
-
-	@Override
-	public <T extends Block> ModelFile getModel(DataGenContext<Block, T> ctx, RegistrateBlockstateProvider prov,
-		BlockState state) {
-		boolean vertical = state.getValue(GaugeBlock.FACING)
-			.getAxis()
-			.isVertical();
-		String partial = vertical ? "" : "_wall";
-		return prov.models()
-			.getExistingFile(prov.modLoc(getModelPrefix(ctx, prov, state) + partial));
-	}
+		RegistrumBlockModelGenerator prov, BlockState state);
 
 }

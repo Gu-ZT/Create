@@ -4,7 +4,6 @@ import static com.simibubi.create.content.kinetics.base.HorizontalKineticBlock.H
 import static com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer.standardKineticRotationTransform;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.AllSpriteShifts;
@@ -21,62 +20,74 @@ import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<MechanicalCrafterBlockEntity> {
+
+	private final ItemStackRenderState itemRenderState = new ItemStackRenderState();
 
 	public MechanicalCrafterRenderer(BlockEntityRendererProvider.Context context) {
 	}
 
 	@Override
 	protected void renderSafe(MechanicalCrafterBlockEntity be, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 		ms.pushPose();
 		Direction facing = be.getBlockState()
 			.getValue(HORIZONTAL_FACING);
-		Vec3 vec = Vec3.atLowerCornerOf(facing.getNormal())
+		Vec3 vec = Vec3.atLowerCornerOf(facing.getUnitVec3i())
 			.scale(.58)
 			.add(.5, .5, .5);
 
 		if (be.phase == Phase.EXPORTING) {
 			Direction targetDirection = MechanicalCrafterBlock.getTargetDirection(be.getBlockState());
 			float progress =
-				Mth.clamp((1000 - be.countDown + be.getCountDownSpeed() * partialTicks) / 1000f, 0, 1);
-			vec = vec.add(Vec3.atLowerCornerOf(targetDirection.getNormal())
+				Math.clamp((1000 - be.countDown + be.getCountDownSpeed() * partialTicks) / 1000f, 0, 1);
+			vec = vec.add(Vec3.atLowerCornerOf(targetDirection.getUnitVec3i())
 				.scale(progress * .75f));
 		}
 
 		ms.translate(vec.x, vec.y, vec.z);
 		ms.scale(1 / 2f, 1 / 2f, 1 / 2f);
 		float yRot = AngleHelper.horizontalAngle(facing);
-		ms.mulPose(Axis.YP.rotationDegrees(yRot));
-		renderItems(be, partialTicks, ms, buffer, light, overlay);
+		ms.rotate(Axis.YP.rotationDegrees(yRot));
+		renderItems(be, partialTicks, ms, collector, light, overlay);
 		ms.popPose();
 
-		renderFast(be, partialTicks, ms, buffer, light);
+		renderFast(be, partialTicks, ms, collector, light);
+	}
+
+	private void renderStaticItem(ItemStack stack, Level level, PoseStack ms, SubmitNodeCollector collector,
+		int light, int overlay) {
+		if (stack.isEmpty())
+			return;
+		Minecraft.getInstance()
+			.getItemModelResolver()
+			.updateForTopItem(itemRenderState, stack, ItemDisplayContext.FIXED, level, null, 0);
+		itemRenderState.submit(ms, collector, light, overlay, 0);
 	}
 
 	public void renderItems(MechanicalCrafterBlockEntity be, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 		if (be.phase == Phase.IDLE) {
 			ItemStack stack = be.getInventory()
 				.getItem(0);
 			if (!stack.isEmpty()) {
 				ms.pushPose();
 				ms.translate(0, 0, -1 / 256f);
-				ms.mulPose(Axis.YP.rotationDegrees(180));
-				Minecraft.getInstance()
-					.getItemRenderer()
-					.renderStatic(stack, ItemDisplayContext.FIXED, light, overlay, ms, buffer, be.getLevel(), 0);
+				ms.rotate(Axis.YP.rotationDegrees(180));
+				renderStaticItem(stack, be.getLevel(), ms, collector, light, overlay);
 				ms.popPose();
 			}
 		} else {
@@ -90,9 +101,9 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 				items = be.groupedItemsBeforeCraft;
 				items.calcStats();
 				float progress =
-					Mth.clamp((2000 - be.countDown + be.getCountDownSpeed() * partialTicks) / 1000f, 0, 1);
-				float earlyProgress = Mth.clamp(progress * 2, 0, 1);
-				float lateProgress = Mth.clamp(progress * 2 - 1, 0, 1);
+					Math.clamp((2000 - be.countDown + be.getCountDownSpeed() * partialTicks) / 1000f, 0, 1);
+				float earlyProgress = Math.clamp(progress * 2, 0, 1);
+				float lateProgress = Math.clamp(progress * 2 - 1, 0, 1);
 
 				ms.scale(1 - lateProgress, 1 - lateProgress, 1 - lateProgress);
 				Vec3 centering =
@@ -124,10 +135,8 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 
 				TransformStack.of(ms)
 					.rotateYDegrees(180)
-					.translate(0, 0, (x + y * 3 + offset * 9) / 1024f );
-				Minecraft.getInstance()
-					.getItemRenderer()
-					.renderStatic(stack, ItemDisplayContext.FIXED, light, overlay, ms, buffer, be.getLevel(), 0);
+					.translate(0, 0, (x + y * 3 + offset * 9) / 1024f);
+				renderStaticItem(stack, be.getLevel(), ms, collector, light, overlay);
 				ms.popPose();
 			});
 
@@ -136,11 +145,11 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 			if (be.phase == Phase.CRAFTING) {
 				items = be.groupedItems;
 				float progress =
-					Mth.clamp((1000 - be.countDown + be.getCountDownSpeed() * partialTicks) / 1000f, 0, 1);
-				float earlyProgress = Mth.clamp(progress * 2, 0, 1);
-				float lateProgress = Mth.clamp(progress * 2 - 1, 0, 1);
+					Math.clamp((1000 - be.countDown + be.getCountDownSpeed() * partialTicks) / 1000f, 0, 1);
+				float earlyProgress = Math.clamp(progress * 2, 0, 1);
+				float lateProgress = Math.clamp(progress * 2 - 1, 0, 1);
 
-				ms.mulPose(Axis.ZP.rotationDegrees(earlyProgress * 2 * 360));
+				ms.rotate(Axis.ZP.rotationDegrees(earlyProgress * 2 * 360));
 				float upScaling = earlyProgress * 1.125f;
 				float downScaling = 1 + (1 - lateProgress) * .125f;
 				ms.scale(upScaling, upScaling, upScaling);
@@ -153,10 +162,8 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 							.intValue() != 0)
 						return;
 					ms.pushPose();
-					ms.mulPose(Axis.YP.rotationDegrees(180));
-					Minecraft.getInstance()
-						.getItemRenderer()
-						.renderStatic(stack, ItemDisplayContext.FIXED, light, overlay, ms, buffer, be.getLevel(), 0);
+					ms.rotate(Axis.YP.rotationDegrees(180));
+					renderStaticItem(stack, be.getLevel(), ms, collector, light, overlay);
 					ms.popPose();
 				});
 			}
@@ -164,10 +171,10 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 		}
 	}
 
-	public void renderFast(MechanicalCrafterBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	public void renderFast(MechanicalCrafterBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light) {
 		BlockState blockState = be.getBlockState();
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
+		RenderType solidLayer = RenderTypes.solidMovingBlock();
 
 		if (!VisualizationManager.supportsVisualization(be.getLevel())) {
 			SuperByteBuffer superBuffer = CachedBuffers.partial(AllPartialModels.SHAFTLESS_COGWHEEL, blockState);
@@ -175,7 +182,7 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 			superBuffer.rotateCentered((float) (blockState.getValue(HORIZONTAL_FACING)
 				.getAxis() != Direction.Axis.X ? 0 : Math.PI / 2), Direction.UP);
 			superBuffer.rotateCentered((float) (Math.PI / 2), Direction.EAST);
-			superBuffer.renderInto(ms, vb);
+			superBuffer.submitInto(ms, collector, solidLayer);
 		}
 
 		Direction targetDirection = MechanicalCrafterBlock.getTargetDirection(blockState);
@@ -184,7 +191,7 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 		if ((be.covered || be.phase != Phase.IDLE) && be.phase != Phase.CRAFTING && be.phase != Phase.INSERTING) {
 			SuperByteBuffer lidBuffer = renderAndTransform(AllPartialModels.MECHANICAL_CRAFTER_LID, blockState);
 			lidBuffer.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solidLayer);
 		}
 
 		if (MechanicalCrafterBlock.isValidTarget(be.getLevel(), pos.relative(targetDirection), blockState)) {
@@ -198,14 +205,14 @@ public class MechanicalCrafterRenderer extends SafeBlockEntityRenderer<Mechanica
 			}
 
 			beltBuffer.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solidLayer);
 			beltFrameBuffer.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solidLayer);
 
 		} else {
 			SuperByteBuffer arrowBuffer = renderAndTransform(AllPartialModels.MECHANICAL_CRAFTER_ARROW, blockState);
 			arrowBuffer.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solidLayer);
 		}
 
 	}

@@ -16,9 +16,10 @@ import net.createmod.catnip.data.IntAttached;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -32,14 +33,14 @@ public class EjectorRenderer extends ShaftRenderer<EjectorBlockEntity> {
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(EjectorBlockEntity p_188185_1_) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 
 	@Override
-	protected void renderSafe(EjectorBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(EjectorBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		float lidProgress = be.getLidProgress(partialTicks);
 		float angle = lidProgress * 70;
@@ -48,7 +49,7 @@ public class EjectorRenderer extends ShaftRenderer<EjectorBlockEntity> {
 			SuperByteBuffer model = CachedBuffers.partial(AllPartialModels.EJECTOR_TOP, be.getBlockState());
 			applyLidAngle(be, angle, model);
 			model.light(light)
-					.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+					.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 		}
 
 		var msr = TransformStack.of(ms);
@@ -76,9 +77,11 @@ public class EjectorRenderer extends ShaftRenderer<EjectorBlockEntity> {
 				msr.rotateXDegrees(time * 40);
 			}
 			msr.translateBack(itemRotOffset);
+			ItemStackRenderState renderState = new ItemStackRenderState();
 			Minecraft.getInstance()
-				.getItemRenderer()
-				.renderStatic(intAttached.getValue(), ItemDisplayContext.FIXED, light, overlay, ms, buffer, be.getLevel(), 0);
+				.getItemModelResolver()
+				.updateForTopItem(renderState, intAttached.getValue(), ItemDisplayContext.FIXED, be.getLevel(), null, 0);
+			renderState.submit(ms, collector, light, overlay, 0);
 			ms.popPose();
 		}
 
@@ -92,7 +95,7 @@ public class EjectorRenderer extends ShaftRenderer<EjectorBlockEntity> {
 			.rotateYDegrees(-180 - AngleHelper.horizontalAngle(be.getBlockState()
 				.getValue(EjectorBlock.HORIZONTAL_FACING)))
 			.uncenter();
-		DepotRenderer.renderItemsOf(be, partialTicks, ms, buffer, light, overlay, behaviour);
+		DepotRenderer.renderItemsOf(be, partialTicks, ms, collector, light, overlay, behaviour);
 		ms.popPose();
 	}
 

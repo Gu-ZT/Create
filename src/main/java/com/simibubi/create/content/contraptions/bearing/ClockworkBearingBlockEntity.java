@@ -71,13 +71,13 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 	public void tick() {
 		super.tick();
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			prevForcedAngle = hourAngle;
 			clientMinuteAngleDiff /= 2;
 			clientHourAngleDiff /= 2;
 		}
 
-		if (!level.isClientSide && assembleNextTick) {
+		if (!level.isClientSide() && assembleNextTick) {
 			assembleNextTick = false;
 			if (running) {
 				boolean canDisassemble = true;
@@ -140,7 +140,7 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 	@Override
 	public void lazyTick() {
 		super.lazyTick();
-		if (hourHand != null && !level.isClientSide)
+		if (hourHand != null && !level.isClientSide())
 			sendData();
 	}
 
@@ -180,9 +180,9 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 	}
 
 	protected float getHourTarget(boolean cycle24) {
-		boolean isNatural = level.dimensionType()
-			.natural();
-		int dayTime = (int) ((level.getDayTime() * (isNatural ? 1 : 24)) % 24000);
+		boolean isNatural = !level.dimensionType()
+			.hasFixedTime();
+		int dayTime = (int) ((level.getDefaultClockTime() * (isNatural ? 1 : 24)) % 24000);
 		int hours = (dayTime / 1000 + 6) % 24;
 		int offset = getBlockState().getValue(ClockworkBearingBlock.FACING)
 			.getAxisDirection()
@@ -192,9 +192,9 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 	}
 
 	protected float getMinuteTarget() {
-		boolean isNatural = level.dimensionType()
-			.natural();
-		int dayTime = (int) ((level.getDayTime() * (isNatural ? 1 : 24)) % 24000);
+		boolean isNatural = !level.dimensionType()
+			.hasFixedTime();
+		int dayTime = (int) ((level.getDefaultClockTime() * (isNatural ? 1 : 24)) % 24000);
 		int minutes = (dayTime % 1000) * 60 / 1000;
 		int offset = getBlockState().getValue(ClockworkBearingBlock.FACING)
 			.getAxisDirection()
@@ -205,7 +205,7 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 
 	public float getAngularSpeed() {
 		float speed = -Math.abs(getSpeed() * 3 / 10f);
-		if (level.isClientSide)
+		if (level.isClientSide())
 			speed *= ServerSpeedProvider.get();
 		return speed;
 	}
@@ -306,7 +306,7 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 			this.minuteHand = contraption;
 			minuteHand.setPos(anchor.getX(), anchor.getY(), anchor.getZ());
 		}
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			this.running = true;
 			sendData();
 		}
@@ -326,9 +326,9 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 		float hourAngleBefore = hourAngle;
 		float minuteAngleBefore = minuteAngle;
 
-		running = compound.getBoolean("Running");
-		hourAngle = compound.getFloat("HourAngle");
-		minuteAngle = compound.getFloat("MinuteAngle");
+		running = compound.getBooleanOr("Running", false);
+		hourAngle = compound.getFloatOr("HourAngle", 0f);
+		minuteAngle = compound.getFloatOr("MinuteAngle", 0f);
 		lastException = AssemblyException.read(compound, registries);
 		super.read(compound, registries, clientPacket);
 
@@ -368,13 +368,13 @@ public class ClockworkBearingBlockEntity extends KineticBlockEntity
 
 	@Override
 	public void onStall() {
-		if (!level.isClientSide)
+		if (!level.isClientSide())
 			sendData();
 	}
 
 	@Override
 	public void remove() {
-		if (!level.isClientSide)
+		if (!level.isClientSide())
 			disassemble();
 		super.remove();
 	}

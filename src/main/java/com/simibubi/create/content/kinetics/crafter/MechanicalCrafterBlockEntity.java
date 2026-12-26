@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.api.contraption.transformable.TransformableBlockEntity;
 import com.simibubi.create.content.contraptions.StructureTransform;
@@ -25,6 +26,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.edgeInteraction.Edge
 import com.simibubi.create.foundation.blockEntity.behaviour.inventory.InvManipulationBehaviour;
 import com.simibubi.create.foundation.item.SmartInventory;
 
+import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.BlockFace;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.catnip.math.VecHelper;
@@ -39,7 +41,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -48,7 +52,10 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.Tags.Items;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements TransformableBlockEntity {
 
@@ -73,16 +80,41 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 		}
 
 		@Override
+		public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+			if (blockEntity.phase != Phase.IDLE)
+				return 0;
+			if (blockEntity.covered)
+				return 0;
+			int inserted = super.insert(index, resource, amount, transaction);
+			if (inserted > 0) {
+				new SnapshotJournal<Void>() {
+					@Override
+					protected Void createSnapshot() {
+						return null;
+					}
+
+					@Override
+					protected void revertToSnapshot(Void snapshot) {
+					}
+
+					@Override
+					protected void onRootCommit(Void originalState) {
+						if (blockEntity.getLevel() != null)
+							blockEntity.getLevel()
+								.playSound(null, blockEntity.getBlockPos(), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, .25f, .5f);
+					}
+				}.updateSnapshots(transaction);
+			}
+			return inserted;
+		}
+
+		@Override
 		public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
 			if (blockEntity.phase != Phase.IDLE)
 				return stack;
 			if (blockEntity.covered)
 				return stack;
-			ItemStack insertItem = super.insertItem(slot, stack, simulate);
-			if (insertItem.getCount() != stack.getCount() && !simulate)
-				blockEntity.getLevel()
-					.playSound(null, blockEntity.getBlockPos(), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, .25f, .5f);
-			return insertItem;
+			return super.insertItem(slot, stack, simulate);
 		}
 
 	}
@@ -91,7 +123,7 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 	protected GroupedItems groupedItems = new GroupedItems();
 	protected ConnectedInput input = new ConnectedInput();
 	@Nullable
-	protected IItemHandler invCap;
+	protected ResourceHandler<ItemResource> invCap;
 	protected boolean reRender;
 	protected Phase phase;
 	protected int countDown;
@@ -117,13 +149,13 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.ItemHandler.BLOCK,
+				Capabilities.Item.BLOCK,
 				AllBlockEntityTypes.MECHANICAL_CRAFTER.get(),
 				(be, context) -> be.getInvCapability()
 		);
 	}
 
-	protected IItemHandler getInvCapability() {
+	protected ResourceHandler<ItemResource> getInvCapability() {
 		if (invCap == null) {
 			invCap = input.getItemHandler(getLevel(), getBlockPos());
 		}
@@ -207,17 +239,17 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 		Phase phaseBefore = phase;
 		GroupedItems before = this.groupedItems;
 
-		inventory.deserializeNBT(registries, compound.getCompound("Inventory"));
-		input.read(compound.getCompound("ConnectedInput"));
-		groupedItems = GroupedItems.read(compound.getCompound("GroupedItems"), registries);
+		inventory.deserializeNBT(registries, compound.getCompoundOrEmpty("Inventory"));
+		input.read(compound.getCompoundOrEmpty("ConnectedInput"));
+		groupedItems = GroupedItems.read(compound.getCompoundOrEmpty("GroupedItems"), registries);
 		phase = Phase.IDLE;
-		String name = compound.getString("Phase");
+		String name = compound.getStringOr("Phase", "");
 		for (Phase phase : Phase.values())
 			if (phase.name()
 				.equals(name))
 				this.phase = phase;
-		countDown = compound.getInt("CountDown");
-		covered = compound.getBoolean("Cover");
+		countDown = compound.getIntOr("CountDown", 0);
+		covered = compound.getBooleanOr("Cover", false);
 		super.read(compound, registries, clientPacket);
 		if (!clientPacket)
 			return;
@@ -229,13 +261,40 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 			if (before.onlyEmptyItems())
 				return;
 			Direction facing = getBlockState().getValue(MechanicalCrafterBlock.HORIZONTAL_FACING);
-			Vec3 vec = Vec3.atLowerCornerOf(facing.getNormal())
+			Vec3 vec = Vec3.atLowerCornerOf(facing.getUnitVec3i())
 				.scale(.75)
 				.add(VecHelper.getCenterOf(worldPosition));
 			Direction targetDirection = MechanicalCrafterBlock.getTargetDirection(getBlockState());
-			vec = vec.add(Vec3.atLowerCornerOf(targetDirection.getNormal())
+			vec = vec.add(Vec3.atLowerCornerOf(targetDirection.getUnitVec3i())
 				.scale(1));
 			level.addParticle(ParticleTypes.CRIT, vec.x, vec.y, vec.z, 0, 0, 0);
+		}
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		if (level == null || level.isClientSide())
+			return;
+		if (covered)
+			Block.popResource(level, pos, AllItems.CRAFTER_SLOT_COVER.asStack());
+		ejectWholeGrid();
+		for (Direction direction : Iterate.directions) {
+			if (direction.getAxis() == state.getValue(HORIZONTAL_FACING)
+				.getAxis())
+				continue;
+
+			BlockPos otherPos = pos.relative(direction);
+			ConnectedInput thisInput = CrafterHelper.getInput(level, pos);
+			ConnectedInput otherInput = CrafterHelper.getInput(level, otherPos);
+
+			if (thisInput == null || otherInput == null)
+				continue;
+			if (!pos.offset(thisInput.data.get(0))
+				.equals(otherPos.offset(otherInput.data.get(0))))
+				continue;
+
+			ConnectedInputHandler.toggleConnection(level, pos, otherPos);
 		}
 	}
 
@@ -248,7 +307,7 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 	public int getCountDownSpeed() {
 		if (getSpeed() == 0)
 			return 0;
-		return Mth.clamp((int) Math.abs(getSpeed()), 4, 250);
+		return Math.clamp((int) Math.abs(getSpeed()), 4, 250);
 	}
 
 	@Override
@@ -258,7 +317,7 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 		if (phase == Phase.ACCEPTING)
 			return;
 
-		boolean onClient = level.isClientSide;
+		boolean onClient = level.isClientSide();
 		boolean runLogic = !onClient || isVirtual();
 
 		if (wasPoweredBefore != level.hasNeighborSignal(worldPosition)) {
@@ -290,9 +349,9 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 					List<ItemStack> containers = new ArrayList<>();
 					groupedItems.grid.values()
 						.forEach(stack -> {
-							if (stack.hasCraftingRemainingItem())
-								containers.add(stack.getCraftingRemainingItem()
-									.copy());
+							ItemStackTemplate remainder = stack.getItem().getCraftingRemainder();
+							if (remainder != null)
+								containers.add(remainder.create());
 						});
 
 					if (isVirtual())
@@ -354,10 +413,10 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 			if (onClient) {
 				Direction facing = getBlockState().getValue(MechanicalCrafterBlock.HORIZONTAL_FACING);
 				float progress = countDown / 2000f;
-				Vec3 facingVec = Vec3.atLowerCornerOf(facing.getNormal());
+				Vec3 facingVec = Vec3.atLowerCornerOf(facing.getUnitVec3i());
 				Vec3 vec = facingVec.scale(.65)
 					.add(VecHelper.getCenterOf(worldPosition));
-				Vec3 offset = VecHelper.offsetRandomly(Vec3.ZERO, level.random, .125f)
+				Vec3 offset = VecHelper.offsetRandomly(Vec3.ZERO, level.getRandom(), .125f)
 					.multiply(VecHelper.axisAlingedPlaneOf(facingVec))
 					.normalize()
 					.scale(progress * .5f)
@@ -370,15 +429,19 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 						ItemStack stack = groupedItems.grid.get(Pair.of(0, 0));
 						groupedItemsBeforeCraft = new GroupedItems();
 
-						for (int i = 0; i < 10; i++) {
-							Vec3 randVec = VecHelper.offsetRandomly(Vec3.ZERO, level.random, .125f)
-								.multiply(VecHelper.axisAlingedPlaneOf(facingVec))
-								.normalize()
-								.scale(.25f);
-							Vec3 offset2 = randVec.add(vec);
-							randVec = randVec.scale(.35f);
-							level.addParticle(new ItemParticleOption(ParticleTypes.ITEM, stack), offset2.x, offset2.y,
-								offset2.z, randVec.x, randVec.y, randVec.z);
+						if (!stack.isEmpty()) {
+							ItemParticleOption particle = new ItemParticleOption(ParticleTypes.ITEM,
+								ItemStackTemplate.fromNonEmptyStack(stack));
+							for (int i = 0; i < 10; i++) {
+								Vec3 randVec = VecHelper.offsetRandomly(Vec3.ZERO, level.getRandom(), .125f)
+									.multiply(VecHelper.axisAlingedPlaneOf(facingVec))
+									.normalize()
+									.scale(.25f);
+								Vec3 offset2 = randVec.add(vec);
+								randVec = randVec.scale(.35f);
+								level.addParticle(particle, offset2.x, offset2.y,
+									offset2.z, randVec.x, randVec.y, randVec.z);
+							}
 						}
 					}
 				}
@@ -463,7 +526,7 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 		BlockState blockState = getBlockState();
 		boolean present = AllBlocks.MECHANICAL_CRAFTER.has(blockState);
 		Vec3 vec = present ? Vec3.atLowerCornerOf(blockState.getValue(HORIZONTAL_FACING)
-			.getNormal())
+			.getUnitVec3i())
 			.scale(.75f) : Vec3.ZERO;
 		Vec3 ejectPos = VecHelper.getCenterOf(worldPosition)
 			.add(vec);
@@ -486,7 +549,7 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 	@Override
 	public void lazyTick() {
 		super.lazyTick();
-		if (level.isClientSide && !isVirtual())
+		if (level.isClientSide() && !isVirtual())
 			return;
 		if (phase == Phase.IDLE && craftingItemPresent())
 			checkCompletedRecipe(false);
@@ -507,7 +570,7 @@ public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements 
 	public void checkCompletedRecipe(boolean poweredStart) {
 		if (getSpeed() == 0)
 			return;
-		if (level.isClientSide && !isVirtual())
+		if (level.isClientSide() && !isVirtual())
 			return;
 		List<MechanicalCrafterBlockEntity> chain = RecipeGridHandler.getAllCraftersOfChainIf(this,
 			poweredStart ? MechanicalCrafterBlockEntity::craftingItemPresent

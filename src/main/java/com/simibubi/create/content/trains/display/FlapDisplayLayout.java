@@ -9,7 +9,6 @@ import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 
 public class FlapDisplayLayout {
 
@@ -43,8 +42,8 @@ public class FlapDisplayLayout {
 
 	public void read(CompoundTag tag, HolderLookup.Provider registries) {
 		String prevKey = layoutKey;
-		layoutKey = tag.getString("Key");
-		ListTag sectionsTag = tag.getList("Sections", Tag.TAG_COMPOUND);
+		layoutKey = tag.getStringOr("Key", "");
+		ListTag sectionsTag = tag.getListOrEmpty("Sections");
 
 		if (!prevKey.equals(layoutKey)) {
 			sections = NBTHelper.readCompoundList(sectionsTag, i -> FlapDisplaySection.load(i, registries));

@@ -5,7 +5,7 @@ import org.apache.commons.lang3.tuple.MutablePair;
 import com.simibubi.create.api.registry.SimpleRegistry;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
-import com.tterrag.registrate.util.nullness.NonNullConsumer;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -32,7 +32,7 @@ public abstract class MovingInteractionBehaviour {
 										   StructureBlockInfo info, MovementContext ctx) {
 		contraptionEntity.getContraption().getActors().remove(index);
 		contraptionEntity.getContraption().getActors().add(index, MutablePair.of(info, ctx));
-		if (contraptionEntity.level().isClientSide)
+		if (contraptionEntity.level().isClientSide())
 			contraptionEntity.getContraption()
 				.invalidateClientContraptionChildren();
 	}

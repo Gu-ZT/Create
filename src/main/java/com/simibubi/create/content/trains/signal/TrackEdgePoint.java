@@ -15,8 +15,8 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import net.createmod.catnip.data.Couple;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -91,9 +91,9 @@ public abstract class TrackEdgePoint {
 		if (migration)
 			return;
 
-		id = nbt.getUUID("Id");
-		position = nbt.getDouble("Position");
-		edgeLocation = Couple.deserializeEach(nbt.getList("Edge", Tag.TAG_COMPOUND),
+		id = nbt.read("Id", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
+		position = nbt.getDoubleOr("Position", 0d);
+		edgeLocation = Couple.deserializeEach(nbt.getListOrEmpty("Edge"),
 			tag -> TrackNodeLocation.read(tag, dimensions));
 	}
 
@@ -104,13 +104,13 @@ public abstract class TrackEdgePoint {
 	}
 
 	public void write(CompoundTag nbt, HolderLookup.Provider registries, DimensionPalette dimensions) {
-		nbt.putUUID("Id", id);
+		nbt.store("Id", UUIDUtil.CODEC, id);
 		nbt.putDouble("Position", position);
 		nbt.put("Edge", edgeLocation.serializeEach(loc -> loc.write(dimensions)));
 	}
 
 	public void write(FriendlyByteBuf buffer, DimensionPalette dimensions) {
-		buffer.writeResourceLocation(type.getId());
+		buffer.writeIdentifier(type.getId());
 		buffer.writeUUID(id);
 		edgeLocation.forEach(loc -> loc.send(buffer, dimensions));
 		buffer.writeDouble(position);

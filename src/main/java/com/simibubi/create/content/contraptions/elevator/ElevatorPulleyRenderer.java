@@ -1,7 +1,6 @@
 package com.simibubi.create.content.contraptions.elevator;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.AllSpriteShifts;
 import com.simibubi.create.content.contraptions.pulley.AbstractPulleyRenderer;
@@ -13,8 +12,8 @@ import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SpriteShiftEntry;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -27,7 +26,7 @@ public class ElevatorPulleyRenderer extends KineticBlockEntityRenderer<ElevatorP
 	}
 
 	@Override
-	protected void renderSafe(ElevatorPulleyBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(ElevatorPulleyBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector buffer,
 		int light, int overlay) {
 		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
 
@@ -36,7 +35,6 @@ public class ElevatorPulleyRenderer extends KineticBlockEntityRenderer<ElevatorP
 
 		SpriteShiftEntry beltShift = AllSpriteShifts.ELEVATOR_BELT;
 		SpriteShiftEntry coilShift = AllSpriteShifts.ELEVATOR_COIL;
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
 		Level world = be.getLevel();
 		BlockState blockState = be.getBlockState();
 		BlockPos pos = be.getBlockPos();
@@ -48,18 +46,18 @@ public class ElevatorPulleyRenderer extends KineticBlockEntityRenderer<ElevatorP
 		if (running || offset == 0)
 			AbstractPulleyRenderer.renderAt(world, magnet.center()
 				.rotateYDegrees(blockStateAngle)
-				.uncenter(), offset, pos, ms, vb);
+				.uncenter(), offset, pos, ms, buffer);
 
 		SuperByteBuffer rotatedCoil = getRotatedCoil(be);
 		if (offset == 0) {
 			rotatedCoil.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, buffer, RenderTypes.solidMovingBlock());
 			return;
 		}
 
 		AbstractPulleyRenderer.scrollCoil(rotatedCoil, coilShift, offset, 2)
 			.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, buffer, RenderTypes.solidMovingBlock());
 
 		float spriteSize = beltShift.getTarget()
 			.getV1()
@@ -77,7 +75,7 @@ public class ElevatorPulleyRenderer extends KineticBlockEntityRenderer<ElevatorP
 				.uncenter();
 			AbstractPulleyRenderer.renderAt(world,
 				halfRope.shiftUVScrolling(beltShift, (float) beltScroll * spriteSize), f > .75f ? f - 1 : f, pos, ms,
-				vb);
+				buffer);
 		}
 
 		if (!running)
@@ -88,7 +86,7 @@ public class ElevatorPulleyRenderer extends KineticBlockEntityRenderer<ElevatorP
 				.rotateYDegrees(blockStateAngle)
 				.uncenter();
 			AbstractPulleyRenderer.renderAt(world, rope.shiftUVScrolling(beltShift, (float) beltScroll * spriteSize),
-				offset - i, pos, ms, vb);
+				offset - i, pos, ms, buffer);
 		}
 	}
 
@@ -104,7 +102,7 @@ public class ElevatorPulleyRenderer extends KineticBlockEntityRenderer<ElevatorP
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(ElevatorPulleyBlockEntity p_188185_1_) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 

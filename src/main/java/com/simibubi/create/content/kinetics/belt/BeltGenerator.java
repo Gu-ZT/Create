@@ -1,15 +1,14 @@
 package com.simibubi.create.content.kinetics.belt;
 
 import com.simibubi.create.foundation.data.SpecialBlockStateGen;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelGenerator;
 
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.AxisDirection;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.generators.ModelFile;
 
 public class BeltGenerator extends SpecialBlockStateGen {
 
@@ -32,14 +31,12 @@ public class BeltGenerator extends SpecialBlockStateGen {
 		return horizontalAngle(direction) + (flip ? 180 : 0) + (rotate ? 90 : 0);
 	}
 
-	@Override
-	public <T extends Block> ModelFile getModel(DataGenContext<Block, T> ctx, RegistrateBlockstateProvider prov,
+	public <T extends Block> Identifier getModel(DataGenContext<Block, T> ctx, RegistrumBlockModelGenerator prov,
 		BlockState state) {
 		Boolean casing = state.getValue(BeltBlock.CASING);
 
 		if (!casing)
-			return prov.models()
-				.getExistingFile(prov.modLoc("block/belt/particle"));
+			return prov.modLoc("block/belt/particle");
 
 		BeltPart part = state.getValue(BeltBlock.PART);
 		Direction direction = state.getValue(BeltBlock.HORIZONTAL_FACING);
@@ -69,9 +66,7 @@ public class BeltGenerator extends SpecialBlockStateGen {
 		if (diagonal)
 			slopeName = "diagonal";
 
-		ResourceLocation location = prov.modLoc(path + slopeName + "_" + partName);
-		return prov.models()
-			.getExistingFile(location);
+		return prov.modLoc(path + slopeName + "_" + partName);
 	}
 
 }

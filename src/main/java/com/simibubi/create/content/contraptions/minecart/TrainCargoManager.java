@@ -11,9 +11,13 @@ import com.simibubi.create.content.contraptions.MountedStorageManager;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Unit;
 import net.minecraft.world.item.ItemStack;
 
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class TrainCargoManager extends MountedStorageManager {
 
@@ -45,7 +49,7 @@ public class TrainCargoManager extends MountedStorageManager {
 	@Override
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket, @Nullable Contraption contraption) {
 		super.read(nbt, registries, clientPacket, contraption);
-		ticksSinceLastExchange = nbt.getInt("TicksSinceLastExchange");
+		ticksSinceLastExchange = nbt.getIntOr("TicksSinceLastExchange", 0);
 	}
 
 	public void resetIdleCargoTracker() {
@@ -69,30 +73,62 @@ public class TrainCargoManager extends MountedStorageManager {
 		resetIdleCargoTracker();
 	}
 
+	private final SnapshotJournal<Unit> changeJournal = new SnapshotJournal<>() {
+		@Override
+		protected Unit createSnapshot() {
+			return Unit.INSTANCE;
+		}
+
+		@Override
+		protected void revertToSnapshot(Unit snapshot) {
+		}
+
+		@Override
+		protected void onRootCommit(Unit originalState) {
+			changeDetected();
+		}
+	};
+
 	class CargoInvWrapper extends MountedItemStorageWrapper {
 		CargoInvWrapper(MountedItemStorageWrapper wrapped) {
 			super(wrapped.storages);
 		}
 
 		@Override
-		public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-			ItemStack remainder = super.insertItem(slot, stack, simulate);
-			if (!simulate && stack.getCount() != remainder.getCount())
-				changeDetected();
-			return remainder;
+		public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+			int inserted = super.insert(index, resource, amount, transaction);
+			if (inserted > 0)
+				changeJournal.updateSnapshots(transaction);
+			return inserted;
 		}
 
 		@Override
-		public ItemStack extractItem(int slot, int amount, boolean simulate) {
-			ItemStack extracted = super.extractItem(slot, amount, simulate);
-			if (!simulate && !extracted.isEmpty())
-				changeDetected();
+		public int insert(ItemResource resource, int amount, TransactionContext transaction) {
+			int inserted = super.insert(resource, amount, transaction);
+			if (inserted > 0)
+				changeJournal.updateSnapshots(transaction);
+			return inserted;
+		}
+
+		@Override
+		public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+			int extracted = super.extract(index, resource, amount, transaction);
+			if (extracted > 0)
+				changeJournal.updateSnapshots(transaction);
+			return extracted;
+		}
+
+		@Override
+		public int extract(ItemResource resource, int amount, TransactionContext transaction) {
+			int extracted = super.extract(resource, amount, transaction);
+			if (extracted > 0)
+				changeJournal.updateSnapshots(transaction);
 			return extracted;
 		}
 
 		@Override
 		public void setStackInSlot(int slot, ItemStack stack) {
-			if (!stack.equals(getStackInSlot(slot)))
+			if (!ItemStack.matches(stack, getStackInSlot(slot)))
 				changeDetected();
 			super.setStackInSlot(slot, stack);
 		}
@@ -105,26 +141,34 @@ public class TrainCargoManager extends MountedStorageManager {
 		}
 
 		@Override
-		public int fill(FluidStack resource, FluidAction action) {
-			int filled = super.fill(resource, action);
-			if (action.execute() && filled > 0)
-				changeDetected();
+		public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			int filled = super.insert(index, resource, amount, transaction);
+			if (filled > 0)
+				changeJournal.updateSnapshots(transaction);
 			return filled;
 		}
 
 		@Override
-		public FluidStack drain(FluidStack resource, FluidAction action) {
-			FluidStack drained = super.drain(resource, action);
-			if (action.execute() && !drained.isEmpty())
-				changeDetected();
+		public int insert(FluidResource resource, int amount, TransactionContext transaction) {
+			int filled = super.insert(resource, amount, transaction);
+			if (filled > 0)
+				changeJournal.updateSnapshots(transaction);
+			return filled;
+		}
+
+		@Override
+		public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			int drained = super.extract(index, resource, amount, transaction);
+			if (drained > 0)
+				changeJournal.updateSnapshots(transaction);
 			return drained;
 		}
 
 		@Override
-		public FluidStack drain(int maxDrain, FluidAction action) {
-			FluidStack drained = super.drain(maxDrain, action);
-			if (action.execute() && !drained.isEmpty())
-				changeDetected();
+		public int extract(FluidResource resource, int amount, TransactionContext transaction) {
+			int drained = super.extract(resource, amount, transaction);
+			if (drained > 0)
+				changeJournal.updateSnapshots(transaction);
 			return drained;
 		}
 

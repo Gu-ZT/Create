@@ -10,8 +10,8 @@ import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.data.Iterate;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,7 +25,7 @@ public class SplitShaftRenderer extends KineticBlockEntityRenderer<SplitShaftBlo
 	}
 
 	@Override
-	protected void renderSafe(SplitShaftBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(SplitShaftBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 			int light, int overlay) {
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
@@ -50,7 +50,7 @@ public class SplitShaftRenderer extends KineticBlockEntityRenderer<SplitShaftBlo
 			SuperByteBuffer superByteBuffer =
 					CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, be.getBlockState(), direction);
 			kineticRotationTransform(superByteBuffer, be, axis, angle, light);
-			superByteBuffer.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			superByteBuffer.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 		}
 	}
 

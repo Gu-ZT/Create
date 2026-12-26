@@ -1,64 +1,54 @@
 package com.simibubi.create.content.equipment.sandPaper;
 
-import java.util.function.Consumer;
-
-import javax.annotation.ParametersAreNonnullByDefault;
+import java.util.Optional;
 
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.foundation.item.CustomUseEffectsItem;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import com.simibubi.create.foundation.mixin.accessor.LivingEntityAccessor;
 
 import net.createmod.catnip.data.TriState;
 import net.createmod.catnip.math.VecHelper;
-import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Prediction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LevelEvent;
+import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
-import net.neoforged.neoforge.common.ItemAbilities;
-import net.neoforged.neoforge.common.ItemAbility;
-
-@MethodsReturnNonnullByDefault
-@ParametersAreNonnullByDefault
 public class SandPaperItem extends Item implements CustomUseEffectsItem {
 
 	public SandPaperItem(Properties properties) {
-		super(properties.durability(8));
+		super(properties.durability(8).enchantable(1));
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level worldIn, Player playerIn, InteractionHand handIn) {
+	public InteractionResult use(Level worldIn, Player playerIn, InteractionHand handIn) {
 		ItemStack itemstack = playerIn.getItemInHand(handIn);
-		InteractionResultHolder<ItemStack> FAIL = new InteractionResultHolder<>(InteractionResult.FAIL, itemstack);
 
 		if (itemstack.has(AllDataComponents.SAND_PAPER_POLISHING)) {
 			playerIn.startUsingItem(handIn);
-			return new InteractionResultHolder<>(InteractionResult.PASS, itemstack);
+			return InteractionResult.PASS;
 		}
 
 		InteractionHand otherHand =
@@ -70,7 +60,7 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 			playerIn.startUsingItem(handIn);
 			itemstack.set(AllDataComponents.SAND_PAPER_POLISHING, new SandPaperItemComponent(toPolish));
 			playerIn.setItemInHand(otherHand, item);
-			return new InteractionResultHolder<>(InteractionResult.SUCCESS, itemstack);
+			return InteractionResult.SUCCESS;
 		}
 
 		BlockHitResult raytraceresult = getPlayerPOVHitResult(worldIn, playerIn, ClipContext.Fluid.NONE);
@@ -92,7 +82,7 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 		}
 
 		if (pickUp == null)
-			return FAIL;
+			return InteractionResult.FAIL;
 
 		ItemStack item = pickUp.getItem()
 			.copy();
@@ -100,7 +90,7 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 
 		playerIn.startUsingItem(handIn);
 
-		if (!worldIn.isClientSide) {
+		if (!worldIn.isClientSide()) {
 			itemstack.set(AllDataComponents.SAND_PAPER_POLISHING, new SandPaperItemComponent(toPolish));
 			if (item.isEmpty())
 				pickUp.discard();
@@ -108,7 +98,7 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 				pickUp.setItem(item);
 		}
 
-		return new InteractionResultHolder<>(InteractionResult.SUCCESS, itemstack);
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
@@ -117,11 +107,10 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 			return stack;
 		if (stack.has(AllDataComponents.SAND_PAPER_POLISHING)) {
 			ItemStack toPolish = stack.get(AllDataComponents.SAND_PAPER_POLISHING).item();
-			//noinspection DataFlowIssue - toPolish won't be null as we do call .has before calling .get
 			ItemStack polished =
 				SandPaperPolishingRecipe.applyPolish(level, entityLiving.position(), toPolish, stack);
 
-			if (level.isClientSide) {
+			if (level.isClientSide()) {
 				spawnParticles(entityLiving.getEyePosition(1)
 					.add(entityLiving.getLookAngle().scale(.5f)), toPolish, level);
 				return stack;
@@ -129,39 +118,46 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 
 			Inventory playerInv = player.getInventory();
 			if (!polished.isEmpty()) {
-				playerInv.placeItemBackInInventory(polished);
+				playerInv.placeItemBackInInventory(polished, Prediction.SERVER_ONLY);
 			}
 
-			if (toPolish.hasCraftingRemainingItem()) {
-				playerInv.placeItemBackInInventory(toPolish.getCraftingRemainingItem());
+			ItemStackTemplate remainder = toPolish.getItem().getCraftingRemainder();
+			if (remainder != null) {
+				playerInv.placeItemBackInInventory(remainder.create(), Prediction.SERVER_ONLY);
 			}
 
 			stack.remove(AllDataComponents.SAND_PAPER_POLISHING);
-			stack.hurtAndBreak(1, entityLiving, LivingEntity.getSlotForHand(entityLiving.getUsedItemHand()));
+			EquipmentSlot slot = entityLiving.getUsedItemHand() == InteractionHand.MAIN_HAND
+				? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+			stack.hurtAndBreak(1, entityLiving, slot);
 		}
 
 		return stack;
 	}
 
 	public static void spawnParticles(Vec3 location, ItemStack polishedStack, Level world) {
+		if (polishedStack.isEmpty())
+			return;
+		ItemParticleOption option = new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(polishedStack));
 		for (int i = 0; i < 20; i++) {
-			Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, world.random, 1 / 8f);
-			world.addParticle(new ItemParticleOption(ParticleTypes.ITEM, polishedStack), location.x, location.y,
+			Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, world.getRandom(), 1 / 8f);
+			world.addParticle(option, location.x, location.y,
 				location.z, motion.x, motion.y, motion.z);
 		}
 	}
 
 	@Override
-	public void releaseUsing(ItemStack stack, Level worldIn, LivingEntity entityLiving, int timeLeft) {
+	public boolean releaseUsing(ItemStack stack, Level worldIn, LivingEntity entityLiving, int timeLeft) {
 		if (!(entityLiving instanceof Player player))
-			return;
+			return false;
 		if (stack.has(AllDataComponents.SAND_PAPER_POLISHING)) {
 			ItemStack toPolish = stack.get(AllDataComponents.SAND_PAPER_POLISHING).item();
-			//noinspection DataFlowIssue - toPolish won't be null as we do call .has before calling .get
 			player.getInventory()
-				.placeItemBackInInventory(toPolish);
+				.placeItemBackInInventory(toPolish, Prediction.SERVER_ONLY);
 			stack.remove(AllDataComponents.SAND_PAPER_POLISHING);
+			return true;
 		}
+		return false;
 	}
 
 	@Override
@@ -172,32 +168,32 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 		BlockPos pos = context.getClickedPos();
 		BlockState state = level.getBlockState(pos);
 
-		BlockState newState = state.getToolModifiedState(context, ItemAbilities.AXE_SCRAPE, false);
+		BlockState newState = WeatheringCopper.getPrevious(state).orElse(null);
 		if (newState != null) {
-			AllSoundEvents.SANDING_LONG.play(level, player, pos, 1, 1 + (level.random.nextFloat() * 0.5f - 1f) / 5f);
+			AllSoundEvents.SANDING_LONG.play(level, player, pos, 1, 1 + (level.getRandom().nextFloat() * 0.5f - 1f) / 5f);
 			level.levelEvent(player, LevelEvent.PARTICLES_SCRAPE, pos, 0); // Spawn particles
 		} else {
-			newState = state.getToolModifiedState(context, ItemAbilities.AXE_WAX_OFF, false);
+			newState = Optional.ofNullable(HoneycombItem.WAX_OFF_BY_BLOCK.get().get(state.getBlock()))
+				.map(b -> b.withPropertiesOf(state))
+				.orElse(null);
 			if (newState != null) {
 				AllSoundEvents.SANDING_LONG.play(level, player, pos, 1,
-					1 + (level.random.nextFloat() * 0.5f - 1f) / 5f);
+					1 + (level.getRandom().nextFloat() * 0.5f - 1f) / 5f);
 				level.levelEvent(player, LevelEvent.PARTICLES_WAX_OFF, pos, 0); // Spawn particles
 			}
 		}
 
 		if (newState != null) {
 			level.setBlockAndUpdate(pos, newState);
-			if (player != null)
-				stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(player.getUsedItemHand()));
-			return InteractionResult.sidedSuccess(level.isClientSide);
+			if (player != null) {
+				EquipmentSlot slot = context.getHand() == InteractionHand.MAIN_HAND
+					? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+				stack.hurtAndBreak(1, player, slot);
+			}
+			return InteractionResult.SUCCESS;
 		}
 
 		return InteractionResult.PASS;
-	}
-
-	@Override
-	public boolean canPerformAction(ItemStack stack, ItemAbility itemAbility) {
-		return itemAbility == ItemAbilities.AXE_SCRAPE || itemAbility == ItemAbilities.AXE_WAX_OFF;
 	}
 
 	@Override
@@ -216,35 +212,19 @@ public class SandPaperItem extends Item implements CustomUseEffectsItem {
 
 		// After 6 ticks play the sound every 7th
 		if ((entity.getTicksUsingItem() - 6) % 7 == 0)
-			entity.playSound(entity.getEatingSound(stack), 0.9F + 0.2F * random.nextFloat(),
+			entity.playSound(AllSoundEvents.SANDING_SHORT.getMainEvent(), 0.9F + 0.2F * random.nextFloat(),
 				random.nextFloat() * 0.2F + 0.9F);
 
 		return true;
 	}
 
 	@Override
-	public SoundEvent getEatingSound() {
-		return AllSoundEvents.SANDING_SHORT.getMainEvent();
-	}
-
-	@Override
-	public UseAnim getUseAnimation(ItemStack stack) {
-		return UseAnim.EAT;
+	public ItemUseAnimation getUseAnimation(ItemStack stack) {
+		return ItemUseAnimation.EAT;
 	}
 
 	@Override
 	public int getUseDuration(ItemStack stack, LivingEntity entity) {
 		return 32;
-	}
-
-	@Override
-	public int getEnchantmentValue() {
-		return 1;
-	}
-
-	@Override
-	@OnlyIn(Dist.CLIENT)
-	public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-		consumer.accept(SimpleCustomRenderer.create(this, new SandPaperItemRenderer()));
 	}
 }

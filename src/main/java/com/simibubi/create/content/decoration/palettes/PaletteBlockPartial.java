@@ -7,20 +7,28 @@ import java.util.function.Supplier;
 
 import com.simibubi.create.Create;
 import com.simibubi.create.foundation.data.CreateRegistrate;
-import com.tterrag.registrate.builders.BlockBuilder;
-import com.tterrag.registrate.builders.ItemBuilder;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
-import com.tterrag.registrate.util.DataIngredient;
-import com.tterrag.registrate.util.entry.BlockEntry;
-import com.tterrag.registrate.util.nullness.NonnullType;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.ItemBuilder;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelGenerator;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
+import dev.anvilcraft.lib.v2.registrum.util.DataIngredient;
+import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
+import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
 
 import net.createmod.catnip.lang.Lang;
+import net.minecraft.client.data.models.BlockModelGenerators;
+import net.minecraft.client.data.models.model.ItemModelUtils;
+import net.minecraft.client.data.models.model.ModelTemplates;
+import net.minecraft.client.data.models.model.TextureMapping;
+import net.minecraft.client.data.models.model.TextureSlot;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
 import net.minecraft.data.recipes.ShapelessRecipeBuilder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -31,8 +39,6 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
-
-import net.neoforged.neoforge.client.model.generators.ModelFile;
 
 public abstract class PaletteBlockPartial<B extends Block> {
 
@@ -56,8 +62,9 @@ public abstract class PaletteBlockPartial<B extends Block> {
 		String blockName = patternName + "_" + this.name;
 
 		BlockBuilder<B, CreateRegistrate> blockBuilder = Create.registrate()
-			.block(blockName, p -> createBlock(block))
-			.blockstate((c, p) -> generateBlockState(c, p, variantName, pattern, block))
+			.block(blockName, p -> createBlock(p, block))
+			.initialProperties(block::get)
+			.blockstate(() -> (c, p) -> generateBlockState(c, p, variantName, pattern, block))
 			.recipe((c, p) -> createRecipes(variant, block, c, p))
 			.transform(b -> transformBlock(b, variantName, pattern));
 
@@ -70,7 +77,7 @@ public abstract class PaletteBlockPartial<B extends Block> {
 		return itemBuilder.build();
 	}
 
-	protected ResourceLocation getTexture(String variantName, PaletteBlockPattern pattern, int index) {
+	protected Identifier getTexture(String variantName, PaletteBlockPattern pattern, int index) {
 		return PaletteBlockPattern.toLocation(variantName, pattern.getTexture(index));
 	}
 
@@ -95,12 +102,12 @@ public abstract class PaletteBlockPartial<B extends Block> {
 
 	protected abstract Iterable<TagKey<Item>> getItemTags();
 
-	protected abstract B createBlock(Supplier<? extends Block> block);
+	protected abstract B createBlock(Properties properties, Supplier<? extends Block> block);
 
 	protected abstract void createRecipes(AllPaletteStoneTypes type, BlockEntry<? extends Block> patternBlock,
-										  DataGenContext<Block, ? extends Block> c, RegistrateRecipeProvider p);
+										  DataGenContext<Block, ? extends Block> c, RegistrumRecipeProvider p);
 
-	protected abstract void generateBlockState(DataGenContext<Block, B> ctx, RegistrateBlockstateProvider prov,
+	protected abstract void generateBlockState(DataGenContext<Block, B> ctx, RegistrumBlockModelGenerator prov,
 											   String variantName, PaletteBlockPattern pattern, Supplier<? extends Block> block);
 
 	private static class Stairs extends PaletteBlockPartial<StairBlock> {
@@ -110,14 +117,23 @@ public abstract class PaletteBlockPartial<B extends Block> {
 		}
 
 		@Override
-		protected StairBlock createBlock(Supplier<? extends Block> block) {
-			return new StairBlock(block.get().defaultBlockState(), Properties.ofFullCopy(block.get()));
+		protected StairBlock createBlock(Properties properties, Supplier<? extends Block> block) {
+			return new StairBlock(block.get().defaultBlockState(), properties);
 		}
 
 		@Override
-		protected void generateBlockState(DataGenContext<Block, StairBlock> ctx, RegistrateBlockstateProvider prov,
+		protected void generateBlockState(DataGenContext<Block, StairBlock> ctx, RegistrumBlockModelGenerator prov,
 										  String variantName, PaletteBlockPattern pattern, Supplier<? extends Block> block) {
-			prov.stairsBlock(ctx.get(), getTexture(variantName, pattern, 0));
+			TextureMapping mapping = TextureMapping.cube(new Material(getTexture(variantName, pattern, 0)));
+			Identifier inner = ModelTemplates.STAIRS_INNER.create(ctx.get(), mapping, prov.modelOutput);
+			Identifier straight = ModelTemplates.STAIRS_STRAIGHT.create(ctx.get(), mapping, prov.modelOutput);
+			Identifier outer = ModelTemplates.STAIRS_OUTER.create(ctx.get(), mapping, prov.modelOutput);
+			prov.blockStateOutput.accept(BlockModelGenerators.createStairs(
+				ctx.get(),
+				BlockModelGenerators.plainVariant(inner),
+				BlockModelGenerators.plainVariant(straight),
+				BlockModelGenerators.plainVariant(outer)
+			));
 		}
 
 		@Override
@@ -127,12 +143,12 @@ public abstract class PaletteBlockPartial<B extends Block> {
 
 		@Override
 		protected Iterable<TagKey<Item>> getItemTags() {
-			return Arrays.asList(ItemTags.STAIRS);
+			return Arrays.asList(TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.withDefaultNamespace("stairs")));
 		}
 
 		@Override
 		protected void createRecipes(AllPaletteStoneTypes type, BlockEntry<? extends Block> patternBlock,
-									 DataGenContext<Block, ? extends Block> c, RegistrateRecipeProvider p) {
+									 DataGenContext<Block, ? extends Block> c, RegistrumRecipeProvider p) {
 			RecipeCategory category = RecipeCategory.BUILDING_BLOCKS;
 			p.stairs(DataIngredient.items(patternBlock.get()), category, c::get, c.getName(), false);
 			p.stonecutting(DataIngredient.tag(type.materialTag), category, c::get, 1);
@@ -150,8 +166,8 @@ public abstract class PaletteBlockPartial<B extends Block> {
 		}
 
 		@Override
-		protected SlabBlock createBlock(Supplier<? extends Block> block) {
-			return new SlabBlock(Properties.ofFullCopy(block.get()));
+		protected SlabBlock createBlock(Properties properties, Supplier<? extends Block> block) {
+			return new SlabBlock(properties);
 		}
 
 		@Override
@@ -160,27 +176,36 @@ public abstract class PaletteBlockPartial<B extends Block> {
 		}
 
 		@Override
-		protected void generateBlockState(DataGenContext<Block, SlabBlock> ctx, RegistrateBlockstateProvider prov,
+		protected void generateBlockState(DataGenContext<Block, SlabBlock> ctx, RegistrumBlockModelGenerator prov,
 										  String variantName, PaletteBlockPattern pattern, Supplier<? extends Block> block) {
-			String name = ctx.getName();
-			ResourceLocation mainTexture = getTexture(variantName, pattern, 0);
-			ResourceLocation sideTexture = customSide ? getTexture(variantName, pattern, 1) : mainTexture;
+			Identifier mainTexture = getTexture(variantName, pattern, 0);
+			Identifier sideTexture = customSide ? getTexture(variantName, pattern, 1) : mainTexture;
 
-			ModelFile bottom = prov.models()
-				.slab(name, sideTexture, mainTexture, mainTexture);
-			ModelFile top = prov.models()
-				.slabTop(name + "_top", sideTexture, mainTexture, mainTexture);
-			ModelFile doubleSlab;
+			TextureMapping mapping = new TextureMapping()
+				.put(TextureSlot.BOTTOM, new Material(mainTexture))
+				.put(TextureSlot.TOP, new Material(mainTexture))
+				.put(TextureSlot.SIDE, new Material(sideTexture));
+
+			Identifier bottom = ModelTemplates.SLAB_BOTTOM.create(ctx.get(), mapping, prov.modelOutput);
+			Identifier top = ModelTemplates.SLAB_TOP.create(ctx.get(), mapping, prov.modelOutput);
+			Identifier doubleSlab;
 
 			if (customSide) {
-				doubleSlab = prov.models()
-					.cubeColumn(name + "_double", sideTexture, mainTexture);
+				doubleSlab = ModelTemplates.CUBE_COLUMN.createWithSuffix(
+					ctx.get(), "_double",
+					TextureMapping.column(new Material(sideTexture), new Material(mainTexture)),
+					prov.modelOutput
+				);
 			} else {
-				doubleSlab = prov.models()
-					.getExistingFile(prov.modLoc(pattern.createName(variantName)));
+				doubleSlab = prov.modLoc("block/" + pattern.createName(variantName));
 			}
 
-			prov.slabBlock(ctx.get(), bottom, top, doubleSlab);
+			prov.blockStateOutput.accept(BlockModelGenerators.createSlab(
+				ctx.get(),
+				BlockModelGenerators.plainVariant(bottom),
+				BlockModelGenerators.plainVariant(top),
+				BlockModelGenerators.plainVariant(doubleSlab)
+			));
 		}
 
 		@Override
@@ -190,21 +215,21 @@ public abstract class PaletteBlockPartial<B extends Block> {
 
 		@Override
 		protected Iterable<TagKey<Item>> getItemTags() {
-			return Arrays.asList(ItemTags.SLABS);
+			return Arrays.asList(TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.withDefaultNamespace("slabs")));
 		}
 
 		@Override
 		protected void createRecipes(AllPaletteStoneTypes type, BlockEntry<? extends Block> patternBlock,
-									 DataGenContext<Block, ? extends Block> c, RegistrateRecipeProvider p) {
+									 DataGenContext<Block, ? extends Block> c, RegistrumRecipeProvider p) {
 			RecipeCategory category = RecipeCategory.BUILDING_BLOCKS;
 			p.slab(DataIngredient.items(patternBlock.get()), category, c::get, c.getName(), false);
 			p.stonecutting(DataIngredient.tag(type.materialTag), category, c::get, 2);
 			DataIngredient ingredient = DataIngredient.items(c.get());
-			ShapelessRecipeBuilder.shapeless(category, patternBlock.get())
+			ShapelessRecipeBuilder.shapeless(p.getItems(), category, patternBlock.get())
 				.requires(ingredient.toVanilla())
 				.requires(ingredient.toVanilla())
 				.unlockedBy("has_" + c.getName(), ingredient.getCriterion(p))
-				.save(p, Create.ID + ":" + c.getName() + "_recycling");
+				.save(p, ResourceKey.create(Registries.RECIPE, Create.asResource(c.getName() + "_recycling")));
 		}
 
 		@Override
@@ -223,22 +248,37 @@ public abstract class PaletteBlockPartial<B extends Block> {
 		}
 
 		@Override
-		protected WallBlock createBlock(Supplier<? extends Block> block) {
-			return new WallBlock(Properties.ofFullCopy(block.get()).forceSolidOn());
+		protected WallBlock createBlock(Properties properties, Supplier<? extends Block> block) {
+			return new WallBlock(properties.forceSolidOn());
 		}
 
 		@Override
 		protected ItemBuilder<BlockItem, BlockBuilder<WallBlock, CreateRegistrate>> transformItem(
 			ItemBuilder<BlockItem, BlockBuilder<WallBlock, CreateRegistrate>> builder, String variantName,
 			PaletteBlockPattern pattern) {
-			builder.model((c, p) -> p.wallInventory(c.getName(), getTexture(variantName, pattern, 0)));
+			builder.model(() -> (c, p) -> {
+				TextureMapping mapping = new TextureMapping()
+					.put(TextureSlot.WALL, new Material(getTexture(variantName, pattern, 0)));
+				Identifier model = ModelTemplates.WALL_INVENTORY.create(c.get(), mapping, p.modelOutput);
+				p.itemModelOutput.accept(c.get(), ItemModelUtils.plainModel(model));
+			});
 			return super.transformItem(builder, variantName, pattern);
 		}
 
 		@Override
-		protected void generateBlockState(DataGenContext<Block, WallBlock> ctx, RegistrateBlockstateProvider prov,
+		protected void generateBlockState(DataGenContext<Block, WallBlock> ctx, RegistrumBlockModelGenerator prov,
 										  String variantName, PaletteBlockPattern pattern, Supplier<? extends Block> block) {
-			prov.wallBlock(ctx.get(), pattern.createName(variantName), getTexture(variantName, pattern, 0));
+			TextureMapping mapping = new TextureMapping()
+				.put(TextureSlot.WALL, new Material(getTexture(variantName, pattern, 0)));
+			Identifier post = ModelTemplates.WALL_POST.create(ctx.get(), mapping, prov.modelOutput);
+			Identifier low = ModelTemplates.WALL_LOW_SIDE.create(ctx.get(), mapping, prov.modelOutput);
+			Identifier tall = ModelTemplates.WALL_TALL_SIDE.create(ctx.get(), mapping, prov.modelOutput);
+			prov.blockStateOutput.accept(BlockModelGenerators.createWall(
+				ctx.get(),
+				BlockModelGenerators.plainVariant(post),
+				BlockModelGenerators.plainVariant(low),
+				BlockModelGenerators.plainVariant(tall)
+			));
 		}
 
 		@Override
@@ -253,16 +293,16 @@ public abstract class PaletteBlockPartial<B extends Block> {
 
 		@Override
 		protected void createRecipes(AllPaletteStoneTypes type, BlockEntry<? extends Block> patternBlock,
-									 DataGenContext<Block, ? extends Block> c, RegistrateRecipeProvider p) {
+									 DataGenContext<Block, ? extends Block> c, RegistrumRecipeProvider p) {
 			RecipeCategory category = RecipeCategory.BUILDING_BLOCKS;
 			p.stonecutting(DataIngredient.tag(type.materialTag), category, c::get, 1);
 			DataIngredient ingredient = DataIngredient.items(patternBlock.get());
-			ShapedRecipeBuilder.shaped(category, c.get(), 6)
+			ShapedRecipeBuilder.shaped(p.getItems(), category, c.get(), 6)
 				.pattern("XXX")
 				.pattern("XXX")
 				.define('X', ingredient.toVanilla())
 				.unlockedBy("has_" + p.safeName(ingredient), ingredient.getCriterion(p))
-				.save(p, p.safeId(c.get()));
+				.save(p, ResourceKey.create(Registries.RECIPE, p.safeId(c.get())));
 		}
 
 	}

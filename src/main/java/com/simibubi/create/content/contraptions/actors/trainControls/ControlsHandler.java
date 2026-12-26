@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
@@ -40,8 +39,8 @@ public class ControlsHandler {
 		entityRef = new WeakReference<>(entity);
 		controlsPos = controllerLocalPos;
 
-		Minecraft.getInstance().player.displayClientMessage(
-			CreateLang.translateDirect("contraption.controls.start_controlling", entity.getContraptionName()), true);
+		Minecraft.getInstance().player.sendOverlayMessage(
+			CreateLang.translateDirect("contraption.controls.start_controlling", entity.getContraptionName()));
 	}
 
 	public static void stopControlling() {
@@ -58,8 +57,7 @@ public class ControlsHandler {
 		controlsPos = null;
 		currentlyPressed.clear();
 
-		Minecraft.getInstance().player.displayClientMessage(CreateLang.translateDirect("contraption.controls.stop_controlling"),
-			true);
+		Minecraft.getInstance().player.sendOverlayMessage(CreateLang.translateDirect("contraption.controls.stop_controlling"));
 	}
 
 	public static void tick() {
@@ -69,9 +67,7 @@ public class ControlsHandler {
 		if (packetCooldown > 0)
 			packetCooldown--;
 
-		if (entity.isRemoved() || InputConstants.isKeyDown(Minecraft.getInstance()
-			.getWindow()
-			.getWindow(), GLFW.GLFW_KEY_ESCAPE)) {
+		if (entity.isRemoved() || InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) {
 			BlockPos pos = controlsPos;
 			stopControlling();
 			CatnipServices.NETWORK.sendToServer(new ControlsInputPacket(currentlyPressed, false, entity.getId(), pos, true));

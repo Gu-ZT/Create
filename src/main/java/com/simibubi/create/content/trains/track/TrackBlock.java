@@ -15,7 +15,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Random;
 import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
@@ -68,7 +67,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -77,8 +75,8 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -192,7 +190,7 @@ public class TrackBlock extends Block
 
 	@Override
 	public PushReaction getPistonPushReaction(BlockState pState) {
-		return PushReaction.BLOCK;
+		return PushReaction.IMMOVEABLE;
 	}
 
 	@Override
@@ -212,9 +210,20 @@ public class TrackBlock extends Block
 
 	@Override
 	public void onPlace(BlockState pState, Level pLevel, BlockPos pPos, BlockState pOldState, boolean pIsMoving) {
-		if (pOldState.getBlock() == this && pState.setValue(HAS_BE, true) == pOldState.setValue(HAS_BE, true))
-			return;
-		if (pLevel.isClientSide)
+		if (pOldState.getBlock() == this) {
+			if (pOldState.getValue(HAS_BE) && !pState.getValue(HAS_BE)) {
+				BlockEntity blockEntity = pLevel.getBlockEntity(pPos);
+				if (blockEntity instanceof TrackBlockEntity tbe && !pLevel.isClientSide()) {
+					tbe.cancelDrops = true;
+					tbe.removeInboundConnections(true);
+				}
+				pLevel.removeBlockEntity(pPos);
+			}
+			if (pState.setValue(HAS_BE, true) == pOldState.setValue(HAS_BE, true))
+				return;
+			TrackPropagator.onRailRemoved(pLevel, pPos, pOldState);
+		}
+		if (pLevel.isClientSide())
 			return;
 		LevelTickAccess<Block> blockTicks = pLevel.getBlockTicks();
 		if (!blockTicks.hasScheduledTick(pPos, this))
@@ -296,21 +305,22 @@ public class TrackBlock extends Block
 		Player player = level.getNearestPlayer(pos.getX(), pos.getY(), pos.getZ(), 10, Predicates.alwaysTrue());
 		if (player == null)
 			return;
-		player.displayClientMessage(Component.literal("<!> ")
+		player.sendSystemMessage(Component.literal("<!> ")
 			.append(CreateLang.translateDirect("portal_track.failed"))
-			.withStyle(ChatFormatting.GOLD), false);
+			.withStyle(ChatFormatting.GOLD));
 		MutableComponent component = failPos != null
 			? CreateLang.translateDirect("portal_track." + fail, failPos.getX(), failPos.getY(), failPos.getZ())
 			: CreateLang.translateDirect("portal_track." + fail);
-		player.displayClientMessage(Component.literal(" - ")
+		player.sendSystemMessage(Component.literal(" - ")
 			.withStyle(ChatFormatting.GRAY)
-			.append(component.withStyle(st -> st.withColor(0xFFD3B4))), false);
+			.append(component.withStyle(st -> st.withColor(0xFFD3B4))));
 	}
 
 	@Override
-	public BlockState updateShape(BlockState state, Direction pDirection, BlockState pNeighborState,
-								  LevelAccessor level, BlockPos pCurrentPos, BlockPos pNeighborPos) {
-		updateWater(level, state, pCurrentPos);
+	protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess,
+		BlockPos pCurrentPos, Direction pDirection, BlockPos pNeighborPos, BlockState pNeighborState,
+		RandomSource pRandom) {
+		updateWater(level, scheduledTickAccess, state, pCurrentPos);
 		TrackShape shape = state.getValue(SHAPE);
 		if (!shape.isPortal())
 			return state;
@@ -404,7 +414,8 @@ public class TrackBlock extends Block
 		return list;
 	}
 
-	public void animateTick(BlockState pState, Level pLevel, BlockPos pPos, Random pRand) {
+	@Override
+	public void animateTick(BlockState pState, Level pLevel, BlockPos pPos, RandomSource pRand) {
 		if (!pState.getValue(SHAPE)
 			.isPortal())
 			return;
@@ -417,29 +428,15 @@ public class TrackBlock extends Block
 	}
 
 	@Override
-	public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
-		boolean removeBE = false;
-		if (pState.getValue(HAS_BE) && (!pState.is(pNewState.getBlock()) || !pNewState.getValue(HAS_BE))) {
-			BlockEntity blockEntity = pLevel.getBlockEntity(pPos);
-			if (blockEntity instanceof TrackBlockEntity tbe && !pLevel.isClientSide) {
-				tbe.cancelDrops |= pNewState.getBlock() == this;
-				tbe.removeInboundConnections(true);
-			}
-			removeBE = true;
-		}
-
-		if (pNewState.getBlock() != this || pState.setValue(HAS_BE, true) != pNewState.setValue(HAS_BE, true))
-			TrackPropagator.onRailRemoved(pLevel, pPos, pState);
-		if (removeBE)
-			pLevel.removeBlockEntity(pPos);
-		if (!pLevel.isClientSide)
-			updateGirders(pState, pLevel, pPos, pLevel.getBlockTicks());
+	protected void affectNeighborsAfterRemoval(BlockState pState, ServerLevel pLevel, BlockPos pPos, boolean pIsMoving) {
+		TrackPropagator.onRailRemoved(pLevel, pPos, pState);
+		updateGirders(pState, pLevel, pPos, pLevel.getBlockTicks());
 	}
 
 	@Override
-	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-		if (level.isClientSide)
-			return ItemInteractionResult.SUCCESS;
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (level.isClientSide())
+			return InteractionResult.SUCCESS;
 		for (Entry<BlockPos, BoundingBox> entry : StationBlockEntity.assemblyAreas.get(level)
 			.entrySet()) {
 			if (!entry.getValue()
@@ -447,10 +444,10 @@ public class TrackBlock extends Block
 				continue;
 			if (level.getBlockEntity(entry.getKey()) instanceof StationBlockEntity station)
 				if (station.trackClicked(player, hand, this, state, pos))
-					return ItemInteractionResult.SUCCESS;
+					return InteractionResult.SUCCESS;
 		}
 
-		return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+		return InteractionResult.TRY_WITH_EMPTY_HAND;
 	}
 
 	private void updateGirders(BlockState pState, Level pLevel, BlockPos pPos, LevelTickAccess<Block> blockTicks) {
@@ -585,7 +582,7 @@ public class TrackBlock extends Block
 	public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
 		Player player = context.getPlayer();
 		Level level = context.getLevel();
-		if (!level.isClientSide && !player.isCreative() && state.getValue(HAS_BE)) {
+		if (!level.isClientSide() && !player.isCreative() && state.getValue(HAS_BE)) {
 			BlockEntity blockEntity = level.getBlockEntity(context.getClickedPos());
 			if (blockEntity instanceof TrackBlockEntity trackBE) {
 				trackBE.cancelDrops = true;

@@ -18,9 +18,11 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-import net.neoforged.neoforge.capabilities.Capabilities.ItemHandler;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class DrillBlockEntity extends BlockBreakingKineticBlockEntity {
 
@@ -70,15 +72,21 @@ public class DrillBlockEntity extends BlockBreakingKineticBlockEntity {
 			return false;
 
 		if (inv != null)
-			for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null))
+			for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null, null, ItemStack.EMPTY))
 				inv.handleInsertion(stack, Direction.UP, false);
 		else if (blockEntityBelow instanceof HopperBlockEntity hbe) {
-			IItemHandler handler = level.getCapability(ItemHandler.BLOCK, hbe.getBlockPos(), null);
-			if (handler != null)
-				for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null))
-					ItemHandlerHelper.insertItemStacked(handler, stack, false);
+			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, hbe.getBlockPos(), null);
+			if (handler != null) {
+				try (Transaction tx = Transaction.openRoot()) {
+					for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null, null, ItemStack.EMPTY)) {
+						if (!stack.isEmpty())
+							ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), tx);
+					}
+					tx.commit();
+				}
+			}
 		} else if (blockEntityAbove instanceof ChuteBlockEntity chute && chute.getItemMotion() > 0) {
-			for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null))
+			for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null, null, ItemStack.EMPTY))
 				if (chute.getItem()
 					.isEmpty())
 					chute.setItem(stack, 0);

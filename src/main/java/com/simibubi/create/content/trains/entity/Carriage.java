@@ -483,9 +483,11 @@ public class Carriage {
 			Map<UUID, Integer> mapping = contraption.getSeatMapping();
 			for (Entity passenger : entity.getPassengers())
 				if (mapping.containsKey(passenger.getUUID())) {
-					CompoundTag data = new CompoundTag();
-					if (passenger.saveAsPassenger(data))
-						passengerMap.put(mapping.get(passenger.getUUID()), data);
+					net.minecraft.world.level.storage.TagValueOutput out =
+						net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+							net.minecraft.util.ProblemReporter.DISCARDING, registries);
+					if (passenger.saveAsPassenger(out))
+						passengerMap.put(mapping.get(passenger.getUUID()), out.buildResult());
 				}
 		}
 
@@ -507,33 +509,36 @@ public class Carriage {
 	}
 
 	private void serialize(Entity entity) {
-		serialisedEntity = new CompoundTag();
-		entity.saveAsPassenger(serialisedEntity);
+		net.minecraft.world.level.storage.TagValueOutput out =
+			net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+				net.minecraft.util.ProblemReporter.DISCARDING, entity.registryAccess());
+		entity.saveAsPassenger(out);
+		serialisedEntity = out.buildResult();
 		serialisedEntity.remove("Passengers");
-		serialisedEntity.getCompound("Contraption")
+		serialisedEntity.getCompoundOrEmpty("Contraption")
 			.remove("Passengers");
 	}
 
 	public static Carriage read(CompoundTag tag, HolderLookup.Provider registries, TrackGraph graph, DimensionPalette dimensions) {
-		CarriageBogey bogey1 = CarriageBogey.read(tag.getCompound("FirstBogey"), graph, dimensions);
+		CarriageBogey bogey1 = CarriageBogey.read(tag.getCompoundOrEmpty("FirstBogey"), graph, dimensions);
 		CarriageBogey bogey2 =
-			tag.contains("SecondBogey") ? CarriageBogey.read(tag.getCompound("SecondBogey"), graph, dimensions) : null;
+			tag.contains("SecondBogey") ? CarriageBogey.read(tag.getCompoundOrEmpty("SecondBogey"), graph, dimensions) : null;
 
-		Carriage carriage = new Carriage(bogey1, bogey2, tag.getInt("Spacing"));
+		Carriage carriage = new Carriage(bogey1, bogey2, tag.getIntOr("Spacing", 0));
 
-		carriage.stalled = tag.getBoolean("Stalled");
-		carriage.presentConductors = Couple.create(tag.getBoolean("FrontConductor"), tag.getBoolean("BackConductor"));
-		carriage.serialisedEntity = tag.getCompound("Entity")
+		carriage.stalled = tag.getBooleanOr("Stalled", false);
+		carriage.presentConductors = Couple.create(tag.getBooleanOr("FrontConductor", false), tag.getBooleanOr("BackConductor", false));
+		carriage.serialisedEntity = tag.getCompoundOrEmpty("Entity")
 			.copy();
 
-		NBTHelper.iterateCompoundList(tag.getList("EntityPositioning", Tag.TAG_COMPOUND),
-			c -> carriage.getDimensional(dimensions.decode(c.getInt("Dim")))
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("EntityPositioning"),
+			c -> carriage.getDimensional(dimensions.decode(c.getIntOr("Dim", 0)))
 				.read(c, registries));
 
-		CompoundTag passengersTag = tag.getCompound("Passengers");
-		passengersTag.getAllKeys()
+		CompoundTag passengersTag = tag.getCompoundOrEmpty("Passengers");
+		passengersTag.keySet()
 			.forEach(key -> carriage.serialisedPassengers.put(Integer.valueOf(key.substring(4)),
-				passengersTag.getCompound(key)));
+				passengersTag.getCompoundOrEmpty(key)));
 
 		return carriage;
 	}
@@ -614,7 +619,7 @@ public class Carriage {
 			else if (!leadingIsCurrent && leadingDiff < trailingDiff && trailingDiff > 1)
 				cutoff = 0;
 			else
-				cutoff = (float) Mth.clamp(1 - (leadingIsCurrent ? leadingDiff : trailingDiff), 0, 1)
+				cutoff = (float) Math.clamp(1 - (leadingIsCurrent ? leadingDiff : trailingDiff), 0, 1)
 					* (leadingIsCurrent ? 1 : -1);
 		}
 
@@ -660,17 +665,17 @@ public class Carriage {
 		}
 
 		public void read(CompoundTag tag, HolderLookup.Provider registries) {
-			cutoff = tag.getFloat("Cutoff");
-			discardTicks = tag.getInt("DiscardTicks");
+			cutoff = tag.getFloatOr("Cutoff", 0f);
+			discardTicks = tag.getIntOr("DiscardTicks", 0);
 			storage.read(tag, registries, false, null);
 			if (tag.contains("Pivot"))
-				pivot = TrackNodeLocation.read(tag.getCompound("Pivot"), null);
+				pivot = TrackNodeLocation.read(tag.getCompoundOrEmpty("Pivot"), null);
 			if (positionAnchor != null)
 				return;
 			if (tag.contains("PositionAnchor"))
-				positionAnchor = VecHelper.readNBT(tag.getList("PositionAnchor", Tag.TAG_DOUBLE));
+				positionAnchor = VecHelper.readNBT(tag.getListOrEmpty("PositionAnchor"));
 			if (tag.contains("RotationAnchors"))
-				rotationAnchors = Couple.deserializeEach(tag.getList("RotationAnchors", Tag.TAG_COMPOUND),
+				rotationAnchors = Couple.deserializeEach(tag.getListOrEmpty("RotationAnchors"),
 					VecHelper::readNBTCompound);
 		}
 
@@ -724,13 +729,16 @@ public class Carriage {
 				Entity passenger = null;
 
 				if (tag.contains("PlayerPassenger")) {
-					passenger = sLevel.getServer()
-						.getPlayerList()
-						.getPlayer(tag.getUUID("PlayerPassenger"));
+					UUID playerId = tag.read("PlayerPassenger", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+					if (playerId != null)
+						passenger = sLevel.getServer()
+							.getPlayerList()
+							.getPlayer(playerId);
 
 				} else {
-					passenger = EntityType.loadEntityRecursive(tag, entity.level(), e -> {
-						e.moveTo(positionAnchor);
+					passenger = EntityType.loadEntityRecursive(tag, entity.level(),
+						new net.minecraft.world.entity.EntitySpawnRequest(net.minecraft.world.entity.EntitySpawnReason.LOAD, false), e -> {
+						e.snapTo(positionAnchor);
 						return e;
 					});
 					if (passenger != null)
@@ -765,9 +773,11 @@ public class Carriage {
 					continue;
 				}
 
-				CompoundTag passengerData = new CompoundTag();
-				passenger.saveAsPassenger(passengerData);
-				serialisedPassengers.put(seat, passengerData);
+				net.minecraft.world.level.storage.TagValueOutput passengerOut =
+					net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+						net.minecraft.util.ProblemReporter.DISCARDING, passenger.registryAccess());
+				passenger.saveAsPassenger(passengerOut);
+				serialisedPassengers.put(seat, passengerOut.buildResult());
 				passenger.discard();
 			}
 
@@ -780,7 +790,7 @@ public class Carriage {
 			}
 
 			CompoundTag tag = new CompoundTag();
-			tag.putUUID("PlayerPassenger", sp.getUUID());
+			tag.store("PlayerPassenger", net.minecraft.core.UUIDUtil.CODEC, sp.getUUID());
 			serialisedPassengers.put(seat, tag);
 			sp.stopRiding();
 			sp.getPersistentData()
@@ -798,7 +808,7 @@ public class Carriage {
 					continue;
 				ServerLevel level = sLevel.getServer()
 					.getLevel(other.getKey());
-				sp.teleportTo(level, loc.x, loc.y, loc.z, sp.getYRot(), sp.getXRot());
+				sp.teleportTo(level, loc.x, loc.y, loc.z, Set.of(), sp.getYRot(), sp.getXRot(), false);
 				sp.setPortalCooldown();
 				AllAdvancements.TRAIN_PORTAL.awardTo(sp);
 			}
@@ -831,7 +841,11 @@ public class Carriage {
 		private void createEntity(Level level, boolean loadPassengers) {
 			if (positionAnchor != null)
 				serialisedEntity.put("Pos", VecHelper.writeNBT(positionAnchor));
-			Entity entity = EntityType.create(serialisedEntity, level)
+			Entity entity = EntityType.create(
+					net.minecraft.world.level.storage.TagValueInput.create(
+						net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), serialisedEntity),
+					level,
+					new net.minecraft.world.entity.EntitySpawnRequest(net.minecraft.world.entity.EntitySpawnReason.LOAD, false))
 				.orElse(null);
 
 			if (!(entity instanceof CarriageContraptionEntity cce)) {
@@ -839,7 +853,7 @@ public class Carriage {
 				return;
 			}
 
-			entity.moveTo(positionAnchor);
+			entity.snapTo(positionAnchor);
 			this.entity = new WeakReference<>(cce);
 
 			cce.setCarriage(Carriage.this);
@@ -862,13 +876,15 @@ public class Carriage {
 					Integer seat = mapping.get(passenger.getUUID());
 
 					if (passenger instanceof ServerPlayer sp) {
-						dismountPlayer(sp.serverLevel(), sp, seat, portal);
+						dismountPlayer(sp.level(), sp, seat, portal);
 						continue;
 					}
 
-					CompoundTag passengerData = new CompoundTag();
-					passenger.saveAsPassenger(passengerData);
-					serialisedPassengers.put(seat, passengerData);
+					net.minecraft.world.level.storage.TagValueOutput passengerOut =
+						net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+							net.minecraft.util.ProblemReporter.DISCARDING, passenger.registryAccess());
+					passenger.saveAsPassenger(passengerOut);
+					serialisedPassengers.put(seat, passengerOut.buildResult());
 				}
 			}
 

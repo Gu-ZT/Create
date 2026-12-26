@@ -50,7 +50,7 @@ public class ZapperRenderHandler extends ShootableGadgetRenderHandler {
 	@Override
 	protected void transformTool(PoseStack ms, float flip, float equipProgress, float recoil, float pt) {
 		ms.translate(flip * -0.1f, 0.1f, -0.4f);
-		ms.mulPose(Axis.YP.rotationDegrees(flip * 5.0F));
+		ms.rotate(Axis.YP.rotationDegrees(flip * 5.0F));
 	}
 
 	@Override
@@ -64,11 +64,13 @@ public class ZapperRenderHandler extends ShootableGadgetRenderHandler {
 	}
 
 	public void addBeam(LaserBeam beam) {
-		RandomSource random = Minecraft.getInstance().level.random;
+		ClientLevel world = Minecraft.getInstance().level;
+		if (world == null)
+			return;
+		RandomSource random = world.getRandom();
 		double x = beam.end.x;
 		double y = beam.end.y;
 		double z = beam.end.z;
-		ClientLevel world = Minecraft.getInstance().level;
 		Supplier<Double> randomSpeed = () -> (random.nextDouble() - .5d) * .2f;
 		Supplier<Double> randomOffset = () -> (random.nextDouble() - .5d) * .2f;
 		for (int i = 0; i < 10; i++) {

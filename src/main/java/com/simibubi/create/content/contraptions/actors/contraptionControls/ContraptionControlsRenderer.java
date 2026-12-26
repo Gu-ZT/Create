@@ -1,7 +1,6 @@
 package com.simibubi.create.content.contraptions.actors.contraptionControls;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.contraptions.actors.contraptionControls.ContraptionControlsMovement.ElevatorFloorSelection;
@@ -21,12 +20,12 @@ import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -39,7 +38,7 @@ public class ContraptionControlsRenderer extends SmartBlockEntityRenderer<Contra
 
 	@Override
 	protected void renderSafe(ContraptionControlsBlockEntity blockEntity, float pt, PoseStack ms,
-							  MultiBufferSource buffer, int light, int overlay) {
+							  SubmitNodeCollector buffer, int light, int overlay) {
 		BlockState blockState = blockEntity.getBlockState();
 		Direction facing = blockState.getValue(ContraptionControlsBlock.FACING)
 			.getOpposite();
@@ -52,21 +51,20 @@ public class ContraptionControlsRenderer extends SmartBlockEntityRenderer<Contra
 		super.renderSafe(blockEntity, pt, ms, buffer, light, overlay);
 		ms.translate(buttonOffset.x, buttonOffset.y, buttonOffset.z);
 
-		VertexConsumer vc = buffer.getBuffer(RenderType.solid());
 		CachedBuffers.partialFacing(AllPartialModels.CONTRAPTION_CONTROLS_BUTTON, blockState, facing)
 			.light(light)
-			.renderInto(ms, vc);
+			.submitInto(ms, buffer, RenderTypes.solidMovingBlock());
 
 		ms.popPose();
 
 		int i = (((int) blockEntity.indicator.getValue(pt) / 45) % 8) + 8;
 		CachedBuffers.partialFacing(AllPartialModels.CONTRAPTION_CONTROLS_INDICATOR.get(i % 8), blockState, facing)
 			.light(light)
-			.renderInto(ms, vc);
+			.submitInto(ms, buffer, RenderTypes.solidMovingBlock());
 	}
 
 	public static void renderInContraption(MovementContext ctx, VirtualRenderWorld renderWorld,
-										   ContraptionMatrices matrices, MultiBufferSource buffer) {
+										   ContraptionMatrices matrices, SubmitNodeCollector buffer) {
 
 		if (!(ctx.temporaryData instanceof ElevatorFloorSelection efs))
 			return;
@@ -78,7 +76,7 @@ public class ContraptionControlsRenderer extends SmartBlockEntityRenderer<Contra
 		float playerDistance = (float) (ctx.position == null || cameraEntity == null ? 0
 			: ctx.position.distanceToSqr(cameraEntity.getEyePosition()));
 
-		float flicker = renderWorld.random.nextFloat();
+		float flicker = renderWorld.getRandom().nextFloat();
 		Couple<Integer> couple = DyeHelper.getDyeColors(efs.targetYEqualsSelection ? DyeColor.WHITE : DyeColor.ORANGE);
 		int brightColor = couple.getFirst();
 		int darkColor = couple.getSecond();
@@ -98,11 +96,10 @@ public class ContraptionControlsRenderer extends SmartBlockEntityRenderer<Contra
 		ms.pushPose();
 		msr.translate(ctx.localPos);
 		ms.translate(0, buttondepth, 0);
-		VertexConsumer vc = buffer.getBuffer(RenderType.solid());
 		CachedBuffers.partialFacing(AllPartialModels.CONTRAPTION_CONTROLS_BUTTON, ctx.state, ctx.state.getValue(ContraptionControlsBlock.FACING).getOpposite())
-			.light(LevelRenderer.getLightColor(renderWorld, ctx.localPos))
+			.light(LightCoordsUtil.getLightCoords(renderWorld, ctx.localPos))
 			.useLevelLight(ctx.world, matrices.getWorld())
-			.renderInto(ms, vc);
+			.submitInto(ms, buffer, RenderTypes.solidMovingBlock());
 		ms.popPose();
 
 		ms.pushPose();

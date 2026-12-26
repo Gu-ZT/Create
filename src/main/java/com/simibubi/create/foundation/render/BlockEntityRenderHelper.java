@@ -16,14 +16,19 @@ import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import dev.engine_room.flywheel.lib.visualization.VisualizationHelper;
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
 
 public class BlockEntityRenderHelper {
 	/**
@@ -34,16 +39,32 @@ public class BlockEntityRenderHelper {
 	 * @param shouldRenderBEs A BitSet marking which BlockEntities in the list should be rendered. This will not be modified.
 	 * @param erroredBEsOut   A BitSet to mark BlockEntities that error during rendering. This will be modified.
 	 */
-	public static void renderBlockEntities(List<BlockEntity> blockEntities, BitSet shouldRenderBEs, BitSet erroredBEsOut, @javax.annotation.Nullable VirtualRenderWorld renderLevel, Level realLevel, PoseStack ms, @javax.annotation.Nullable Matrix4f lightTransform, MultiBufferSource buffer,
-										   float pt) {
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	public static void renderBlockEntities(
+		List<BlockEntity> blockEntities,
+		BitSet shouldRenderBEs,
+		BitSet erroredBEsOut,
+		@Nullable VirtualRenderWorld renderLevel,
+		Level realLevel,
+		PoseStack ms,
+		@Nullable Matrix4f lightTransform,
+		SubmitNodeCollector collector,
+		float pt
+	) {
+		Minecraft mc = Minecraft.getInstance();
+		BlockEntityRenderDispatcher dispatcher = mc.getBlockEntityRenderDispatcher();
+		Camera camera = mc.gameRenderer.mainCamera();
+		Vec3 cameraPos = camera.position();
+		CameraRenderState cameraState = new CameraRenderState();
+		cameraState.pos = cameraPos;
+		cameraState.blockPos = camera.blockPosition();
+
 		for (int i = shouldRenderBEs.nextSetBit(0); i >= 0 && i < blockEntities.size(); i = shouldRenderBEs.nextSetBit(i + 1)) {
 			BlockEntity blockEntity = blockEntities.get(i);
 			if (VisualizationManager.supportsVisualization(realLevel) && VisualizationHelper.skipVanillaRender(blockEntity))
 				continue;
 
-			BlockEntityRenderer<BlockEntity> renderer = Minecraft.getInstance()
-				.getBlockEntityRenderDispatcher()
-				.getRenderer(blockEntity);
+			BlockEntityRenderer renderer = dispatcher.getRenderer(blockEntity);
 			if (renderer == null) {
 				// Don't bother looping over it again if we can't do anything with it.
 				erroredBEsOut.set(i);
@@ -56,17 +77,20 @@ public class BlockEntityRenderHelper {
 				.translate(pos);
 
 			try {
-				int realLevelLight = LevelRenderer.getLightColor(realLevel, getLightPos(lightTransform, pos));
+				int realLevelLight = LightCoordsUtil.getLightCoords(realLevel, getLightPos(lightTransform, pos));
 
 				int light;
 				if (renderLevel != null) {
 					renderLevel.setExternalLight(realLevelLight);
-					light = LevelRenderer.getLightColor(renderLevel, pos);
+					light = LightCoordsUtil.getLightCoords(renderLevel, pos);
 				} else {
 					light = realLevelLight;
 				}
 
-				renderer.render(blockEntity, pt, ms, buffer, light, OverlayTexture.NO_OVERLAY);
+				BlockEntityRenderState renderState = renderer.createRenderState();
+				renderer.extractRenderState(blockEntity, renderState, pt, cameraPos, null);
+				renderState.lightCoords = light;
+				renderer.submit(renderState, ms, collector, cameraState);
 
 			} catch (Exception e) {
 				// Prevent this BE from causing more issues in the future.
@@ -82,6 +106,26 @@ public class BlockEntityRenderHelper {
 
 		if (renderLevel != null) {
 			renderLevel.resetExternalLight();
+		}
+	}
+
+	/**
+	 * Legacy overload for callers still passing {@link SuperRenderTypeBuffer};
+	 * in MC 26.4.1, virtual block entity submission requires a {@link SubmitNodeCollector}.
+	 */
+	public static void renderBlockEntities(
+		List<BlockEntity> blockEntities,
+		BitSet shouldRenderBEs,
+		BitSet erroredBEsOut,
+		@Nullable VirtualRenderWorld renderLevel,
+		Level realLevel,
+		PoseStack ms,
+		@Nullable Matrix4f lightTransform,
+		SuperRenderTypeBuffer buffer,
+		float pt
+	) {
+		if (buffer instanceof SubmitNodeCollector collector) {
+			renderBlockEntities(blockEntities, shouldRenderBEs, erroredBEsOut, renderLevel, realLevel, ms, lightTransform, collector, pt);
 		}
 	}
 

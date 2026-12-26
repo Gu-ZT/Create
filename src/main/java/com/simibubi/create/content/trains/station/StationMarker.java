@@ -3,6 +3,9 @@ package com.simibubi.create.content.trains.station;
 import java.util.Objects;
 import java.util.Optional;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllMapDecorationTypes;
 import com.simibubi.create.content.trains.track.TrackTargetingBehaviour;
@@ -12,9 +15,9 @@ import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.saveddata.maps.MapDecoration;
 
@@ -34,10 +37,21 @@ public class StationMarker {
 	public static StationMarker load(CompoundTag tag, HolderLookup.Provider registries) {
 		BlockPos source = NBTHelper.readBlockPos(tag, "source");
 		BlockPos target = NBTHelper.readBlockPos(tag, "target");
-		Component name = Component.Serializer.fromJson(tag.getString("name"), registries);
-		if (name == null) name = CommonComponents.EMPTY;
+		Component name = decodeComponent(tag.getStringOr("name", ""), registries);
 
 		return new StationMarker(source, target, name);
+	}
+
+	private static Component decodeComponent(String json, HolderLookup.Provider registries) {
+		if (json == null || json.isEmpty())
+			return CommonComponents.EMPTY;
+		try {
+			return ComponentSerialization.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(json))
+				.result()
+				.orElse(CommonComponents.EMPTY);
+		} catch (Exception e) {
+			return Component.literal(json);
+		}
 	}
 
 	public static StationMarker fromWorld(BlockGetter level, BlockPos pos) {
@@ -54,9 +68,13 @@ public class StationMarker {
 
 	public CompoundTag save(HolderLookup.Provider registries) {
 		CompoundTag tag = new CompoundTag();
-		tag.put("source", NbtUtils.writeBlockPos(source));
-		tag.put("target", NbtUtils.writeBlockPos(target));
-		tag.putString("name", Component.Serializer.toJson(name, registries));
+		NBTHelper.writeBlockPos(tag, "source", source);
+		NBTHelper.writeBlockPos(tag, "target", target);
+		String json = ComponentSerialization.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), name)
+			.result()
+			.map(JsonElement::toString)
+			.orElse("");
+		tag.putString("name", json);
 
 		return tag;
 	}

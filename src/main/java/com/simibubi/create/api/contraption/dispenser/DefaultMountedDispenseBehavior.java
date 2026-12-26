@@ -4,7 +4,7 @@ import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DropItemDispenseBehavior;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * A parallel to {@link DefaultDispenseItemBehavior}, providing a common, default, extendable dispense implementation.
+ * A parallel to {@link DropItemDispenseBehavior}, providing a common, default, extendable dispense implementation.
  */
 public class DefaultMountedDispenseBehavior implements MountedDispenseBehavior {
 	/**
@@ -77,11 +77,11 @@ public class DefaultMountedDispenseBehavior implements MountedDispenseBehavior {
 		}
 
 		ItemEntity entity = new ItemEntity(level, x, y, z, stack);
-		double d3 = level.random.nextDouble() * 0.1 + 0.2;
+		double d3 = level.getRandom().nextDouble() * 0.1 + 0.2;
 		entity.setDeltaMovement(
-			level.random.nextGaussian() * 0.0075 * speed + facing.x() * d3 + context.motion.x,
-			level.random.nextGaussian() * 0.0075 * speed + facing.y() * d3 + context.motion.y,
-			level.random.nextGaussian() * 0.0075 * speed + facing.z() * d3 + context.motion.z
+			level.getRandom().nextGaussian() * 0.0075 * speed + facing.x() * d3 + context.motion.x,
+			level.getRandom().nextGaussian() * 0.0075 * speed + facing.y() * d3 + context.motion.y,
+			level.getRandom().nextGaussian() * 0.0075 * speed + facing.z() * d3 + context.motion.z
 		);
 		level.addFreshEntity(entity);
 	}

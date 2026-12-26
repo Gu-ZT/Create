@@ -1,17 +1,19 @@
 package com.simibubi.create.content.equipment.toolbox;
 
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
-public class ToolboxSlot extends SlotItemHandler {
+public class ToolboxSlot extends ResourceHandlerSlot {
 
-	private ToolboxMenu toolboxMenu;
-	private boolean isVisible;
+	private final ToolboxMenu toolboxMenu;
+	private final ToolboxInventory toolboxInventory;
+	private final boolean isVisible;
 
-	public ToolboxSlot(ToolboxMenu menu, IItemHandler itemHandler, int index, int xPosition, int yPosition, boolean isVisible) {
-		super(itemHandler, index, xPosition, yPosition);
+	public ToolboxSlot(ToolboxMenu menu, ToolboxInventory itemHandler, int index, int xPosition, int yPosition, boolean isVisible) {
+		super(itemHandler, itemHandler::set, index, xPosition, yPosition, Slot.Section.CONTAINER);
 		this.toolboxMenu = menu;
+		this.toolboxInventory = itemHandler;
 		this.isVisible = isVisible;
 	}
 
@@ -19,16 +21,15 @@ public class ToolboxSlot extends SlotItemHandler {
 	public boolean isActive() {
 		return !toolboxMenu.renderPass && super.isActive() && isVisible;
 	}
-	
+
 	@Override
 	public int getMaxStackSize(ItemStack stack) {
 		ItemStack maxAdd = stack.copy();
 		int maxInput = stack.getMaxStackSize();
 		maxAdd.setCount(maxInput);
 
-		IItemHandler handler = this.getItemHandler();
-		ItemStack currentStack = handler.getStackInSlot(index);
-		ItemStack remainder = handler.insertItem(index, maxAdd, true);
+		ItemStack currentStack = toolboxInventory.getStackInSlot(getSlotIndex());
+		ItemStack remainder = toolboxInventory.insertItem(getSlotIndex(), maxAdd, true);
 		int current = currentStack.getCount();
 		int added = maxInput - remainder.getCount();
 		return current + added;

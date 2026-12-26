@@ -23,16 +23,15 @@ import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -100,18 +99,18 @@ public class BezierConnection implements Iterable<BezierConnection.Segment> {
 	}
 
 	public BezierConnection(CompoundTag compound, BlockPos localTo) {
-		this(Couple.deserializeEach(compound.getList("Positions", Tag.TAG_COMPOUND), t -> NBTHelper.readBlockPos(t, "Pos"))
+		this(Couple.deserializeEach(compound.getListOrEmpty("Positions"), t -> NBTHelper.readBlockPos(t, "Pos"))
 			.map(b -> b.offset(localTo)),
-			Couple.deserializeEach(compound.getList("Starts", Tag.TAG_COMPOUND), VecHelper::readNBTCompound)
+			Couple.deserializeEach(compound.getListOrEmpty("Starts"), VecHelper::readNBTCompound)
 				.map(v -> v.add(Vec3.atLowerCornerOf(localTo))),
-			Couple.deserializeEach(compound.getList("Axes", Tag.TAG_COMPOUND), VecHelper::readNBTCompound),
-			Couple.deserializeEach(compound.getList("Normals", Tag.TAG_COMPOUND), VecHelper::readNBTCompound),
-			compound.getBoolean("Primary"), compound.getBoolean("Girder"),
-			TrackMaterial.deserialize(compound.getString("Material")));
+			Couple.deserializeEach(compound.getListOrEmpty("Axes"), VecHelper::readNBTCompound),
+			Couple.deserializeEach(compound.getListOrEmpty("Normals"), VecHelper::readNBTCompound),
+			compound.getBooleanOr("Primary", false), compound.getBooleanOr("Girder", false),
+			TrackMaterial.deserialize(compound.getStringOr("Material", "")));
 
 		if (compound.contains("Smoothing"))
 			smoothing =
-				Couple.deserializeEach(compound.getList("Smoothing", Tag.TAG_COMPOUND), NBTHelper::intFromCompound);
+				Couple.deserializeEach(compound.getListOrEmpty("Smoothing"), NBTHelper::intFromCompound);
 	}
 
 	public CompoundTag write(BlockPos localTo) {
@@ -123,7 +122,7 @@ public class BezierConnection implements Iterable<BezierConnection.Segment> {
 		compound.putBoolean("Primary", primary);
 		compound.put("Positions", tePositions.serializeEach(t -> {
 			CompoundTag tag = new CompoundTag();
-			tag.put("Pos", NbtUtils.writeBlockPos(t));
+			NBTHelper.writeBlockPos(tag, "Pos", t);
 			return tag;
 		}));
 		compound.put("Starts", starts.serializeEach(VecHelper::writeNBTCompound));
@@ -261,12 +260,12 @@ public class BezierConnection implements Iterable<BezierConnection.Segment> {
 		Inventory inv = player.getInventory();
 		int tracks = getTrackItemCost();
 		while (tracks > 0) {
-			inv.placeItemBackInInventory(new ItemStack(getMaterial().getBlock(), Math.min(64, tracks)));
+			inv.placeItemBackInInventory(new ItemStack(getMaterial().getBlock(), Math.min(64, tracks)), Prediction.SERVER_ONLY);
 			tracks -= 64;
 		}
 		int girders = getGirderItemCost();
 		while (girders > 0) {
-			inv.placeItemBackInInventory(AllBlocks.METAL_GIRDER.asStack(Math.min(64, girders)));
+			inv.placeItemBackInInventory(AllBlocks.METAL_GIRDER.asStack(Math.min(64, girders)), Prediction.SERVER_ONLY);
 			girders -= 64;
 		}
 	}
@@ -280,14 +279,14 @@ public class BezierConnection implements Iterable<BezierConnection.Segment> {
 	}
 
 	public void spawnItems(Level level) {
-		if (!level.getGameRules()
-			.getBoolean(GameRules.RULE_DOBLOCKDROPS))
+		if (level instanceof ServerLevel sl && !sl.getGameRules()
+			.get(GameRules.BLOCK_DROPS))
 			return;
 		Vec3 origin = Vec3.atLowerCornerOf(bePositions.getFirst());
 		for (Segment segment : this) {
 			if (segment.index % 2 != 0 || segment.index == getSegmentCount())
 				continue;
-			Vec3 v = VecHelper.offsetRandomly(segment.position, level.random, .125f)
+			Vec3 v = VecHelper.offsetRandomly(segment.position, level.getRandom(), .125f)
 				.add(origin);
 			ItemEntity entity = new ItemEntity(level, v.x, v.y, v.z, getMaterial().asStack());
 			entity.setDefaultPickUpDelay();
@@ -739,7 +738,7 @@ public class BezierConnection implements Iterable<BezierConnection.Segment> {
 		Vec3[] samples = new Vec3[segCount];
 
 		for (int i = 0; i < segCount; i++) {
-			float t = Mth.clamp((i + 0.5f) * lut[i] / segCount, 0, 1);
+			float t = Math.clamp((i + 0.5f) * lut[i] / segCount, 0, 1);
 			Vec3 result = VecHelper.bezier(end1, end2, finish1, finish2, t);
 			Vec3 derivative = VecHelper.bezierDerivative(end1, end2, finish1, finish2, t)
 				.normalize();

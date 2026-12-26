@@ -181,7 +181,7 @@ public class PistonContraption extends TranslatingContraption {
 					return true;
 				else
 					throw AssemblyException.unmovableBlock(currentPos, state);
-			if (retracting && state.getPistonPushReaction() == PushReaction.PUSH_ONLY)
+			if (retracting && state.getPistonPushReaction() == PushReaction.PUSH)
 				return true;
 			frontier.add(currentPos);
 			if (BlockMovementChecks.isNotSupportive(state, orientation))
@@ -231,9 +231,9 @@ public class PistonContraption extends TranslatingContraption {
 	@Override
 	public void readNBT(Level world, CompoundTag nbt, boolean spawnData) {
 		super.readNBT(world, nbt, spawnData);
-		initialExtensionProgress = nbt.getInt("InitialLength");
-		extensionLength = nbt.getInt("ExtensionLength");
-		orientation = Direction.from3DDataValue(nbt.getInt("Orientation"));
+		initialExtensionProgress = nbt.getIntOr("InitialLength", 0);
+		extensionLength = nbt.getIntOr("ExtensionLength", 0);
+		orientation = Direction.from3DDataValue(nbt.getIntOr("Orientation", 0));
 	}
 
 	@Override

@@ -31,6 +31,7 @@ import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.inventory.InvManipulationBehaviour;
+import com.simibubi.create.foundation.item.ItemHelper;
 import com.simibubi.create.foundation.item.SmartInventory;
 
 import net.createmod.catnip.math.VecHelper;
@@ -39,13 +40,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CampfireCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
@@ -59,9 +63,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.wrapper.SidedInvWrapper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.WorldlyContainerWrapper;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class AllArmInteractionPointTypes {
 	static {
@@ -361,13 +366,14 @@ public class AllArmInteractionPointTypes {
 		@Override
 		public ItemStack insert(ArmBlockEntity armBlockEntity, ItemStack stack, boolean simulate) {
 			ItemStack input = stack.copy();
-			InteractionResultHolder<ItemStack> res =
+			InteractionResult res =
 				BlazeBurnerBlock.tryInsert(cachedState, level, pos, input, false, false, simulate);
-			ItemStack remainder = res.getObject();
+			ItemStack remainder = res instanceof InteractionResult.Success success && success.heldItemTransformedTo() != null
+				? success.heldItemTransformedTo() : ItemStack.EMPTY;
 			if (input.isEmpty()) {
 				return remainder;
 			} else {
-				if (!simulate)
+				if (!simulate && !remainder.isEmpty())
 					Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), remainder);
 				return input;
 			}
@@ -388,7 +394,7 @@ public class AllArmInteractionPointTypes {
 
 		@Override
 		protected Vec3 getInteractionPositionVector() {
-			return super.getInteractionPositionVector().add(Vec3.atLowerCornerOf(getInteractionDirection().getNormal())
+			return super.getInteractionPositionVector().add(Vec3.atLowerCornerOf(getInteractionDirection().getUnitVec3i())
 				.scale(.5f));
 		}
 
@@ -427,7 +433,7 @@ public class AllArmInteractionPointTypes {
 
 		@Override
 		protected Vec3 getInteractionPositionVector() {
-			return super.getInteractionPositionVector().add(Vec3.atLowerCornerOf(getInteractionDirection().getNormal())
+			return super.getInteractionPositionVector().add(Vec3.atLowerCornerOf(getInteractionDirection().getUnitVec3i())
 				.scale(.65f));
 		}
 
@@ -460,7 +466,7 @@ public class AllArmInteractionPointTypes {
 		@Override
 		protected Vec3 getInteractionPositionVector() {
 			Direction funnelFacing = FunnelBlock.getFunnelFacing(cachedState);
-			Vec3i normal = funnelFacing != null ? funnelFacing.getNormal() : Vec3i.ZERO;
+			Vec3i normal = funnelFacing != null ? funnelFacing.getUnitVec3i() : Vec3i.ZERO;
 			return VecHelper.getCenterOf(pos)
 				.add(Vec3.atLowerCornerOf(normal)
 					.scale(-.15f));
@@ -514,9 +520,10 @@ public class AllArmInteractionPointTypes {
 		@Override
 		public ItemStack insert(ArmBlockEntity armBlockEntity, ItemStack stack, boolean simulate) {
 			BlockEntity blockEntity = level.getBlockEntity(pos);
-			if (!(blockEntity instanceof CampfireBlockEntity campfireBE))
+			if (!(blockEntity instanceof CampfireBlockEntity campfireBE) || !(level instanceof ServerLevel serverLevel))
 				return stack;
-			Optional<RecipeHolder<CampfireCookingRecipe>> recipe = campfireBE.getCookableRecipe(stack);
+			Optional<RecipeHolder<CampfireCookingRecipe>> recipe = serverLevel.recipeAccess()
+				.getRecipeFor(RecipeType.CAMPFIRE_COOKING, new SingleRecipeInput(stack), serverLevel);
 			if (recipe.isEmpty())
 				return stack;
 			if (simulate) {
@@ -534,8 +541,7 @@ public class AllArmInteractionPointTypes {
 				return remainder;
 			}
 			ItemStack remainder = stack.copy();
-			campfireBE.placeFood(null, remainder, recipe.get().value()
-				.getCookingTime());
+			campfireBE.placeFood(serverLevel, null, remainder);
 			return remainder;
 		}
 	}
@@ -561,7 +567,7 @@ public class AllArmInteractionPointTypes {
 
 		@Nullable
 		@Override
-		protected IItemHandler getHandler(ArmBlockEntity armBlockEntity) {
+		protected ResourceHandler<ItemResource> getHandler(ArmBlockEntity armBlockEntity) {
 			return null;
 		}
 
@@ -572,14 +578,24 @@ public class AllArmInteractionPointTypes {
 
 		@Override
 		public ItemStack insert(ArmBlockEntity armBlockEntity, ItemStack stack, boolean simulate) {
-			IItemHandler handler = new SidedInvWrapper(getContainer(), Direction.UP);
-			return ItemHandlerHelper.insertItem(handler, stack, simulate);
+			ResourceHandler<ItemResource> handler = new WorldlyContainerWrapper(getContainer(), Direction.UP);
+			return ItemHelper.insertItem(handler, stack, simulate);
 		}
 
 		@Override
 		public ItemStack extract(ArmBlockEntity armBlockEntity, int slot, int amount, boolean simulate) {
-			IItemHandler handler = new SidedInvWrapper(getContainer(), Direction.DOWN);
-			return handler.extractItem(slot, amount, simulate);
+			ResourceHandler<ItemResource> handler = new WorldlyContainerWrapper(getContainer(), Direction.DOWN);
+			if (slot < 0 || slot >= handler.size())
+				return ItemStack.EMPTY;
+			ItemResource res = handler.getResource(slot);
+			if (res.isEmpty())
+				return ItemStack.EMPTY;
+			try (Transaction tx = Transaction.openRoot()) {
+				int extracted = handler.extract(slot, res, amount, tx);
+				if (!simulate)
+					tx.commit();
+				return extracted <= 0 ? ItemStack.EMPTY : res.toStack(extracted);
+			}
 		}
 
 		@Override

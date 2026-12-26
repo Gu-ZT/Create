@@ -12,7 +12,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class BeltCrusherInteractionHandler {
 
@@ -21,7 +23,7 @@ public class BeltCrusherInteractionHandler {
 		boolean beltMovementPositive = beltInventory.beltMovementPositive;
 		int firstUpcomingSegment = (int) Math.floor(currentItem.beltPosition);
 		int step = beltMovementPositive ? 1 : -1;
-		firstUpcomingSegment = Mth.clamp(firstUpcomingSegment, 0, beltInventory.belt.beltLength - 1);
+		firstUpcomingSegment = Math.clamp(firstUpcomingSegment, 0, beltInventory.belt.beltLength - 1);
 
 		for (int segment = firstUpcomingSegment; beltMovementPositive ? segment <= nextOffset
 			: segment + 1 >= nextOffset; segment += step) {
@@ -52,7 +54,12 @@ public class BeltCrusherInteractionHandler {
 
 			ItemStack toInsert = currentItem.stack.copy();
 
-			ItemStack remainder = ItemHandlerHelper.insertItemStacked(crusherBE.inventory, toInsert, false);
+			ItemStack remainder;
+			try (Transaction tx = Transaction.openRoot()) {
+				int inserted = ResourceHandlerUtil.insertStacking(crusherBE.inventory, ItemResource.of(toInsert), toInsert.getCount(), tx);
+				tx.commit();
+				remainder = inserted >= toInsert.getCount() ? ItemStack.EMPTY : toInsert.copyWithCount(toInsert.getCount() - inserted);
+			}
 			if (ItemStack.matches(toInsert, remainder))
 				return true;
 

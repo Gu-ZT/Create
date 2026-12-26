@@ -1,6 +1,7 @@
 package com.simibubi.create.content.processing.burner;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -28,22 +29,25 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CookingFuel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.phys.Vec3;
-
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
@@ -91,7 +95,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 	public void tick() {
 		super.tick();
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			if (shouldTickAnimation())
 				tickAnimation();
 			if (!isVirtual())
@@ -138,14 +142,10 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 		}
 		return null;
 	}
-
-	@OnlyIn(Dist.CLIENT)
 	private boolean shouldTickAnimation() {
 		// Offload the animation tick to the visual when flywheel in enabled
 		return !VisualizationManager.supportsVisualization(level);
 	}
-
-	@OnlyIn(Dist.CLIENT)
 	void tickAnimation() {
 		boolean active = getHeatLevelFromBlock().isAtLeast(HeatLevel.FADING) && isValidBlockAbove();
 
@@ -198,9 +198,9 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		activeFuel = FuelType.values()[compound.getInt("fuelLevel")];
-		remainingBurnTime = compound.getInt("burnTimeRemaining");
-		isCreative = compound.getBoolean("isCreative");
+		activeFuel = FuelType.values()[compound.getIntOr("fuelLevel", 0)];
+		remainingBurnTime = compound.getIntOr("burnTimeRemaining", 0);
+		isCreative = compound.getBooleanOr("isCreative", false);
 		goggles = compound.contains("Goggles");
 		hat = compound.contains("TrainHat");
 		super.read(compound, registries, clientPacket);
@@ -255,7 +255,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 			newBurnTime = 3200;
 			newFuel = FuelType.SPECIAL;
 		} else {
-			newBurnTime = itemStack.getBurnTime(null);
+			newBurnTime = getBurnTime(itemStack);
 			if (newBurnTime > 0) {
 				newFuel = FuelType.NORMAL;
 			} else if (AllItemTags.BLAZE_BURNER_FUEL_REGULAR.matches(itemStack)) {
@@ -289,7 +289,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 		activeFuel = newFuel;
 		remainingBurnTime = newBurnTime;
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			spawnParticleBurst(activeFuel == FuelType.SPECIAL);
 			return true;
 		}
@@ -300,7 +300,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
 		if (prev != getHeatLevelFromBlock())
 			level.playSound(null, worldPosition, SoundEvents.BLAZE_AMBIENT, SoundSource.BLOCKS,
-				.125f + level.random.nextFloat() * .125f, 1.15f - level.random.nextFloat() * .25f);
+				.125f + level.getRandom().nextFloat() * .125f, 1.15f - level.getRandom().nextFloat() * .25f);
 
 		return true;
 	}
@@ -312,7 +312,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
 		HeatLevel next = getHeatLevelFromBlock().nextActiveLevel();
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			spawnParticleBurst(next.isAtLeast(HeatLevel.SEETHING));
 			return;
 		}
@@ -336,7 +336,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
 	protected void playSound() {
 		level.playSound(null, worldPosition, SoundEvents.BLAZE_SHOOT, SoundSource.BLOCKS,
-			.125f + level.random.nextFloat() * .125f, .75f - level.random.nextFloat() * .25f);
+			.125f + level.getRandom().nextFloat() * .125f, .75f - level.getRandom().nextFloat() * .25f);
 	}
 
 	protected HeatLevel getHeatLevel() {
@@ -390,7 +390,7 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
 	public void spawnParticleBurst(boolean soulFlame) {
 		Vec3 c = VecHelper.getCenterOf(worldPosition);
-		RandomSource r = level.random;
+		RandomSource r = level.getRandom();
 		for (int i = 0; i < 20; i++) {
 			Vec3 offset = VecHelper.offsetRandomly(Vec3.ZERO, r, .5f)
 				.multiply(1, .25f, 1)
@@ -401,6 +401,23 @@ public class BlazeBurnerBlockEntity extends SmartBlockEntity {
 
 			level.addParticle(soulFlame ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME, v.x, v.y, v.z, m.x, m.y,
 				m.z);
+		}
+	}
+
+	private int getBurnTime(ItemStack stack) {
+		CookingFuel fuel = stack.get(DataComponents.COOKING_FUEL);
+		if (fuel == null)
+			return 0;
+		if (level instanceof ServerLevel serverLevel) {
+			LootContext ctx = new LootContext.Builder(
+				new LootParams.Builder(serverLevel).create(LootContextParamSets.EMPTY)
+			).create(Optional.empty());
+			return fuel.burnTime().get(ctx, 0);
+		}
+		try {
+			return fuel.burnTime().get(null, 0);
+		} catch (Exception ignored) {
+			return 1600;
 		}
 	}
 

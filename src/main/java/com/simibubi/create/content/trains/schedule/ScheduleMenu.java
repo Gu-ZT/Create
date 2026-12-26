@@ -9,9 +9,8 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 public class ScheduleMenu extends HeldItemGhostItemMenu {
 
@@ -29,8 +28,8 @@ public class ScheduleMenu extends HeldItemGhostItemMenu {
 	}
 
 	@Override
-	protected ItemStackHandler createGhostInventory() {
-		return new ItemStackHandler(slots);
+	protected ItemStacksResourceHandler createGhostInventory() {
+		return new ItemStacksResourceHandler(slots);
 	}
 
 	@Override
@@ -56,7 +55,7 @@ public class ScheduleMenu extends HeldItemGhostItemMenu {
 	class InactiveSlot extends Slot {
 
 		public InactiveSlot(Container pContainer, int pIndex, int pX, int pY) {
-			super(pContainer, pIndex, pX, pY);
+			super(pContainer, pIndex, pX, pY, Slot.Section.CONTAINER);
 		}
 
 		@Override
@@ -66,13 +65,13 @@ public class ScheduleMenu extends HeldItemGhostItemMenu {
 
 	}
 
-	class InactiveItemHandlerSlot extends SlotItemHandler {
+	class InactiveItemHandlerSlot extends ResourceHandlerSlot {
 
-		private int targetIndex;
+		private final int targetIndex;
 
-		public InactiveItemHandlerSlot(IItemHandler itemHandler, int targetIndex, int index, int xPosition,
+		public InactiveItemHandlerSlot(ItemStacksResourceHandler itemHandler, int targetIndex, int index, int xPosition,
 			int yPosition) {
-			super(itemHandler, index, xPosition, yPosition);
+			super(itemHandler, itemHandler::set, index, xPosition, yPosition, Slot.Section.CONTAINER);
 			this.targetIndex = targetIndex;
 		}
 

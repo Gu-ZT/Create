@@ -151,10 +151,17 @@ public abstract class SmartBlockEntity extends CachedRenderBBBlockEntity
 	public void remove() {}
 
 	/**
-	 * Block destroyed or replaced. Requires Block to call IBE::onRemove
+	 * Block destroyed or replaced. Invoked from BlockEntity#preRemoveSideEffects (MC 26.4.1)
+	 * and legacy IBE::onRemove callers.
 	 */
 	public void destroy() {
 		forEachBehaviour(BlockEntityBehaviour::destroy);
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		destroy();
 	}
 
 	@Override
@@ -224,7 +231,7 @@ public abstract class SmartBlockEntity extends CachedRenderBBBlockEntity
 	@Override
 	public boolean canPlayerUse(Player player) {
 		if (level != null && level.getBlockEntity(worldPosition) == this) {
-			return player.canInteractWithBlock(worldPosition, 8);
+			return player.isWithinBlockInteractionRange(worldPosition, 8);
 		}
 
 		return false;
@@ -232,7 +239,7 @@ public abstract class SmartBlockEntity extends CachedRenderBBBlockEntity
 
 	public void sendToMenu(RegistryFriendlyByteBuf buffer) {
 		buffer.writeBlockPos(getBlockPos());
-		buffer.writeNbt(getUpdateTag(buffer.registryAccess()));
+		buffer.writeNbt(getUpdateTag(buffer.registries()));
 	}
 
 	@SuppressWarnings("deprecation")

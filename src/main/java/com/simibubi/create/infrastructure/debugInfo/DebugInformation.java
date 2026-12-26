@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 import com.google.common.collect.ImmutableMap;
-import com.mojang.blaze3d.platform.GlUtil;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.simibubi.create.Create;
 import com.simibubi.create.CreateBuildInfo;
 import com.simibubi.create.compat.pojav.PojavChecker;
@@ -23,9 +23,10 @@ import dev.engine_room.flywheel.api.Flywheel;
 import dev.engine_room.flywheel.api.backend.Backend;
 import dev.engine_room.flywheel.api.backend.BackendManager;
 import net.createmod.catnip.platform.CatnipServices;
+import net.minecraft.CrashReportCategory;
 import net.minecraft.SharedConstants;
 import net.minecraft.SystemReport;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 
 import net.neoforged.fml.ModList;
@@ -44,7 +45,11 @@ public class DebugInformation {
 	private static final ImmutableMap<String, String> mcSystemInfo = Util.make(() -> {
 		SystemReport systemReport = new SystemReport();
 		SystemReportAccessor access = (SystemReportAccessor) systemReport;
-		return ImmutableMap.copyOf(access.getEntries());
+		ImmutableMap.Builder<String, String> builder = ImmutableMap.builder();
+		for (CrashReportCategory.Entry entry : access.getEntries()) {
+			builder.put(entry.key(), entry.value());
+		}
+		return builder.buildKeepingLast();
 	});
 
 	public static void registerClientInfo(DebugInfoSection section) {
@@ -74,7 +79,7 @@ public class DebugInformation {
 			.put("Mod Git Commit", CreateBuildInfo.GIT_COMMIT)
 			.put("Ponder Version", getVersionOfMod("ponder"))
 			.put("NeoForge Version", getVersionOfMod("neoforge"))
-			.put("Minecraft Version", SharedConstants.getCurrentVersion().getName())
+			.put("Minecraft Version", SharedConstants.getCurrentVersion().name())
 			.buildTo(DebugInformation::registerBothInfo);
 
 		CatnipServices.PLATFORM.executeOnClientOnly(() -> () -> {
@@ -86,9 +91,9 @@ public class DebugInformation {
 						.toString())
 					.orElse("None"))
 				.put("Flywheel Backend", () -> Backend.REGISTRY.getIdOrThrow(BackendManager.currentBackend()).toString())
-				.put("OpenGL Renderer", GlUtil::getRenderer)
-				.put("OpenGL Version", GlUtil::getOpenGLVersion)
-				.put("Graphics Mode", () -> Minecraft.getInstance().options.graphicsMode().get().name().toLowerCase(Locale.ROOT))
+				.put("GPU Renderer", () -> RenderSystem.getDevice().getDeviceInfo().name())
+				.put("GPU Backend", () -> RenderSystem.getDevice().getDeviceInfo().backendName() + " " + RenderSystem.getDevice().getDeviceInfo().driverInfo())
+				.put("Graphics Mode", () -> Minecraft.getInstance().options.graphicsPreset().get().name().toLowerCase(Locale.ROOT))
 				.put("PojavLauncher Detected", () -> String.valueOf(PojavChecker.IS_PRESENT))
 				.buildTo(DebugInformation::registerClientInfo);
 		});

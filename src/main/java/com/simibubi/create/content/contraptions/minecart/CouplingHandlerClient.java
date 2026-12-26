@@ -1,7 +1,5 @@
 package com.simibubi.create.content.contraptions.minecart;
 
-import org.joml.Vector3f;
-
 import com.simibubi.create.AllItems;
 import net.createmod.catnip.platform.CatnipServices;
 
@@ -15,7 +13,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -59,7 +57,7 @@ public class CouplingHandlerClient {
 		Vec3 center = AABB.getCenter();
 		int amount = highlight ? 100 : 2;
 		ParticleOptions particleData =
-			highlight ? ParticleTypes.END_ROD : new DustParticleOptions(new Vector3f(1, 1, 1), 1);
+			highlight ? ParticleTypes.END_ROD : new DustParticleOptions(0xFFFFFF, 1);
 		for (int i = 0; i < amount; i++) {
 			Vec3 v = VecHelper.offsetRandomly(Vec3.ZERO, r, 1);
 			double yOffset = v.y;

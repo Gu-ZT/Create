@@ -10,7 +10,8 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -50,16 +51,16 @@ public class PeculiarBellBlock extends AbstractBellBlock<PeculiarBellBlockEntity
 	}
 
 	@Override
-	public BlockState updateShape(BlockState state, Direction facing, BlockState facingState, LevelAccessor world,
-										  BlockPos currentPos, BlockPos facingPos) {
-		BlockState newState = super.updateShape(state, facing, facingState, world, currentPos, facingPos);
+	protected BlockState updateShape(BlockState state, LevelReader world, ScheduledTickAccess tickAccess, BlockPos currentPos,
+		Direction facing, BlockPos facingPos, BlockState facingState, RandomSource random) {
+		BlockState newState = super.updateShape(state, world, tickAccess, currentPos, facing, facingPos, facingState, random);
 		if (facing != Direction.DOWN)
 			return newState;
 
 		return tryConvert(world, currentPos, newState, facingState);
 	}
 
-	protected BlockState tryConvert(LevelAccessor world, BlockPos pos, BlockState state, BlockState underState) {
+	protected BlockState tryConvert(LevelReader world, BlockPos pos, BlockState state, BlockState underState) {
 		if (!AllBlocks.PECULIAR_BELL.has(state))
 			return state;
 
@@ -67,10 +68,12 @@ public class PeculiarBellBlock extends AbstractBellBlock<PeculiarBellBlockEntity
 		if (!(Blocks.SOUL_FIRE.equals(underBlock) || Blocks.SOUL_CAMPFIRE.equals(underBlock)))
 			return state;
 
-		if (world.isClientSide()) {
-			spawnConversionParticles(world, pos);
-		} else if (world instanceof Level) {
-			AllSoundEvents.HAUNTED_BELL_CONVERT.playOnServer((Level) world, pos);
+		if (world instanceof Level level) {
+			if (level.isClientSide()) {
+				spawnConversionParticles(level, pos);
+			} else {
+				AllSoundEvents.HAUNTED_BELL_CONVERT.playOnServer(level, pos);
+			}
 		}
 
 		return AllBlocks.HAUNTED_BELL.getDefaultState()
@@ -79,7 +82,7 @@ public class PeculiarBellBlock extends AbstractBellBlock<PeculiarBellBlockEntity
 				.setValue(HauntedBellBlock.POWERED, state.getValue(POWERED));
 	}
 
-	public void spawnConversionParticles(LevelAccessor world, BlockPos blockPos) {
+	public void spawnConversionParticles(Level world, BlockPos blockPos) {
 		RandomSource random = world.getRandom();
 		int num = random.nextInt(10) + 15;
 		for (int i = 0; i < num; i++) {

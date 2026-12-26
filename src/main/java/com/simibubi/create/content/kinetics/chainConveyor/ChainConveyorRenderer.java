@@ -22,15 +22,15 @@ import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
@@ -39,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
 
 public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConveyorBlockEntity> {
 
-	public static final ResourceLocation CHAIN_LOCATION = ResourceLocation.withDefaultNamespace("textures/block/chain.png");
+	public static final Identifier CHAIN_LOCATION = Identifier.withDefaultNamespace("textures/block/iron_chain.png");
 	public static final int MIP_DISTANCE = 48;
 
 	public ChainConveyorRenderer(Context context) {
@@ -47,29 +47,31 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 	}
 
 	@Override
-	protected void renderSafe(ChainConveyorBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(ChainConveyorBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 		BlockPos pos = be.getBlockPos();
 
-		renderChains(be, ms, buffer, light, overlay);
+		renderChains(be, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
 
+		RenderType cutout = net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock();
+
 		CachedBuffers.partial(AllPartialModels.CHAIN_CONVEYOR_WHEEL, be.getBlockState())
 			.light(light)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(ms, collector, cutout);
 
 		for (ChainConveyorPackage box : be.loopingPackages)
-			renderBox(be, ms, buffer, overlay, pos, box, partialTicks);
+			renderBox(be, ms, collector, overlay, pos, box, partialTicks);
 		for (Entry<BlockPos, List<ChainConveyorPackage>> entry : be.travellingPackages.entrySet())
 			for (ChainConveyorPackage box : entry.getValue())
-				renderBox(be, ms, buffer, overlay, pos, box, partialTicks);
+				renderBox(be, ms, collector, overlay, pos, box, partialTicks);
 	}
 
-	private void renderBox(ChainConveyorBlockEntity be, PoseStack ms, MultiBufferSource buffer, int overlay,
+	private void renderBox(ChainConveyorBlockEntity be, PoseStack ms, SubmitNodeCollector collector, int overlay,
 		BlockPos pos, ChainConveyorPackage box, float partialTicks) {
 		if (box.worldPosition == null)
 			return;
@@ -89,11 +91,11 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 		BlockPos containingPos = BlockPos.containing(position);
 		Level level = be.getLevel();
 		BlockState blockState = be.getBlockState();
-		int light = LightTexture.pack(level.getBrightness(LightLayer.BLOCK, containingPos),
+		int light = LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, containingPos),
 			level.getBrightness(LightLayer.SKY, containingPos));
 
 		if (physicsData.modelKey == null) {
-			ResourceLocation key = BuiltInRegistries.ITEM.getKey(box.item.getItem());
+			Identifier key = BuiltInRegistries.ITEM.getKey(box.item.getItem());
 			if (key == BuiltInRegistries.ITEM.getDefaultKey())
 				return;
 			physicsData.modelKey = key;
@@ -108,8 +110,10 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 			.subtract(position), -yaw, Axis.Y);
 		float zRot = Mth.wrapDegrees((float) Mth.atan2(-dangleDiff.x, dangleDiff.y) * Mth.RAD_TO_DEG) / 2;
 		float xRot = Mth.wrapDegrees((float) Mth.atan2(dangleDiff.z, dangleDiff.y) * Mth.RAD_TO_DEG) / 2;
-		zRot = Mth.clamp(zRot, -25, 25);
-		xRot = Mth.clamp(xRot, -25, 25);
+		zRot = Math.clamp(zRot, -25, 25);
+		xRot = Math.clamp(xRot, -25, 25);
+
+		RenderType cutout = net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock();
 
 		for (SuperByteBuffer buf : new SuperByteBuffer[] { rigBuffer, boxBuffer }) {
 			buf.translate(offset);
@@ -127,11 +131,11 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 
 			buf.light(light)
 				.overlay(overlay)
-				.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+				.submitInto(ms, collector, cutout);
 		}
 	}
 
-	private void renderChains(ChainConveyorBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light,
+	private void renderChains(ChainConveyorBlockEntity be, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 		float time = AnimationTickHolder.getRenderTime(be.getLevel()) / (360f / Math.abs(be.getSpeed()));
 		time %= 1;
@@ -139,6 +143,7 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 			time += 1;
 
 		float animation = time - 0.5f;
+		RenderType cutout = net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock();
 
 		for (BlockPos blockPos : be.connections) {
 			ConnectionStats stats = be.connectionStats.get(blockPos);
@@ -165,7 +170,7 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 				guard.uncenter();
 				guard.light(light)
 					.overlay(overlay)
-					.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+					.submitInto(ms, collector, cutout);
 			}
 
 			ms.pushPose();
@@ -178,23 +183,23 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 			chain.translate(0, 8 / 16f, 0);
 			chain.uncenter();
 
-			int light1 = LightTexture.pack(level.getBrightness(LightLayer.BLOCK, tilePos),
+			int light1 = LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, tilePos),
 				level.getBrightness(LightLayer.SKY, tilePos));
-			int light2 = LightTexture.pack(level.getBrightness(LightLayer.BLOCK, tilePos.offset(blockPos)),
+			int light2 = LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, tilePos.offset(blockPos)),
 				level.getBrightness(LightLayer.SKY, tilePos.offset(blockPos)));
 
 			boolean far = Minecraft.getInstance().level == be.getLevel() && !Minecraft.getInstance()
-				.getBlockEntityRenderDispatcher().camera.getPosition()
+				.gameRenderer.mainCamera().position()
 					.closerThan(Vec3.atCenterOf(tilePos)
 						.add(blockPos.getX() / 2f, blockPos.getY() / 2f, blockPos.getZ() / 2f), MIP_DISTANCE);
 
-			renderChain(ms, buffer, animation, stats.chainLength(), light1, light2, far);
+			renderChain(ms, collector, animation, stats.chainLength(), light1, light2, far);
 
 			ms.popPose();
 		}
 	}
 
-	public static void renderChain(PoseStack ms, MultiBufferSource buffer, float animation, float length, int light1,
+	public static void renderChain(PoseStack ms, SubmitNodeCollector collector, float animation, float length, int light1,
 		int light2, boolean far) {
 		float radius = far ? 1f / 16f : 1.5f / 16f;
 		float minV = far ? 0 : animation;
@@ -205,27 +210,26 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 		ms.pushPose();
 		ms.translate(0.5D, 0.0D, 0.5D);
 
-		VertexConsumer vc = buffer.getBuffer(RenderTypes.chain(CHAIN_LOCATION));
-		renderPart(ms, vc, length, 0.0F, radius, radius, 0.0F, -radius, 0.0F, 0.0F, -radius, minU, maxU, minV, maxV,
-			light1, light2, far);
+		collector.submitCustomGeometry(ms, RenderTypes.chain(CHAIN_LOCATION), (pose, vc) ->
+			renderPart(pose, vc, length, 0.0F, radius, radius, 0.0F, -radius, 0.0F, 0.0F, -radius, minU, maxU, minV, maxV,
+				light1, light2, far));
 
 		ms.popPose();
 	}
 
-	private static void renderPart(PoseStack pPoseStack, VertexConsumer pConsumer, float pMaxY, float pX0, float pZ0,
+	private static void renderPart(PoseStack.Pose pose, VertexConsumer pConsumer, float pMaxY, float pX0, float pZ0,
 		float pX1, float pZ1, float pX2, float pZ2, float pX3, float pZ3, float pMinU, float pMaxU, float pMinV,
 		float pMaxV, int light1, int light2, boolean far) {
-		PoseStack.Pose posestack$pose = pPoseStack.last();
-		Matrix4f matrix4f = posestack$pose.pose();
+		Matrix4f matrix4f = pose.pose();
 
 		float uO = far ? 0f : 3 / 16f;
-		renderQuad(matrix4f, posestack$pose, pConsumer, 0, pMaxY, pX0, pZ0, pX3, pZ3, pMinU, pMaxU, pMinV, pMaxV, light1,
+		renderQuad(matrix4f, pose, pConsumer, 0, pMaxY, pX0, pZ0, pX3, pZ3, pMinU, pMaxU, pMinV, pMaxV, light1,
 			light2);
-		renderQuad(matrix4f, posestack$pose, pConsumer, 0, pMaxY, pX3, pZ3, pX0, pZ0, pMinU, pMaxU, pMinV, pMaxV, light1,
+		renderQuad(matrix4f, pose, pConsumer, 0, pMaxY, pX3, pZ3, pX0, pZ0, pMinU, pMaxU, pMinV, pMaxV, light1,
 			light2);
-		renderQuad(matrix4f, posestack$pose, pConsumer, 0, pMaxY, pX1, pZ1, pX2, pZ2, pMinU + uO, pMaxU + uO, pMinV, pMaxV,
+		renderQuad(matrix4f, pose, pConsumer, 0, pMaxY, pX1, pZ1, pX2, pZ2, pMinU + uO, pMaxU + uO, pMinV, pMaxV,
 			light1, light2);
-		renderQuad(matrix4f, posestack$pose, pConsumer, 0, pMaxY, pX2, pZ2, pX1, pZ1, pMinU + uO, pMaxU + uO, pMinV, pMaxV,
+		renderQuad(matrix4f, pose, pConsumer, 0, pMaxY, pX2, pZ2, pX1, pZ1, pMinU + uO, pMaxU + uO, pMinV, pMaxV,
 			light1, light2);
 	}
 
@@ -254,7 +258,7 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(ChainConveyorBlockEntity be) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 
@@ -265,7 +269,7 @@ public class ChainConveyorRenderer extends KineticBlockEntityRenderer<ChainConve
 
 	@Override
 	protected RenderType getRenderType(ChainConveyorBlockEntity be, BlockState state) {
-		return RenderType.cutoutMipped();
+		return net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock();
 	}
 
 }

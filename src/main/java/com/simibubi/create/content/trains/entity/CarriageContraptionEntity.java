@@ -35,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.CommonComponents;
@@ -60,8 +61,8 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 
 	private static final EntityDataAccessor<CarriageSyncData> CARRIAGE_DATA =
 		SynchedEntityData.defineId(CarriageContraptionEntity.class, AllEntityDataSerializers.CARRIAGE_DATA);
-	private static final EntityDataAccessor<Optional<UUID>> TRACK_GRAPH =
-		SynchedEntityData.defineId(CarriageContraptionEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+	private static final EntityDataAccessor<String> TRACK_GRAPH =
+		SynchedEntityData.defineId(CarriageContraptionEntity.class, EntityDataSerializers.STRING);
 	private static final EntityDataAccessor<Boolean> SCHEDULED =
 		SynchedEntityData.defineId(CarriageContraptionEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -91,11 +92,10 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 		validForRender = false;
 		firstPositionUpdate = true;
 		arrivalSoundTicks = Integer.MIN_VALUE;
-		derailParticleOffset = VecHelper.offsetRandomly(Vec3.ZERO, world.random, 1.5f)
+		derailParticleOffset = VecHelper.offsetRandomly(Vec3.ZERO, world.getRandom(), 1.5f)
 			.multiply(1, .25f, 1);
 	}
 
-	@Override
 	public boolean isControlledByLocalInstance() {
 		return true;
 	}
@@ -104,7 +104,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
 		builder.define(CARRIAGE_DATA, new CarriageSyncData());
-		builder.define(TRACK_GRAPH, Optional.empty());
+		builder.define(TRACK_GRAPH, "");
 		builder.define(SCHEDULED, false);
 	}
 
@@ -121,7 +121,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 	public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
 		super.onSyncedDataUpdated(key);
 
-		if (!level().isClientSide)
+		if (!level().isClientSide())
 			return;
 
 		bindCarriage();
@@ -216,7 +216,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 			return;
 
 		if (carriage == null) {
-			if (level().isClientSide)
+			if (level().isClientSide())
 				bindCarriage();
 			else
 				discard();
@@ -234,7 +234,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 
 		CarriageSyncData carriageData = getCarriageData();
 
-		if (!level().isClientSide) {
+		if (!level().isClientSide()) {
 
 			entityData.set(SCHEDULED, carriage.train.runtime.getSchedule() != null);
 
@@ -258,8 +258,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 			if (arrivalSoundPlaying)
 				tickArrivalSound(cc);
 
-			entityData.set(TRACK_GRAPH, Optional.ofNullable(carriage.train.graph)
-				.map(g -> g.id));
+			entityData.set(TRACK_GRAPH, carriage.train.graph != null ? carriage.train.graph.id.toString() : "");
 
 			level().gameEvent(this, GameEvent.RESONATE_8, this.position());
 
@@ -430,7 +429,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 
 		Vec3 emitter = pivot.add(0, particleAvgY, 0);
 		double speed = position().distanceTo(getPrevPositionVec());
-		int size = (int) (particleSlice.size() * Mth.clamp(4 - speed * 4, 0, 4));
+		int size = (int) (particleSlice.size() * Math.clamp(4 - speed * 4, 0, 4));
 
 		for (BlockPos pos : particleSlice) {
 			if (size != 0 && random.nextInt(size) != 0)
@@ -468,15 +467,16 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 	@Override
 	protected void writeAdditional(CompoundTag compound, HolderLookup.Provider registries, boolean spawnPacket) {
 		super.writeAdditional(compound, registries, spawnPacket);
-		compound.putUUID("TrainId", trainId);
+		if (trainId != null)
+			compound.store("TrainId", UUIDUtil.CODEC, trainId);
 		compound.putInt("CarriageIndex", carriageIndex);
 	}
 
 	@Override
 	protected void readAdditional(CompoundTag compound, boolean spawnPacket) {
 		super.readAdditional(compound, spawnPacket);
-		trainId = compound.getUUID("TrainId");
-		carriageIndex = compound.getInt("CarriageIndex");
+		trainId = compound.read("TrainId", UUIDUtil.CODEC).orElse(null);
+		carriageIndex = compound.getIntOr("CarriageIndex", 0);
 		if (spawnPacket) {
 			xOld = getX();
 			yOld = getY();
@@ -550,7 +550,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 			return false;
 		if (carriage.train.derailed)
 			return false;
-		if (level().isClientSide)
+		if (level().isClientSide())
 			return true;
 		if (player.isSpectator())
 			return false;
@@ -620,7 +620,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 					nav.cancelNavigation();
 				if (spaceDown) {
 					double f = (nav.distanceToDestination / navDistanceTotal);
-					int progress = (int) (Mth.clamp(1 - ((1 - f) * (1 - f)), 0, 1) * 30);
+					int progress = (int) (Math.clamp(1 - ((1 - f) * (1 - f)), 0, 1) * 30);
 					boolean arrived = progress == 0;
 					MutableComponent whiteComponent = Component.literal(Strings.repeat("|", progress));
 					MutableComponent greenComponent = Component.literal(Strings.repeat("|", 30 - progress));
@@ -696,21 +696,21 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 	private void cleanUpApproachStationMessage(Player player) {
 		if (!stationMessage)
 			return;
-		player.displayClientMessage(CommonComponents.EMPTY, true);
+		player.sendOverlayMessage(CommonComponents.EMPTY);
 		stationMessage = false;
 	}
 
 	private void updateTrackGraph() {
 		if (carriage == null)
 			return;
-		Optional<UUID> optional = entityData.get(TRACK_GRAPH);
-		if (optional.isEmpty()) {
+		String raw = entityData.get(TRACK_GRAPH);
+		if (raw.isEmpty()) {
 			carriage.train.graph = null;
 			carriage.train.derailed = true;
 			return;
 		}
 
-		TrackGraph graph = CreateClient.RAILWAYS.sided(level()).trackNetworks.get(optional.get());
+		TrackGraph graph = CreateClient.RAILWAYS.sided(level()).trackNetworks.get(UUID.fromString(raw));
 		if (graph == null)
 			return;
 		carriage.train.graph = graph;
@@ -733,7 +733,7 @@ public class CarriageContraptionEntity extends OrientedContraptionEntity {
 		if (contraption instanceof CarriageContraption cc)
 			cc.swapStorageAfterAssembly(this);
 		if (carriage.train.graph != null)
-			entityData.set(TRACK_GRAPH, Optional.of(carriage.train.graph.id));
+			entityData.set(TRACK_GRAPH, carriage.train.graph.id.toString());
 
 		DimensionalCarriageEntity dimensional = carriage.getDimensional(level());
 		dimensional.pivot = null;

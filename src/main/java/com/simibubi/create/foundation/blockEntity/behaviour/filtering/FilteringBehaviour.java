@@ -26,6 +26,7 @@ import com.simibubi.create.foundation.item.ItemHelper;
 import com.simibubi.create.foundation.utility.CreateLang;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.VecHelper;
 import net.minecraft.ChatFormatting;
@@ -38,7 +39,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -50,7 +51,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
 
 public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSettingsBehaviour {
 	public static final BehaviourType<FilteringBehaviour> TYPE = new BehaviourType<>();
@@ -93,7 +94,8 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 
 	@Override
 	public void write(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
-		nbt.put("Filter", getFilter().saveOptional(registries));
+		nbt.put("Filter", CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, getFilter())
+			.orElseGet(CompoundTag::new));
 		nbt.putInt("FilterAmount", count);
 		nbt.putBoolean("UpTo", upTo);
 		super.write(nbt, registries, clientPacket);
@@ -101,9 +103,9 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 
 	@Override
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
-		filter = FilterItemStack.of(registries, nbt.getCompound("Filter"));
-		count = nbt.getInt("FilterAmount");
-		upTo = nbt.getBoolean("UpTo");
+		filter = FilterItemStack.of(registries, nbt.getCompoundOrEmpty("Filter"));
+		count = nbt.getIntOr("FilterAmount", 0);
+		upTo = nbt.getBooleanOr("UpTo", false);
 
 		// Migrate from previous behaviour
 		if (count == 0) {
@@ -174,7 +176,7 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 	public void setValueSettings(Player player, ValueSettings settings, boolean ctrlDown) {
 		if (getValueSettings().equals(settings))
 			return;
-		count = Mth.clamp(settings.value(), 1, getMaxStackSize());
+		count = Math.clamp(settings.value(), 1, getMaxStackSize());
 		upTo = settings.row() == 0;
 		blockEntity.setChanged();
 		blockEntity.sendData();
@@ -303,18 +305,18 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 
 		if (getFilter(side).getItem() instanceof FilterItem) {
 			if (!player.isCreative() || ItemHelper
-				.extract(new InvWrapper(player.getInventory()),
+				.extract(PlayerInventoryWrapper.of(player.getInventory()),
 					stack -> ItemStack.isSameItemSameComponents(stack, getFilter(side)), true)
 				.isEmpty())
 				player.getInventory()
-					.placeItemBackInInventory(getFilter(side).copy());
+					.placeItemBackInInventory(getFilter(side).copy(), Prediction.SERVER_ONLY);
 		}
 
 		if (toApply.getItem() instanceof FilterItem)
 			toApply.setCount(1);
 
 		if (!setFilter(side, toApply)) {
-			player.displayClientMessage(CreateLang.translateDirect("logistics.filter.invalid_item"), true);
+			player.sendOverlayMessage(CreateLang.translateDirect("logistics.filter.invalid_item"));
 			AllSoundEvents.DENY.playOnServer(player.level(), player.blockPosition(), 1, 1);
 			return;
 		}
@@ -369,7 +371,8 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 	public boolean writeToClipboard(HolderLookup.@NotNull Provider registries, CompoundTag tag, Direction side) {
 		ValueSettingsBehaviour.super.writeToClipboard(registries, tag, side);
 		ItemStack filter = getFilter(side);
-		tag.put("Filter", filter.saveOptional(registries));
+		tag.put("Filter", CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, filter)
+			.orElseGet(CompoundTag::new));
 		return true;
 	}
 
@@ -382,17 +385,18 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 			return upstreamResult;
 		if (simulate)
 			return true;
-		if (getWorld().isClientSide)
+		if (getWorld().isClientSide())
 			return true;
 
 		ItemStack refund = ItemStack.EMPTY;
 		if (getFilter(side).getItem() instanceof FilterItem && !player.isCreative())
 			refund = getFilter(side).copy();
 
-		ItemStack copied = ItemStack.parseOptional(registries, tag.getCompound("Filter"));
+		ItemStack copied = CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, registries, tag.getCompoundOrEmpty("Filter"))
+			.orElse(ItemStack.EMPTY);
 
 		if (copied.getItem() instanceof FilterItem filterType && !player.isCreative()) {
-			InvWrapper inv = new InvWrapper(player.getInventory());
+			PlayerInventoryWrapper inv = PlayerInventoryWrapper.of(player.getInventory());
 
 			for (boolean preferStacksWithoutData : Iterate.trueAndFalse) {
 				if (refund.getItem() != filterType && ItemHelper
@@ -403,25 +407,25 @@ public class FilteringBehaviour extends BlockEntityBehaviour implements ValueSet
 
 				if (!refund.isEmpty() && refund.getItem() != filterType)
 					player.getInventory()
-						.placeItemBackInInventory(refund);
+						.placeItemBackInInventory(refund, Prediction.SERVER_ONLY);
 
 				setFilter(side, copied);
 				return true;
 			}
 
-			player.displayClientMessage(CreateLang
+			player.sendOverlayMessage(CreateLang
 				.translate("logistics.filter.requires_item_in_inventory", copied.getHoverName()
 					.copy()
 					.withStyle(ChatFormatting.WHITE))
 				.style(ChatFormatting.RED)
-				.component(), true);
+				.component());
 			AllSoundEvents.DENY.playOnServer(player.level(), player.blockPosition(), 1, 1);
 			return false;
 		}
 
 		if (!refund.isEmpty())
 			player.getInventory()
-				.placeItemBackInInventory(refund);
+				.placeItemBackInInventory(refund, Prediction.SERVER_ONLY);
 
 		return setFilter(side, copied);
 	}

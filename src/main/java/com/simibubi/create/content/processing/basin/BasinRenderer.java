@@ -12,8 +12,9 @@ import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.platform.NeoForgeCatnipServices;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -25,8 +26,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 
@@ -35,12 +37,12 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 	}
 
 	@Override
-	protected void renderSafe(BasinBlockEntity basin, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(BasinBlockEntity basin, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(basin, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(basin, partialTicks, ms, collector, light, overlay);
 
-		float fluidLevel = renderFluids(basin, partialTicks, ms, buffer, light, overlay);
-		float level = Mth.clamp(fluidLevel - .3f, .125f, .6f);
+		float fluidLevel = renderFluids(basin, partialTicks, ms, collector, light, overlay);
+		float level = Math.clamp(fluidLevel - .3f, .125f, .6f);
 
 		ms.pushPose();
 
@@ -52,24 +54,25 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 		RandomSource r = RandomSource.create(pos.hashCode());
 		Vec3 baseVector = new Vec3(.125, level, 0);
 
-		IItemHandlerModifiable inv = basin.itemCapability;
+		ResourceHandler<ItemResource> inv = basin.itemCapability;
 		if (inv == null)
-			inv = new ItemStackHandler();
+			inv = new ItemStacksResourceHandler(0);
 
 		int itemCount = 0;
-		for (int slot = 0; slot < inv.getSlots(); slot++)
-			if (!inv.getStackInSlot(slot)
-				.isEmpty())
+		for (int slot = 0; slot < inv.size(); slot++)
+			if (!inv.getResource(slot).isEmpty() && inv.getAmountAsInt(slot) > 0)
 				itemCount++;
 
 		if (itemCount == 1)
 			baseVector = new Vec3(0, level, 0);
 
 		float anglePartition = 360f / itemCount;
-		for (int slot = 0; slot < inv.getSlots(); slot++) {
-			ItemStack stack = inv.getStackInSlot(slot);
-			if (stack.isEmpty())
+		for (int slot = 0; slot < inv.size(); slot++) {
+			ItemResource res = inv.getResource(slot);
+			int count = inv.getAmountAsInt(slot);
+			if (res.isEmpty() || count <= 0)
 				continue;
+			ItemStack stack = res.toStack(count);
 
 			ms.pushPose();
 
@@ -93,7 +96,7 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 				Vec3 vec = VecHelper.offsetRandomly(Vec3.ZERO, r, 1 / 16f);
 
 				ms.translate(vec.x, vec.y, vec.z);
-				renderItem(ms, buffer, light, overlay, stack);
+				renderItem(ms, collector, light, overlay, stack);
 				ms.popPose();
 			}
 			ms.popPose();
@@ -108,7 +111,7 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 		Direction direction = blockState.getValue(BasinBlock.FACING);
 		if (direction == Direction.DOWN)
 			return;
-		Vec3 directionVec = Vec3.atLowerCornerOf(direction.getNormal());
+		Vec3 directionVec = Vec3.atLowerCornerOf(direction.getUnitVec3i());
 		Vec3 outVec = VecHelper.getCenterOf(BlockPos.ZERO)
 			.add(directionVec.scale(.55)
 				.subtract(0, 1 / 2f, 0));
@@ -131,18 +134,19 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 				.translate(directionVec.scale(progress * .5f))
 				.rotateYDegrees(AngleHelper.horizontalAngle(direction))
 				.rotateXDegrees(progress * 180);
-			renderItem(ms, buffer, light, overlay, intAttached.getValue());
+			renderItem(ms, collector, light, overlay, intAttached.getValue());
 			ms.popPose();
 		}
 	}
 
-	protected void renderItem(PoseStack ms, MultiBufferSource buffer, int light, int overlay, ItemStack stack) {
+	protected void renderItem(PoseStack ms, SubmitNodeCollector collector, int light, int overlay, ItemStack stack) {
 		Minecraft mc = Minecraft.getInstance();
-		mc.getItemRenderer()
-			.renderStatic(stack, ItemDisplayContext.GROUND, light, overlay, ms, buffer, mc.level, 0);
+		ItemStackRenderState state = new ItemStackRenderState();
+		mc.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.GROUND, mc.level, null, 0);
+		state.submit(ms, collector, light, overlay, 0);
 	}
 
-	protected float renderFluids(BasinBlockEntity basin, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected float renderFluids(BasinBlockEntity basin, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		SmartFluidTankBehaviour inputFluids = basin.getBehaviour(SmartFluidTankBehaviour.INPUT);
 		SmartFluidTankBehaviour outputFluids = basin.getBehaviour(SmartFluidTankBehaviour.OUTPUT);
@@ -151,7 +155,7 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 		if (totalUnits < 1)
 			return 0;
 
-		float fluidLevel = Mth.clamp(totalUnits / 2000, 0, 1);
+		float fluidLevel = Math.clamp(totalUnits / 2000, 0, 1);
 
 		fluidLevel = 1 - ((1 - fluidLevel) * (1 - fluidLevel));
 
@@ -173,10 +177,10 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 				if (units < 1)
 					continue;
 
-				float partial = Mth.clamp(units / totalUnits, 0, 1);
+				float partial = Math.clamp(units / totalUnits, 0, 1);
 				xMax += partial * 12 / 16f;
 				NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(renderedFluid, xMin, yMin, zMin, xMax, yMax, zMax,
-					buffer, ms, light, false, false);
+					collector, ms, light, false, false);
 
 				xMin = xMax;
 			}

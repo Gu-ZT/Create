@@ -1,5 +1,6 @@
 package com.simibubi.create.content.kinetics.waterwheel;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,30 +21,29 @@ import net.createmod.catnip.render.SuperBufferFactory;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.render.SuperByteBufferCache;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.AxisDirection;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
-import net.neoforged.neoforge.client.model.data.ModelData;
-
 public class WaterWheelRenderer<T extends WaterWheelBlockEntity> extends KineticBlockEntityRenderer<T> {
 	public static final SuperByteBufferCache.Compartment<ModelKey> WATER_WHEEL = new SuperByteBufferCache.Compartment<>();
 
-	public static final StitchedSprite OAK_PLANKS_TEMPLATE = new StitchedSprite(ResourceLocation.withDefaultNamespace("block/oak_planks"));
-	public static final StitchedSprite OAK_LOG_TEMPLATE = new StitchedSprite(ResourceLocation.withDefaultNamespace("block/oak_log"));
-	public static final StitchedSprite OAK_LOG_TOP_TEMPLATE = new StitchedSprite(ResourceLocation.withDefaultNamespace("block/oak_log_top"));
+	public static final StitchedSprite OAK_PLANKS_TEMPLATE = new StitchedSprite(Identifier.withDefaultNamespace("block/oak_planks"));
+	public static final StitchedSprite OAK_LOG_TEMPLATE = new StitchedSprite(Identifier.withDefaultNamespace("block/oak_log"));
+	public static final StitchedSprite OAK_LOG_TOP_TEMPLATE = new StitchedSprite(Identifier.withDefaultNamespace("block/oak_log_top"));
 
 	protected final boolean large;
 
@@ -64,7 +64,7 @@ public class WaterWheelRenderer<T extends WaterWheelBlockEntity> extends Kinetic
 	protected SuperByteBuffer getRotatedModel(T be, BlockState state) {
 		ModelKey key = new ModelKey(large, state, be.material);
 		return SuperByteBufferCache.getInstance().get(WATER_WHEEL, key, () -> {
-			BakedModel model = generateModel(key);
+			BlockStateModel model = generateModel(key);
 			BlockState state1 = key.state();
 			Direction dir;
 			if (key.large()) {
@@ -77,17 +77,17 @@ public class WaterWheelRenderer<T extends WaterWheelBlockEntity> extends Kinetic
 		});
 	}
 
-	public static BakedModel generateModel(ModelKey key) {
+	public static BlockStateModel generateModel(ModelKey key) {
 		return generateModel(Variant.of(key.large(), key.state()), key.material());
 	}
 
-	public static BakedModel generateModel(Variant variant, BlockState material) {
+	public static BlockStateModel generateModel(Variant variant, BlockState material) {
 		return generateModel(variant.model(), material);
 	}
 
-	public static BakedModel generateModel(BakedModel template, BlockState planksBlockState) {
+	public static BlockStateModel generateModel(BlockStateModel template, BlockState planksBlockState) {
 		Block planksBlock = planksBlockState.getBlock();
-		ResourceLocation id = RegisteredObjectsHelper.getKeyOrThrow(planksBlock);
+		Identifier id = RegisteredObjectsHelper.getKeyOrThrow(planksBlock);
 		String wood = plankStateToWoodName(planksBlockState);
 
 		if (wood == null)
@@ -104,63 +104,51 @@ public class WaterWheelRenderer<T extends WaterWheelBlockEntity> extends Kinetic
 		return BakedModelHelper.generateModel(template, map::get);
 	}
 
+	private static TextureAtlasSprite getSpriteOnSide(BlockState state, Direction side) {
+		BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
+		if (model == null)
+			return null;
+		RandomSource random = RandomSource.create(42L);
+		List<BlockStateModelPart> parts = new ArrayList<>();
+		model.collectParts(random, parts);
+		for (BlockStateModelPart part : parts) {
+			List<BakedQuad> quads = part.getQuads(side);
+			if (!quads.isEmpty())
+				return quads.getFirst().materialInfo().sprite();
+		}
+		return model.particleMaterial() != null ? model.particleMaterial().sprite() : null;
+	}
+
 	@Nullable
 	private static String plankStateToWoodName(BlockState planksBlockState) {
 		Block planksBlock = planksBlockState.getBlock();
-		ResourceLocation id = RegisteredObjectsHelper.getKeyOrThrow(planksBlock);
+		Identifier id = RegisteredObjectsHelper.getKeyOrThrow(planksBlock);
 		String path = id.getPath();
 
-		if (path.endsWith("_planks")) // Covers most wood types
+		if (path.endsWith("_planks"))
 			return (path.startsWith("archwood") ? "blue_" : "") + path.substring(0, path.length() - 7);
 
-		if (path.contains("wood/planks/")) // TerraFirmaCraft
+		if (path.contains("wood/planks/"))
 			return path.substring(12);
 
 		return null;
 	}
 
 	private static final String[] LOG_LOCATIONS = new String[] {
-
-		"x_log", "x_stem", "x_block", // Covers most wood types
-		"wood/log/x" // TerraFirmaCraft
-
+		"x_log", "x_stem", "x_block",
+		"wood/log/x"
 	};
 
 	private static BlockState getLogBlockState(String namespace, String wood) {
 		for (String location : LOG_LOCATIONS) {
 			Optional<BlockState> state =
-				BuiltInRegistries.BLOCK.getHolder(ResourceKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(namespace, location.replace("x", wood))))
+				BuiltInRegistries.BLOCK.get(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(namespace, location.replace("x", wood))))
 					.map(Holder::value)
 					.map(Block::defaultBlockState);
 			if (state.isPresent())
 				return state.get();
 		}
 		return Blocks.OAK_LOG.defaultBlockState();
-	}
-
-	private static TextureAtlasSprite getSpriteOnSide(BlockState state, Direction side) {
-		BakedModel model = Minecraft.getInstance()
-			.getBlockRenderer()
-			.getBlockModel(state);
-		if (model == null)
-			return null;
-		RandomSource random = RandomSource.create();
-		random.setSeed(42L);
-		List<BakedQuad> quads = model.getQuads(state, side, random, ModelData.EMPTY, null);
-		if (!quads.isEmpty()) {
-			return quads.get(0)
-				.getSprite();
-		}
-		random.setSeed(42L);
-		quads = model.getQuads(state, null, random, ModelData.EMPTY, null);
-		if (!quads.isEmpty()) {
-			for (BakedQuad quad : quads) {
-				if (quad.getDirection() == side) {
-					return quad.getSprite();
-				}
-			}
-		}
-		return model.getParticleIcon(ModelData.EMPTY);
 	}
 
 	public enum Variant {
@@ -175,7 +163,7 @@ public class WaterWheelRenderer<T extends WaterWheelBlockEntity> extends Kinetic
 			this.partial = partial;
 		}
 
-		public BakedModel model() {
+		public BlockStateModel model() {
 			return partial.get();
 		}
 

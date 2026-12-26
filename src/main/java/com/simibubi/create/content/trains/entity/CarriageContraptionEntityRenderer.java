@@ -5,11 +5,13 @@ import com.simibubi.create.content.contraptions.render.ContraptionEntityRenderer
 
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
 
@@ -21,27 +23,29 @@ public class CarriageContraptionEntityRenderer extends ContraptionEntityRenderer
 
 	@Override
 	public boolean shouldRender(CarriageContraptionEntity entity, Frustum clippingHelper, double cameraX,
-		double cameraY, double cameraZ) {
+		double cameraY, double cameraZ, float partialTick) {
 		Carriage carriage = entity.getCarriage();
 		if (carriage != null)
 			for (CarriageBogey bogey : carriage.bogeys)
 				if (bogey != null)
 					bogey.couplingAnchors.replace(v -> null);
-		return super.shouldRender(entity, clippingHelper, cameraX, cameraY, cameraZ);
+		return super.shouldRender(entity, clippingHelper, cameraX, cameraY, cameraZ, partialTick);
 	}
 
 	@Override
-	public void render(CarriageContraptionEntity entity, float yaw, float partialTicks, PoseStack ms,
-		MultiBufferSource buffers, int overlay) {
-		if (!entity.validForRender || entity.firstPositionUpdate)
+	public void submit(ContraptionRenderState<CarriageContraptionEntity> state, PoseStack ms,
+		SubmitNodeCollector collector, CameraRenderState cameraRenderState) {
+		CarriageContraptionEntity entity = state.entity;
+		if (entity == null || !entity.validForRender || entity.firstPositionUpdate)
 			return;
 
-		super.render(entity, yaw, partialTicks, ms, buffers, overlay);
+		super.submit(state, ms, collector, cameraRenderState);
 
 		Carriage carriage = entity.getCarriage();
 		if (carriage == null)
 			return;
 
+		float partialTicks = state.partialTicks;
 		Vec3 position = entity.getPosition(partialTicks);
 
 		float viewYRot = entity.getViewYRot(partialTicks);
@@ -64,8 +68,8 @@ public class CarriageContraptionEntityRenderer extends ContraptionEntityRenderer
 
 				int light = getBogeyLightCoords(entity, bogey, partialTicks);
 
-				bogey.getStyle().render(bogey.getSize(), partialTicks, ms, buffers, light,
-					overlay, bogey.wheelAngle.getValue(partialTicks), bogey.bogeyData, true);
+				bogey.getStyle().render(bogey.getSize(), partialTicks, ms, collector, light,
+					OverlayTexture.NO_OVERLAY, bogey.wheelAngle.getValue(partialTicks), bogey.bogeyData, true);
 
 				ms.popPose();
 			}
@@ -100,7 +104,7 @@ public class CarriageContraptionEntityRenderer extends ContraptionEntityRenderer
 
 		var lightPos = BlockPos.containing(anchorPosition == null ? entity.getLightProbePosition(partialTicks) : anchorPosition);
 
-		return LightTexture.pack(entity.level().getBrightness(LightLayer.BLOCK, lightPos),
+		return LightCoordsUtil.pack(entity.level().getBrightness(LightLayer.BLOCK, lightPos),
 			entity.level().getBrightness(LightLayer.SKY, lightPos));
 	}
 

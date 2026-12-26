@@ -20,8 +20,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
  * Behaviour for BlockEntities to which belts can transfer items directly in a
@@ -70,10 +72,17 @@ public class DirectBeltInputBehaviour extends BlockEntityBehaviour {
 	}
 
 	private ItemStack defaultInsertionCallback(TransportedItemStack inserted, Direction side, boolean simulate) {
-		IItemHandler lazy = blockEntity.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, blockEntity.getBlockPos(), side);
-		if (lazy == null)
+		ResourceHandler<ItemResource> lazy = blockEntity.getLevel().getCapability(Capabilities.Item.BLOCK, blockEntity.getBlockPos(), side);
+		if (lazy == null || inserted.stack.isEmpty())
 			return inserted.stack;
-		return ItemHandlerHelper.insertItemStacked(lazy, inserted.stack.copy(), simulate);
+		try (Transaction tx = Transaction.openRoot()) {
+			int insertedCount = ResourceHandlerUtil.insertStacking(lazy, ItemResource.of(inserted.stack), inserted.stack.getCount(), tx);
+			if (!simulate)
+				tx.commit();
+			if (insertedCount >= inserted.stack.getCount())
+				return ItemStack.EMPTY;
+			return inserted.stack.copyWithCount(inserted.stack.getCount() - insertedCount);
+		}
 	}
 
 	// TODO: verify that this side is consistent across all calls

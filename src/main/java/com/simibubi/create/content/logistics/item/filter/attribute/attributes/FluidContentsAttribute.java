@@ -16,13 +16,16 @@ import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
 import net.createmod.catnip.codecs.stream.CatnipStreamCodecs;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 public record FluidContentsAttribute(@Nullable Fluid fluid) implements ItemAttribute {
 	public static final MapCodec<FluidContentsAttribute> CODEC = BuiltInRegistries.FLUID.byNameCodec()
@@ -34,12 +37,16 @@ public record FluidContentsAttribute(@Nullable Fluid fluid) implements ItemAttri
 
 	private static List<Fluid> extractFluids(ItemStack stack) {
 		List<Fluid> fluids = new ArrayList<>();
+		if (stack.isEmpty())
+			return fluids;
 
-		IFluidHandlerItem capability = stack.getCapability(Capabilities.FluidHandler.ITEM);
+		ResourceHandler<FluidResource> capability = ItemAccess.forStack(stack).getCapability(Capabilities.Fluid.ITEM);
 
 		if (capability != null) {
-			for (int i = 0; i < capability.getTanks(); i++) {
-				fluids.add(capability.getFluidInTank(i).getFluid());
+			for (int i = 0; i < capability.size(); i++) {
+				FluidResource res = capability.getResource(i);
+				if (!res.isEmpty())
+					fluids.add(res.getFluid());
 			}
 		}
 
@@ -60,7 +67,7 @@ public record FluidContentsAttribute(@Nullable Fluid fluid) implements ItemAttri
 	public Object[] getTranslationParameters() {
 		String parameter = "";
 		if (fluid != null)
-			parameter = fluid.getFluidType().getDescription().getString();
+			parameter = Component.translatable(fluid.getExtendedProperties().getDescriptionId()).getString();
 		return new Object[]{parameter};
 	}
 

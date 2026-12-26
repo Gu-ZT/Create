@@ -17,7 +17,6 @@ import com.simibubi.create.content.contraptions.actors.psi.PortableFluidInterfac
 import com.simibubi.create.content.fluids.PipeConnection.Flow;
 import com.simibubi.create.foundation.ICapabilityProvider;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
-import com.simibubi.create.foundation.fluid.FluidHelper;
 
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.data.Pair;
@@ -27,8 +26,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class FluidNetwork {
 
@@ -37,8 +37,8 @@ public class FluidNetwork {
 	Level world;
 	BlockFace start;
 
-	Supplier<@Nullable ICapabilityProvider<IFluidHandler>> sourceSupplier;
-	@Nullable ICapabilityProvider<IFluidHandler> source = null;
+	Supplier<@Nullable ICapabilityProvider<ResourceHandler<FluidResource>>> sourceSupplier;
+	@Nullable ICapabilityProvider<ResourceHandler<FluidResource>> source = null;
 	int transferSpeed;
 
 	int pauseBeforePropagation;
@@ -49,7 +49,8 @@ public class FluidNetwork {
 	List<Pair<BlockFace, FlowSource>> targets;
 	Map<BlockPos, WeakReference<FluidTransportBehaviour>> cache;
 
-	public FluidNetwork(Level world, BlockFace location, Supplier<@Nullable ICapabilityProvider<IFluidHandler>> sourceSupplier) {
+	public FluidNetwork(Level world, BlockFace location,
+		Supplier<@Nullable ICapabilityProvider<ResourceHandler<FluidResource>>> sourceSupplier) {
 		this.world = world;
 		this.start = location;
 		this.sourceSupplier = sourceSupplier;
@@ -182,44 +183,35 @@ public class FluidNetwork {
 		}
 
 		int flowSpeed = transferSpeed;
-		Map<IFluidHandler, Integer> accumulatedFill = new IdentityHashMap<>();
+		FluidResource targetResource = FluidResource.of(fluid);
+		if (targetResource.isEmpty())
+			return;
+		Map<ResourceHandler<FluidResource>, Integer> accumulatedFill = new IdentityHashMap<>();
 
 		for (boolean simulate : Iterate.trueAndFalse) {
-			FluidAction action = simulate ? FluidAction.SIMULATE : FluidAction.EXECUTE;
-
 			if (source == null)
 				return;
-			IFluidHandler sourceCap = source.getCapability();
+			ResourceHandler<FluidResource> sourceCap = source.getCapability();
 			if (sourceCap == null)
 				return;
 
-			FluidStack transfer = FluidStack.EMPTY;
-			for (int i = 0; i < sourceCap.getTanks(); i++) {
-				FluidStack contained = sourceCap.getFluidInTank(i);
-				if (contained.isEmpty())
-					continue;
-				if (!FluidStack.isSameFluidSameComponents(contained, fluid))
-					continue;
-				FluidStack toExtract = FluidHelper.copyStackWithAmount(contained, flowSpeed);
-				transfer = sourceCap.drain(toExtract, action);
-				break;
+			int extracted;
+			try (Transaction tx = Transaction.openRoot()) {
+				extracted = sourceCap.extract(targetResource, flowSpeed, tx);
+				if (!simulate)
+					tx.commit();
 			}
 
-			if (transfer.isEmpty()) {
-				FluidStack genericExtract = sourceCap.drain(flowSpeed, action);
-				if (!genericExtract.isEmpty() && FluidStack.isSameFluidSameComponents(genericExtract, fluid))
-					transfer = genericExtract;
-			}
-
-			if (transfer.isEmpty())
+			if (extracted <= 0)
 				return;
 			if (simulate)
-				flowSpeed = transfer.getAmount();
+				flowSpeed = extracted;
 
+			int remaining = extracted;
 			List<Pair<BlockFace, FlowSource>> availableOutputs = new ArrayList<>(targets);
-			while (!availableOutputs.isEmpty() && transfer.getAmount() > 0) {
-				int dividedTransfer = transfer.getAmount() / availableOutputs.size();
-				int remainder = transfer.getAmount() % availableOutputs.size();
+			while (!availableOutputs.isEmpty() && remaining > 0) {
+				int dividedTransfer = remaining / availableOutputs.size();
+				int remainder = remaining % availableOutputs.size();
 
 				for (Iterator<Pair<BlockFace, FlowSource>> iterator = availableOutputs.iterator(); iterator.hasNext();) {
 					Pair<BlockFace, FlowSource> pair = iterator.next();
@@ -229,14 +221,15 @@ public class FluidNetwork {
 						remainder--;
 					}
 
-					if (transfer.isEmpty())
+					if (remaining <= 0)
 						break;
-					@Nullable ICapabilityProvider<IFluidHandler> targetHandlerProvider = pair.getSecond().provideHandler();
+					@Nullable ICapabilityProvider<ResourceHandler<FluidResource>> targetHandlerProvider =
+						pair.getSecond().provideHandler();
 					if (targetHandlerProvider == null) {
 						iterator.remove();
 						continue;
 					}
-					IFluidHandler targetHandler = targetHandlerProvider.getCapability();
+					ResourceHandler<FluidResource> targetHandler = targetHandlerProvider.getCapability();
 					if (targetHandler == null) {
 						iterator.remove();
 						continue;
@@ -246,24 +239,26 @@ public class FluidNetwork {
 					if (simulate)
 						simulatedTransfer += accumulatedFill.getOrDefault(targetHandler, 0);
 
-					FluidStack divided = transfer.copy();
-					divided.setAmount(simulatedTransfer);
-					int fill = targetHandler.fill(divided, action);
+					int fill;
+					try (Transaction tx = Transaction.openRoot()) {
+						fill = targetHandler.insert(targetResource, simulatedTransfer, tx);
+						if (!simulate)
+							tx.commit();
+					}
 
 					if (simulate) {
 						accumulatedFill.put(targetHandler, Integer.valueOf(fill));
 						fill -= simulatedTransfer - toTransfer;
 					}
 
-					transfer.setAmount(transfer.getAmount() - fill);
+					remaining -= fill;
 					if (fill < simulatedTransfer)
 						iterator.remove();
 				}
 
 			}
 
-			flowSpeed -= transfer.getAmount();
-			transfer = FluidStack.EMPTY;
+			flowSpeed -= remaining;
 		}
 	}
 
@@ -282,11 +277,14 @@ public class FluidNetwork {
 //	}
 
 	private void keepPortableFluidInterfaceEngaged() {
-		if (!(source instanceof InterfaceFluidHandler))
+		if (source == null)
+			return;
+		Object cap = source.getCapability();
+		if (!(cap instanceof InterfaceFluidHandler interfaceHandler))
 			return;
 		if (frontier.isEmpty())
 			return;
-		((InterfaceFluidHandler) source).keepAlive();
+		interfaceHandler.keepAlive();
 	}
 
 	public void reset() {

@@ -18,7 +18,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 public class LargeWaterWheelBlockItem extends BlockItem {
 
@@ -40,13 +39,11 @@ public class LargeWaterWheelBlockItem extends BlockItem {
 			CatnipServices.PLATFORM.executeOnClientOnly(() -> () -> showBounds(ctx));
 		return result;
 	}
-
-	@OnlyIn(Dist.CLIENT)
 	public void showBounds(BlockPlaceContext context) {
 		BlockPos pos = context.getClickedPos();
 		Axis axis = ((LargeWaterWheelBlock) getBlock()).getAxisForPlacement(context);
 		Vec3 contract = Vec3.atLowerCornerOf(Direction.get(AxisDirection.POSITIVE, axis)
-			.getNormal());
+			.getUnitVec3i());
 		if (!(context.getPlayer()instanceof LocalPlayer localPlayer))
 			return;
 		Outliner.getInstance().showAABB(Pair.of("waterwheel", pos), new AABB(pos).inflate(1)

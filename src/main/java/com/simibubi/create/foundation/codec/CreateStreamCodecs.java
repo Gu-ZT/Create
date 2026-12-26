@@ -11,17 +11,11 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 public interface CreateStreamCodecs {
-	/**
-	 * @deprecated Vector should be replaced with list
-	 */
 	@Deprecated(forRemoval = true)
 	static <B extends ByteBuf, V> StreamCodec.CodecOperation<B, V, Vector<V>> vector() {
 		return codec -> ByteBufCodecs.collection(Vector::new, codec);
 	}
 
-	/**
-	 * @deprecated All uses should be converted to proper codecs, but will require notable refactoring
-	 */
 	@Deprecated(forRemoval = true)
 	static <C> StreamCodec<RegistryFriendlyByteBuf, C> ofLegacyNbtWithRegistries(
 			BiFunction<C, HolderLookup.Provider, CompoundTag> writer,
@@ -30,12 +24,12 @@ public interface CreateStreamCodecs {
 		return new StreamCodec<>() {
 			@Override
 			public C decode(RegistryFriendlyByteBuf buffer) {
-				return reader.apply(buffer.registryAccess(), buffer.readNbt());
+				return reader.apply((HolderLookup.Provider) buffer.registries(), buffer.readNbt());
 			}
 
 			@Override
 			public void encode(RegistryFriendlyByteBuf buffer, C value) {
-				buffer.writeNbt(writer.apply(value, buffer.registryAccess()));
+				buffer.writeNbt(writer.apply(value, (HolderLookup.Provider) buffer.registries()));
 			}
 		};
 	}

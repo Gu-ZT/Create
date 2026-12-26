@@ -4,7 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
+
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.logistics.AddressEditBox;
 import com.simibubi.create.content.logistics.BigItemStack;
@@ -19,14 +20,15 @@ import com.simibubi.create.foundation.utility.CreateLang;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.createmod.catnip.platform.CatnipServices;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<RedstoneRequesterMenu> {
 
@@ -54,7 +56,7 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 		super.containerTick();
 		addressBox.tick();
 		for (int i = 0; i < amounts.size(); i++)
-			if (menu.ghostInventory.getStackInSlot(i)
+			if (ItemUtil.getStack(menu.ghostInventory, i)
 				.isEmpty())
 				amounts.set(i, 1);
 	}
@@ -66,8 +68,8 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 		setWindowSize(bgWidth, bgHeight + AllGuiTextures.PLAYER_INVENTORY.getHeight());
 		super.init();
 		clearWidgets();
-		int x = getGuiLeft();
-		int y = getGuiTop();
+		int x = getLeftPos();
+		int y = getTopPos();
 
 		if (addressBox == null) {
 			addressBox = new AddressEditBox(this, new NoShadowFontWrapper(font), x + 55, y + 68, 110, 10, false);
@@ -104,9 +106,9 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 	}
 
 	@Override
-	protected void renderBg(GuiGraphics pGuiGraphics, float pPartialTick, int pMouseX, int pMouseY) {
-		int x = getGuiLeft();
-		int y = getGuiTop();
+	protected void renderBg(GuiGraphicsExtractor pGuiGraphics, float pPartialTick, int pMouseX, int pMouseY) {
+		int x = getLeftPos();
+		int y = getTopPos();
 		AllGuiTextures.REDSTONE_REQUESTER.render(pGuiGraphics, x + 3, y);
 		renderPlayerInventory(pGuiGraphics, x - 3, y + 124);
 
@@ -114,36 +116,58 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 		Component title = CreateLang.text(stack.getHoverName()
 			.getString())
 			.component();
-		pGuiGraphics.drawString(font, title, x + 117 - font.width(title) / 2, y + 4, 0x3D3C48, false);
+		pGuiGraphics.text(font, title, x + 117 - font.width(title) / 2, y + 4, 0xFF3D3C48, false);
 
 		GuiGameElement.of(stack)
 			.scale(3)
-			.render(pGuiGraphics, x + 245, y + 80);
+			.at(x + 245, y + 80)
+			.render(pGuiGraphics);
 	}
 
 	@Override
-	protected void renderForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		super.renderForeground(graphics, mouseX, mouseY, partialTicks);
-		int x = getGuiLeft();
-		int y = getGuiTop();
+		int x = getLeftPos();
+		int y = getTopPos();
 
 		for (int i = 0; i < amounts.size(); i++) {
 			int inputX = x + 27 + i * 20;
 			int inputY = y + 28;
-			ItemStack itemStack = menu.ghostInventory.getStackInSlot(i);
+			ItemStack itemStack = ItemUtil.getStack(menu.ghostInventory, i);
 			if (itemStack.isEmpty())
 				continue;
-			PoseStack ms = graphics.pose();
-			ms.pushPose();
-			ms.translate(0, 0, 100);
-			graphics.renderItemDecorations(font, itemStack, inputX, inputY, "" + amounts.get(i));
-			ms.popPose();
+			Matrix3x2fStack ms = graphics.pose();
+			ms.pushMatrix();
+			graphics.itemDecorations(font, itemStack, inputX, inputY, "" + amounts.get(i));
+			ms.popMatrix();
+		}
+
+		Slot hoveredSlot = getRawHoveredSlot();
+		if (hoveredSlot instanceof ResourceHandlerSlot && hoveredSlot.hasItem()) {
+			int slotIndex = hoveredSlot.getSlotIndex();
+			if (slotIndex < amounts.size()) {
+				ItemStack pStack = hoveredSlot.getItem();
+				graphics.setComponentTooltipForNextFrame(font, List.of(
+					CreateLang.translate("gui.factory_panel.send_item", CreateLang.itemName(pStack)
+						.add(CreateLang.text(" x" + amounts.get(slotIndex))))
+						.color(ScrollInput.HEADER_RGB)
+						.component(),
+					CreateLang.translate("gui.factory_panel.scroll_to_change_amount")
+						.style(ChatFormatting.DARK_GRAY)
+						.style(ChatFormatting.ITALIC)
+						.component(),
+					CreateLang.translate("gui.scrollInput.shiftScrollsFaster")
+						.style(ChatFormatting.DARK_GRAY)
+						.style(ChatFormatting.ITALIC)
+						.component()),
+					mouseX, mouseY);
+			}
 		}
 
 		if (addressBox.isHovered() && !addressBox.isFocused()) {
 			if (addressBox.getValue()
 				.isBlank())
-				graphics.renderComponentTooltip(font,
+				graphics.setComponentTooltipForNextFrame(font,
 					List.of(CreateLang.translate("gui.redstone_requester.requester_address")
 						.color(ScrollInput.HEADER_RGB)
 						.component(),
@@ -159,7 +183,7 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 							.component()),
 					mouseX, mouseY);
 			else
-				graphics.renderComponentTooltip(font,
+				graphics.setComponentTooltipForNextFrame(font,
 					List.of(CreateLang.translate("gui.redstone_requester.requester_address_given")
 						.color(ScrollInput.HEADER_RGB)
 						.component(),
@@ -172,8 +196,8 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		int x = getGuiLeft();
-		int y = getGuiTop();
+		int x = getLeftPos();
+		int y = getTopPos();
 
 		if (addressBox.mouseScrolled(mouseX, mouseY, scrollX, scrollY))
 			return true;
@@ -182,40 +206,16 @@ public class RedstoneRequesterScreen extends AbstractSimiContainerScreen<Redston
 			int inputX = x + 27 + i * 20;
 			int inputY = y + 28;
 			if (mouseX >= inputX && mouseX < inputX + 16 && mouseY >= inputY && mouseY < inputY + 16) {
-				ItemStack itemStack = menu.ghostInventory.getStackInSlot(i);
+				ItemStack itemStack = ItemUtil.getStack(menu.ghostInventory, i);
 				if (itemStack.isEmpty())
 					return true;
 				amounts.set(i,
-					Mth.clamp((int) (amounts.get(i) + Math.signum(scrollY) * (hasShiftDown() ? 10 : 1)), 1, 256));
+					Math.clamp((int) (amounts.get(i) + Math.signum(scrollY) * (minecraft.hasShiftDown() ? 10 : 1)), 1, 256));
 				return true;
 			}
 		}
 
 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
-	}
-
-	@Override
-	protected List<Component> getTooltipFromContainerItem(ItemStack pStack) {
-		List<Component> tooltip = super.getTooltipFromContainerItem(pStack);
-		if (!(hoveredSlot instanceof SlotItemHandler))
-			return tooltip;
-
-		int slotIndex = this.hoveredSlot.getSlotIndex();
-		if (slotIndex >= amounts.size())
-			return tooltip;
-
-		return List.of(CreateLang.translate("gui.factory_panel.send_item", CreateLang.itemName(pStack)
-			.add(CreateLang.text(" x" + amounts.get(slotIndex))))
-			.color(ScrollInput.HEADER_RGB)
-			.component(),
-			CreateLang.translate("gui.factory_panel.scroll_to_change_amount")
-				.style(ChatFormatting.DARK_GRAY)
-				.style(ChatFormatting.ITALIC)
-				.component(),
-			CreateLang.translate("gui.scrollInput.shiftScrollsFaster")
-				.style(ChatFormatting.DARK_GRAY)
-				.style(ChatFormatting.ITALIC)
-				.component());
 	}
 
 	@Override

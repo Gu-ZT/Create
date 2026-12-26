@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.content.equipment.blueprint.BlueprintEntity.BlueprintCraftingInventory;
 import com.simibubi.create.content.equipment.blueprint.BlueprintEntity.BlueprintSection;
@@ -27,12 +26,10 @@ import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.data.Pair;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.LayeredDraw;
-import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.Item;
@@ -48,13 +45,13 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.HitResult.Type;
 
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.client.gui.HudLayer;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 // TODO - Split up into specific overlays
 public class BlueprintOverlayRenderer {
 
-	public static final LayeredDraw.Layer OVERLAY = BlueprintOverlayRenderer::renderOverlay;
+	public static final HudLayer OVERLAY = BlueprintOverlayRenderer::renderOverlay;
 
 	static boolean active;
 	static boolean empty;
@@ -77,7 +74,7 @@ public class BlueprintOverlayRenderer {
 		noOutput = false;
 		shopContext = null;
 
-		if (mc.gameMode.getPlayerMode() == GameType.SPECTATOR)
+		if (mc.gameMode == null || mc.gameMode.getPlayerMode() == GameType.SPECTATOR)
 			return;
 
 		HitResult mouseOver = mc.hitResult;
@@ -173,7 +170,7 @@ public class BlueprintOverlayRenderer {
 
 	private static boolean canAfford(Player player, BigItemStack entry) {
 		int itemsPresent = 0;
-		for (int i = 0; i < player.getInventory().items.size(); i++) {
+		for (int i = 0; i < player.getInventory().getNonEquipmentItems().size(); i++) {
 			ItemStack item = player.getInventory()
 				.getItem(i);
 			if (item.isEmpty() || !ItemStack.isSameItemSameComponents(item, entry.stack))
@@ -192,13 +189,32 @@ public class BlueprintOverlayRenderer {
 		shopContext = null;
 	}
 
+	private static void addStacked(List<ItemStack> target, ItemStack toAdd) {
+		if (toAdd.isEmpty())
+			return;
+		ItemStack remaining = toAdd.copy();
+		for (ItemStack existing : target) {
+			if (!ItemStack.isSameItemSameComponents(existing, remaining))
+				continue;
+			int space = existing.getMaxStackSize() - existing.getCount();
+			if (space <= 0)
+				continue;
+			int toMove = Math.min(space, remaining.getCount());
+			existing.grow(toMove);
+			remaining.shrink(toMove);
+			if (remaining.isEmpty())
+				return;
+		}
+		if (!remaining.isEmpty() && target.size() < 64)
+			target.add(remaining);
+	}
+
 	public static void rebuild(BlueprintSection sectionAt, boolean sneak) {
 		cachedRenderedFilters.clear();
-		ItemStackHandler items = sectionAt.getItems();
+		ItemStacksResourceHandler items = sectionAt.getItems();
 		boolean empty = true;
 		for (int i = 0; i < 9; i++) {
-			if (!items.getStackInSlot(i)
-				.isEmpty()) {
+			if (!BlueprintEntity.getSlotStack(items, i).isEmpty()) {
 				empty = false;
 				break;
 			}
@@ -213,19 +229,22 @@ public class BlueprintOverlayRenderer {
 		boolean firstPass = true;
 		boolean success = true;
 		Minecraft mc = Minecraft.getInstance();
-		ItemStackHandler playerInv = new ItemStackHandler(mc.player.getInventory()
-			.getContainerSize());
-		for (int i = 0; i < playerInv.getSlots(); i++)
-			playerInv.setStackInSlot(i, mc.player.getInventory()
+		int invSize = mc.player.getInventory().getContainerSize();
+		ItemStack[] playerInv = new ItemStack[invSize];
+		for (int i = 0; i < invSize; i++)
+			playerInv[i] = mc.player.getInventory()
 				.getItem(i)
-				.copy());
+				.copy();
 
 		int amountCrafted = 0;
 		Optional<RecipeHolder<CraftingRecipe>> recipe = Optional.empty();
+		ServerLevel localServerLevel = mc.getSingleplayerServer() != null
+			? mc.getSingleplayerServer().getLevel(mc.level.dimension())
+			: null;
 		Map<Integer, ItemStack> craftingGrid = new HashMap<>();
 		ingredients.clear();
-		ItemStackHandler missingItems = new ItemStackHandler(64);
-		ItemStackHandler availableItems = new ItemStackHandler(64);
+		List<ItemStack> missingItems = new ArrayList<>();
+		List<ItemStack> availableItems = new ArrayList<>();
 		List<ItemStack> newlyAdded = new ArrayList<>();
 		List<ItemStack> newlyMissing = new ArrayList<>();
 		boolean invalid = false;
@@ -237,16 +256,16 @@ public class BlueprintOverlayRenderer {
 
 			Search:
 			for (int i = 0; i < 9; i++) {
-				FilterItemStack requestedItem = FilterItemStack.of(items.getStackInSlot(i));
+				FilterItemStack requestedItem = FilterItemStack.of(BlueprintEntity.getSlotStack(items, i));
 				if (requestedItem.isEmpty()) {
 					craftingGrid.put(i, ItemStack.EMPTY);
 					continue;
 				}
 
-				for (int slot = 0; slot < playerInv.getSlots(); slot++) {
-					if (!requestedItem.test(mc.level, playerInv.getStackInSlot(slot)))
+				for (int slot = 0; slot < playerInv.length; slot++) {
+					if (playerInv[slot].isEmpty() || !requestedItem.test(mc.level, playerInv[slot]))
 						continue;
-					ItemStack currentItem = playerInv.extractItem(slot, 1, false);
+					ItemStack currentItem = playerInv[slot].split(1);
 					craftingGrid.put(i, currentItem);
 					newlyAdded.add(currentItem);
 					continue Search;
@@ -257,17 +276,22 @@ public class BlueprintOverlayRenderer {
 			}
 
 			if (success) {
-				CraftingContainer craftingInventory = new BlueprintCraftingInventory(craftingGrid);
-				if (!recipe.isPresent())
-					recipe = mc.level.getRecipeManager()
-						.getRecipeFor(RecipeType.CRAFTING, craftingInventory.asCraftInput(), mc.level);
-				ItemStack resultFromRecipe = recipe.filter(r -> r.value().matches(craftingInventory.asCraftInput(), mc.level))
-					.map(r -> r.value().assemble(craftingInventory.asCraftInput(), mc.level.registryAccess()))
-					.orElse(ItemStack.EMPTY);
+				ItemStack resultFromRecipe;
+				if (localServerLevel != null) {
+					CraftingContainer craftingInventory = new BlueprintCraftingInventory(craftingGrid);
+					if (!recipe.isPresent())
+						recipe = localServerLevel.recipeAccess()
+							.getRecipeFor(RecipeType.CRAFTING, craftingInventory.asCraftInput(), localServerLevel);
+					resultFromRecipe = recipe.filter(r -> r.value().matches(craftingInventory.asCraftInput(), localServerLevel))
+						.map(r -> r.value().assemble(craftingInventory.asCraftInput()))
+						.orElse(ItemStack.EMPTY);
+					if (resultFromRecipe.isEmpty() && !recipe.isPresent())
+						invalid = true;
+				} else {
+					resultFromRecipe = BlueprintEntity.getSlotStack(items, 9).copy();
+				}
 
 				if (resultFromRecipe.isEmpty()) {
-					if (!recipe.isPresent())
-						invalid = true;
 					success = false;
 				} else if (resultFromRecipe.getCount() + amountCrafted > 64) {
 					success = false;
@@ -284,15 +308,15 @@ public class BlueprintOverlayRenderer {
 			}
 
 			if (success || firstPass) {
-				newlyAdded.forEach(s -> ItemHandlerHelper.insertItemStacked(availableItems, s, false));
-				newlyMissing.forEach(s -> ItemHandlerHelper.insertItemStacked(missingItems, s, false));
+				newlyAdded.forEach(s -> addStacked(availableItems, s));
+				newlyMissing.forEach(s -> addStacked(missingItems, s));
 			}
 
 			if (!success) {
 				if (firstPass) {
 					results.clear();
 					if (!invalid)
-						results.add(items.getStackInSlot(9));
+						results.add(BlueprintEntity.getSlotStack(items, 9));
 					resultCraftable = false;
 				}
 				break;
@@ -303,23 +327,23 @@ public class BlueprintOverlayRenderer {
 
 		} while (success);
 
-		for (int i = 0; i < 9; i++) {
-			ItemStack available = availableItems.getStackInSlot(i);
+		for (int i = 0; i < Math.min(9, availableItems.size()); i++) {
+			ItemStack available = availableItems.get(i);
 			if (available.isEmpty())
 				continue;
 			ingredients.add(Pair.of(available, true));
 		}
-		for (int i = 0; i < 9; i++) {
-			ItemStack missing = missingItems.getStackInSlot(i);
+		for (int i = 0; i < Math.min(9, missingItems.size()); i++) {
+			ItemStack missing = missingItems.get(i);
 			if (missing.isEmpty())
 				continue;
 			ingredients.add(Pair.of(missing, false));
 		}
 	}
 
-	public static void renderOverlay(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+	public static void renderOverlay(GuiGraphicsExtractor guiGraphics) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui || mc.screen != null)
+		if (mc.gui.hud.isHidden() || mc.gui.screen() != null)
 			return;
 
 		if (!active || empty)
@@ -340,20 +364,18 @@ public class BlueprintOverlayRenderer {
 		int y = guiGraphics.guiHeight() - 100;
 
 		if (shopContext != null) {
-			TooltipRenderUtil.renderTooltipBackground(guiGraphics, x - 2, y + 1, w + 4, 19, 0, 0x55_000000, 0x55_000000, 0,
-				0);
+			guiGraphics.fill(x - 2, y + 1, x + w + 2, y + 20, 0x55_000000);
 
 			AllGuiTextures.TRADE_OVERLAY.render(guiGraphics, guiGraphics.guiWidth() / 2 - 48, y - 19);
 			if (shopContext.purchases() > 0) {
-				guiGraphics.renderItem(AllItems.SHOPPING_LIST.asStack(), guiGraphics.guiWidth() / 2 + 20, y - 20);
-				guiGraphics.drawString(mc.font, Component.literal("x" + shopContext.purchases()), guiGraphics.guiWidth() / 2 + 20 + 16,
+				guiGraphics.item(AllItems.SHOPPING_LIST.asStack(), guiGraphics.guiWidth() / 2 + 20, y - 20);
+				guiGraphics.text(mc.font, Component.literal("x" + shopContext.purchases()), guiGraphics.guiWidth() / 2 + 20 + 16,
 					y - 20 + 4, 0xff_eeeeee, true);
 			}
 		}
 
 		// Ingredients
 		for (Pair<ItemStack, Boolean> pair : ingredients) {
-			RenderSystem.enableBlend();
 			(pair.getSecond() ? AllGuiTextures.HOTSLOT_ACTIVE : AllGuiTextures.HOTSLOT).render(guiGraphics, x, y);
 			ItemStack itemStack = pair.getFirst();
 			String count = shopContext != null && !shopContext.checkout() || pair.getSecond() ? null
@@ -367,7 +389,6 @@ public class BlueprintOverlayRenderer {
 
 		// Arrow
 		x += 5;
-		RenderSystem.enableBlend();
 		if (invalidShop)
 			AllGuiTextures.HOTSLOT_ARROW_BAD.render(guiGraphics, x, y + 4);
 		else
@@ -403,19 +424,17 @@ public class BlueprintOverlayRenderer {
 						cycle++;
 						continue;
 					}
-					if ((mc.gui.getGuiTicks() / 40) % cycle != i)
+					if ((mc.gui.hud.getGuiTicks() / 40) % cycle != i)
 						continue;
-					guiGraphics.renderComponentTooltip(mc.gui.getFont(), tooltipLines, mc.getWindow()
+					guiGraphics.setComponentTooltipForNextFrame(mc.font, tooltipLines, mc.getWindow()
 							.getGuiScaledWidth(),
 						mc.getWindow()
 							.getGuiScaledHeight());
 				}
 		}
-
-		RenderSystem.disableBlend();
 	}
 
-	public static void drawItemStack(GuiGraphics graphics, Minecraft mc, int x, int y, ItemStack itemStack,
+	public static void drawItemStack(GuiGraphicsExtractor graphics, Minecraft mc, int x, int y, ItemStack itemStack,
 									 String count) {
 		if (itemStack.getItem() instanceof FilterItem) {
 			int step = AnimationTickHolder.getTicks(mc.level) / 10;
@@ -427,7 +446,7 @@ public class BlueprintOverlayRenderer {
 		GuiGameElement.of(itemStack)
 			.at(x + 3, y + 3)
 			.render(graphics);
-		graphics.renderItemDecorations(mc.font, itemStack, x + 3, y + 3, count);
+		graphics.itemDecorations(mc.font, itemStack, x + 3, y + 3, count);
 	}
 
 	private static ItemStack[] getItemsMatchingFilter(ItemStack filter) {

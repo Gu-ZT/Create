@@ -1,18 +1,17 @@
 package com.simibubi.create.content.kinetics.simpleRelays;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
-import com.simibubi.create.content.kinetics.base.KineticBlockEntityVisual;
 
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,31 +26,31 @@ public class BracketedKineticBlockEntityRenderer extends KineticBlockEntityRende
 
 	@Override
 	protected void renderSafe(BracketedKineticBlockEntity be, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
 
 		if (!AllBlocks.LARGE_COGWHEEL.has(be.getBlockState())) {
-			super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+			super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 			return;
 		}
 
 		// Large cogs sometimes have to offset their teeth by 11.25 degrees in order to
 		// mesh properly
 
-		VertexConsumer vc = buffer.getBuffer(RenderType.solid());
+		RenderType solid = RenderTypes.solidMovingBlock();
 		Axis axis = getRotationAxisOf(be);
 		Direction facing = Direction.fromAxisAndDirection(axis, AxisDirection.POSITIVE);
 		renderRotatingBuffer(be,
 			CachedBuffers.partialFacingVertical(AllPartialModels.SHAFTLESS_LARGE_COGWHEEL, be.getBlockState(), facing),
-			ms, vc, light);
+			ms, collector, solid, light);
 
 		float angle = getAngleForLargeCogShaft(be, axis);
 		SuperByteBuffer shaft =
 			CachedBuffers.partialFacingVertical(AllPartialModels.COGWHEEL_SHAFT, be.getBlockState(), facing);
 		kineticRotationTransform(shaft, be, axis, angle, light);
-		shaft.renderInto(ms, vc);
+		shaft.submitInto(ms, collector, solid);
 
 	}
 
@@ -64,11 +63,18 @@ public class BracketedKineticBlockEntityRenderer extends KineticBlockEntityRende
 	}
 
 	public static float getShaftAngleOffset(Axis axis, BlockPos pos) {
-		if (KineticBlockEntityVisual.shouldOffset(axis, pos)) {
+		if (shouldOffset(axis, pos)) {
 			return 22.5f;
 		} else {
 			return 0;
 		}
+	}
+
+	private static boolean shouldOffset(Axis axis, BlockPos pos) {
+		int x = (axis == Axis.X) ? 0 : pos.getX();
+		int y = (axis == Axis.Y) ? 0 : pos.getY();
+		int z = (axis == Axis.Z) ? 0 : pos.getZ();
+		return ((x + y + z) % 2) == 0;
 	}
 
 }

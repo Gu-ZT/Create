@@ -20,11 +20,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry.FluidInteraction;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry.HasFluidInteraction;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry.InteractionInformation;
-import net.neoforged.neoforge.fluids.FluidType;
 
 public class CobbleGenOptimisation {
 
@@ -48,25 +48,30 @@ public class CobbleGenOptimisation {
 	}
 
 	public static BlockState determineOutput(ServerLevel level, BlockPos pos, CobbleGenBlockConfiguration config) {
-		Map<FluidType, List<InteractionInformation>> interactions = FluidInteractionRegistryAccessor.getInteractions();
-		Map<FluidType, Pair<Direction, FluidState>> presentFluidTypes = new HashMap<>();
+		Map<Fluid, List<InteractionInformation>> interactions = FluidInteractionRegistryAccessor.getInteractions();
+		Map<Fluid, Pair<Direction, FluidState>> presentFluids = new HashMap<>();
 
 		for (int i = 0; i < Iterate.directions.length; i++) {
 			if (config.statesAroundDrill.size() <= i)
 				break;
 			FluidState fluidState = config.statesAroundDrill.get(i)
 				.getFluidState();
-			FluidType fluidType = fluidState.getFluidType();
-			if (!fluidType.isAir() && interactions.get(fluidType) != null)
-				presentFluidTypes.put(fluidType, Pair.of(Iterate.directions[i], fluidState));
+			if (fluidState.isEmpty())
+				continue;
+			Fluid fluid = fluidState.getType();
+			Fluid stillFluid = FluidHelper.convertToStill(fluid);
+			if (interactions.get(fluid) != null)
+				presentFluids.put(fluid, Pair.of(Iterate.directions[i], fluidState));
+			else if (stillFluid != fluid && interactions.get(stillFluid) != null)
+				presentFluids.put(stillFluid, Pair.of(Iterate.directions[i], fluidState));
 		}
 
 		FluidInteraction interaction = null;
 		Pair<Direction, FluidState> affected = null;
 
-		Search: for (Entry<FluidType, Pair<Direction, FluidState>> type : presentFluidTypes.entrySet()) {
-			List<InteractionInformation> list = interactions.get(type.getKey());
-			FluidState state = FluidHelper.convertToFlowing(type.getValue()
+		Search: for (Entry<Fluid, Pair<Direction, FluidState>> entry : presentFluids.entrySet()) {
+			List<InteractionInformation> list = interactions.get(entry.getKey());
+			FluidState state = FluidHelper.convertToFlowing(entry.getValue()
 				.getSecond()
 				.getType())
 				.defaultFluidState();
@@ -75,7 +80,7 @@ public class CobbleGenOptimisation {
 				continue;
 			for (Direction d : Iterate.horizontalDirections) {
 				for (InteractionInformation information : list) {
-					if (d == type.getValue()
+					if (d == entry.getValue()
 						.getFirst())
 						continue;
 					BlockPos relative = pos.relative(d);

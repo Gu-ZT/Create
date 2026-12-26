@@ -5,19 +5,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllTags.AllEntityTags;
 
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
-import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.random.WeightedEntry.Wrapper;
+import net.minecraft.util.Prediction;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.util.random.Weighted;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
@@ -33,10 +34,8 @@ import net.minecraft.world.level.SpawnData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.Vec3;
-
-@MethodsReturnNonnullByDefault
-@ParametersAreNonnullByDefault
 public class BlazeBurnerBlockItem extends BlockItem {
 
 	private final boolean capturedBlaze;
@@ -62,8 +61,10 @@ public class BlazeBurnerBlockItem extends BlockItem {
 	}
 
 	@Override
-	public String getDescriptionId() {
-		return hasCapturedBlaze() ? super.getDescriptionId() : "item.create." + RegisteredObjectsHelper.getKeyOrThrow(this).getPath();
+	public Component getName(ItemStack stack) {
+		return hasCapturedBlaze()
+			? super.getName(stack)
+			: Component.translatable("item.create." + RegisteredObjectsHelper.getKeyOrThrow(this).getPath());
 	}
 
 	@Override
@@ -83,21 +84,23 @@ public class BlazeBurnerBlockItem extends BlockItem {
 
 		List<SpawnData> possibleSpawns = spawner.spawnPotentials.unwrap()
 			.stream()
-			.map(Wrapper::data)
+			.map(Weighted::value)
 			.toList();
 
-		if (possibleSpawns.isEmpty()) {
+		if (possibleSpawns.isEmpty() && spawner.nextSpawnData != null) {
 			possibleSpawns = new ArrayList<>();
 			possibleSpawns.add(spawner.nextSpawnData);
 		}
 
 		for (SpawnData e : possibleSpawns) {
-			Optional<EntityType<?>> optionalEntity = EntityType.by(e.entityToSpawn());
+			Optional<EntityType<?>> optionalEntity = EntityType.by(
+				TagValueInput.create(ProblemReporter.DISCARDING, world.registryAccess(), e.entityToSpawn())
+			);
 			if (optionalEntity.isEmpty() || !AllEntityTags.BLAZE_BURNER_CAPTURABLE.matches(optionalEntity.get()))
 				continue;
 
 			spawnCaptureEffects(world, VecHelper.getCenterOf(pos));
-			if (world.isClientSide || player == null)
+			if (world.isClientSide() || player == null)
 				return InteractionResult.SUCCESS;
 
 			giveBurnerItemTo(player, context.getItemInHand(), context.getHand());
@@ -117,7 +120,7 @@ public class BlazeBurnerBlockItem extends BlockItem {
 
 		Level world = player.level();
 		spawnCaptureEffects(world, entity.position());
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return InteractionResult.FAIL;
 
 		giveBurnerItemTo(player, heldItem, hand);
@@ -134,13 +137,13 @@ public class BlazeBurnerBlockItem extends BlockItem {
 			return;
 		}
 		player.getInventory()
-			.placeItemBackInInventory(filled);
+			.placeItemBackInInventory(filled, Prediction.SERVER_ONLY);
 	}
 
 	private void spawnCaptureEffects(Level world, Vec3 vec) {
-		if (world.isClientSide) {
+		if (world.isClientSide()) {
 			for (int i = 0; i < 40; i++) {
-				Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, world.random, .125f);
+				Vec3 motion = VecHelper.offsetRandomly(Vec3.ZERO, world.getRandom(), .125f);
 				world.addParticle(ParticleTypes.FLAME, vec.x, vec.y, vec.z, motion.x, motion.y, motion.z);
 				Vec3 circle = motion.multiply(1, 0, 1)
 					.normalize()

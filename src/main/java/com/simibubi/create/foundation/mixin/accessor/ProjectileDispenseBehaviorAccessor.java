@@ -1,16 +1,11 @@
 package com.simibubi.create.foundation.mixin.accessor;
 
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.gen.Accessor;
 
-import net.minecraft.core.dispenser.ProjectileDispenseBehavior;
-import net.minecraft.world.item.ProjectileItem;
+import net.minecraft.core.dispenser.ShootProjectileDispenseBehavior;
 
-@Mixin(ProjectileDispenseBehavior.class)
+// MC 26.4.1: ProjectileDispenseBehavior was replaced by ShootProjectileDispenseBehavior (a public record).
+// Retained as a safe no-op placeholder pending removal from create.mixins.json.
+@Mixin(ShootProjectileDispenseBehavior.class)
 public interface ProjectileDispenseBehaviorAccessor {
-	@Accessor("projectileItem")
-	ProjectileItem create$getProjectileItem();
-
-	@Accessor("dispenseConfig")
-	ProjectileItem.DispenseConfig create$getDispenseConfig();
 }

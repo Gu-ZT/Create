@@ -5,13 +5,13 @@ import java.util.List;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-import net.minecraft.data.models.ItemModelGenerators;
-import net.minecraft.data.models.ItemModelGenerators.TrimModelData;
+import net.minecraft.client.data.models.ItemModelGenerators;
+import net.minecraft.client.data.models.ItemModelGenerators.TrimMaterialData;
 
 @Mixin(ItemModelGenerators.class)
 public interface ItemModelGeneratorsAccessor {
-	@Accessor("GENERATED_TRIM_MODELS")
-	static List<TrimModelData> create$getGENERATED_TRIM_MODELS() {
+	@Accessor("TRIM_MATERIAL_MODELS")
+	static List<TrimMaterialData> create$getGENERATED_TRIM_MODELS() {
 		throw new AssertionError();
 	}
 }

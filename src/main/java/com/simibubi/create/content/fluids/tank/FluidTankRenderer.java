@@ -1,37 +1,36 @@
 package com.simibubi.create.content.fluids.tank;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
+import com.simibubi.create.foundation.fluid.SmartFluidTank;
 
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.platform.NeoForgeCatnipServices;
 import net.createmod.catnip.render.CachedBuffers;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 
 public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEntity> {
 
 	public FluidTankRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(FluidTankBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(FluidTankBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		if (!be.isController())
 			return;
 		if (!be.window) {
 			if (be.boiler.isActive())
-				renderAsBoiler(be, partialTicks, ms, buffer, light, overlay);
+				renderAsBoiler(be, partialTicks, ms, collector, light, overlay);
 			return;
 		}
 
@@ -47,17 +46,15 @@ public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEnt
 		float level = fluidLevel.getValue(partialTicks);
 		if (level < 1 / (512f * totalHeight))
 			return;
-		float clampedLevel = Mth.clamp(level * totalHeight, 0, totalHeight);
+		float clampedLevel = Math.clamp(level * totalHeight, 0, totalHeight);
 
-		FluidTank tank = be.tankInventory;
+		SmartFluidTank tank = be.tankInventory;
 		FluidStack fluidStack = tank.getFluid();
 
 		if (fluidStack.isEmpty())
 			return;
 
-		boolean top = fluidStack.getFluid()
-			.getFluidType()
-			.isLighterThanAir();
+		boolean top = false;
 
 		float xMin = tankHullWidth;
 		float xMax = xMin + be.width - 2 * tankHullWidth;
@@ -74,15 +71,15 @@ public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEnt
 
 		ms.pushPose();
 		ms.translate(0, clampedLevel - totalHeight, 0);
-		NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, buffer,
+		NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, collector,
 			ms, light, false, true);
 		ms.popPose();
 	}
 
-	protected void renderAsBoiler(FluidTankBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderAsBoiler(FluidTankBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		BlockState blockState = be.getBlockState();
-		VertexConsumer vb = buffer.getBuffer(RenderType.cutout());
+		RenderType cutout = RenderTypes.cutoutMovingBlock();
 		ms.pushPose();
 		var msr = TransformStack.of(ms);
 		msr.translate(be.width / 2f, 0.5, be.width / 2f);
@@ -101,7 +98,7 @@ public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEnt
 				.uncenter()
 				.translate(be.width / 2f - 6 / 16f, 0, 0)
 				.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, cutout);
 			CachedBuffers.partial(AllPartialModels.BOILER_GAUGE_DIAL, blockState)
 				.rotateYDegrees(yRot)
 				.uncenter()
@@ -110,7 +107,7 @@ public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEnt
 				.rotateXDegrees(-145 * progress + 90)
 				.translate(0, -dialPivotY, -dialPivotZ)
 				.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, cutout);
 			ms.popPose();
 		}
 
@@ -118,8 +115,8 @@ public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEnt
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(FluidTankBlockEntity be) {
-		return be.isController();
+	public boolean shouldRenderOffScreen() {
+		return true;
 	}
 
 }

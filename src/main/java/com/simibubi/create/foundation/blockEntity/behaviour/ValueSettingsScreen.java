@@ -3,10 +3,9 @@ package com.simibubi.create.foundation.blockEntity.behaviour;
 import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLMouse;
 
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.simibubi.create.AllKeys;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsBehaviour.ValueSettings;
@@ -20,7 +19,9 @@ import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.gui.UIRenderHelper;
 import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.catnip.animation.AnimationTickHolder;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -81,14 +82,14 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 	private void setCursor(Vec2 coordinateOfValue) {
 		double guiScale = minecraft.getWindow()
 			.getGuiScale();
-		GLFW.glfwSetCursorPos(minecraft.getWindow()
-			.getWindow(), coordinateOfValue.x * guiScale, coordinateOfValue.y * guiScale);
+		SDLMouse.SDL_WarpMouseInWindow(minecraft.getWindow()
+			.handle(), (float) (coordinateOfValue.x * guiScale), (float) (coordinateOfValue.y * guiScale));
 	}
 
 	public ValueSettings getClosestCoordinate(int mouseX, int mouseY) {
 		int row = 0;
 		int column = 0;
-		boolean milestonesOnly = hasShiftDown();
+		boolean milestonesOnly = minecraft.hasShiftDown();
 
 		double bestDiff = Double.MAX_VALUE;
 		for (; row < board.rows()
@@ -131,7 +132,7 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		int x = guiLeft;
 		int y = guiTop;
 		int milestoneCount = board.maxValue() / board.milestoneInterval() + 1;
@@ -140,7 +141,7 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 		Component title = board.title();
         Component tip =
 			CreateLang.translateDirect("gui.value_settings.release_to_confirm", Component.keybind("key.use"));
-		double fadeIn = Math.pow(Mth.clamp((ticksOpen + partialTicks) / 4.0, 0, 1), 1);
+		double fadeIn = Math.pow(Math.clamp((ticksOpen + partialTicks) / 4.0, 0, 1), 1);
 
 		int fattestLabel = Math.max(font.width(tip), font.width(title));
 		if (iconMode)
@@ -164,8 +165,8 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 
 		if (fadeInWidth > fattestLabel) {
 			int textX = x - 11 - fatTipOffset + bgWidth / 2;
-			graphics.drawString(font, title, textX - font.width(title) / 2, y - 14, 0xdddddd, false);
-			graphics.drawString(font, tip, textX - font.width(tip) / 2, y + windowHeight + additionalHeight - 27,
+			graphics.text(font, title, textX - font.width(title) / 2, y - 14, 0xdddddd, false);
+			graphics.text(font, tip, textX - font.width(tip) / 2, y + windowHeight + additionalHeight - 27,
 				0xdddddd, false);
 		}
 
@@ -185,7 +186,7 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 					UIRenderHelper.drawCropped(graphics, valueBarX + w, y + 1,
 						Math.min(AllGuiTextures.VALUE_SETTINGS_BAR.getWidth() - 1, valueBarWidth - w), 8, zLevel,
 						AllGuiTextures.VALUE_SETTINGS_BAR);
-				graphics.drawString(font, component, x, y + 1, 0x442000, false);
+				graphics.text(font, component, x, y + 1, 0x442000, false);
 			}
 
 			int milestoneX = valueBarX;
@@ -215,7 +216,7 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 				float pitch = (closest.value()) / (float) (board.maxValue());
 				pitch = Mth.lerp(pitch, 1.15f, 1.5f);
 				minecraft.getSoundManager()
-					.play(SimpleSoundInstance.forUI(AllSoundEvents.SCROLL_VALUE.getMainEvent(), pitch, 0.25F));
+					.play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(AllSoundEvents.SCROLL_VALUE.getMainEvent()), pitch, 0.25F));
 				ScrollValueHandler.wrenchCog.bump(3, -(closest.value() - lastHovered.value()) * 10);
 				soundCoolDown = 1;
 			}
@@ -236,11 +237,9 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 
 		if (cursorIcon != null) {
 			AllGuiTextures.VALUE_SETTINGS_CURSOR_ICON.render(graphics, cursorX - 2, cursorY - 3);
-			RenderSystem.setShaderColor(0.265625f, 0.125f, 0, 1);
 			cursorIcon.render(graphics, cursorX + 1, cursorY - 1);
-			RenderSystem.setShaderColor(1, 1, 1, 1);
 			if (fadeInWidth > fattestLabel)
-				graphics.drawString(font, cursorText, x - 11 - fatTipOffset + (bgWidth - font.width(cursorText)) / 2,
+				graphics.text(font, cursorText, x - 11 - fatTipOffset + (bgWidth - font.width(cursorText)) / 2,
 					originalY + windowHeight + additionalHeight - 40, 0xFBDC7D, false);
 			return;
 		}
@@ -250,10 +249,10 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 			AllGuiTextures.VALUE_SETTINGS_CURSOR);
 		AllGuiTextures.VALUE_SETTINGS_CURSOR_RIGHT.render(graphics, cursorX + cursorWidth, cursorY);
 
-		graphics.drawString(font, cursorText, cursorX + 2, cursorY + 3, 0x442000, false);
+		graphics.text(font, cursorText, cursorX + 2, cursorY + 3, 0x442000, false);
 	}
 
-	protected void renderBrassFrame(GuiGraphics graphics, int x, int y, int w, int h) {
+	protected void renderBrassFrame(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
 		AllGuiTextures.BRASS_FRAME_TL.render(graphics, x, y);
 		AllGuiTextures.BRASS_FRAME_TR.render(graphics, x + w - 4, y);
 		AllGuiTextures.BRASS_FRAME_BL.render(graphics, x, y + h - 4);
@@ -274,7 +273,7 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	public void renderBackground(@NotNull GuiGraphics graphics, int pMouseX, int pMouseY, float pPartialTick) {
+	public void extractBackground(@NotNull GuiGraphicsExtractor graphics) {
 		int a = ((int) (0x50 * Math.min(1, (ticksOpen + AnimationTickHolder.getPartialTicks()) / 20f))) << 24;
 		graphics.fillGradient(0, 0, this.width, this.height, 0x101010 | a, 0x101010 | a);
 	}
@@ -290,8 +289,8 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 	@Override
 	public boolean mouseScrolled(double pMouseX, double pMouseY, double pScrollX, double pScrollY) {
 		ValueSettings closest = getClosestCoordinate((int) pMouseX, (int) pMouseY);
-		int column = closest.value() + ((int) Math.signum(pScrollY)) * (hasShiftDown() ? board.milestoneInterval() : 1);
-		column = Mth.clamp(column, 0, board.maxValue());
+		int column = closest.value() + ((int) Math.signum(pScrollY)) * (minecraft.hasShiftDown() ? board.milestoneInterval() : 1);
+		column = Math.clamp(column, 0, board.maxValue());
 		if (column == closest.value())
 			return false;
 		setCursor(getCoordinateOfValue(closest.row(), column));
@@ -299,24 +298,24 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	public boolean keyReleased(int pKeyCode, int pScanCode, int pModifiers) {
-		if (minecraft.options.keyUse.matches(pKeyCode, pScanCode)) {
+	public boolean keyReleased(KeyEvent event) {
+		if (minecraft.options.keyUse.matches(event)) {
 			Window window = minecraft.getWindow();
-			double x = minecraft.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth();
-			double y = minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight();
+			double x = minecraft.mouseHandler.getScaledXPos(window);
+			double y = minecraft.mouseHandler.getScaledYPos(window);
 			saveAndClose(x, y);
 			return true;
 		}
-		return super.keyReleased(pKeyCode, pScanCode, pModifiers);
+		return super.keyReleased(event);
 	}
 
 	@Override
-	public boolean mouseReleased(double pMouseX, double pMouseY, int pButton) {
-		if (minecraft.options.keyUse.matchesMouse(pButton)) {
-			saveAndClose(pMouseX, pMouseY);
+	public boolean mouseReleased(MouseButtonEvent event) {
+		if (minecraft.options.keyUse.matchesMouse(event)) {
+			saveAndClose(event.x(), event.y());
 			return true;
 		}
-		return super.mouseReleased(pMouseX, pMouseY, pButton);
+		return super.mouseReleased(event);
 	}
 
 	protected void saveAndClose(double pMouseX, double pMouseY) {

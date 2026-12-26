@@ -1,7 +1,6 @@
 package com.simibubi.create.content.kinetics.steamEngine;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
@@ -11,8 +10,9 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -24,7 +24,7 @@ public class SteamEngineRenderer extends SafeBlockEntityRenderer<SteamEngineBloc
 	public SteamEngineRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(SteamEngineBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(SteamEngineBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
@@ -47,12 +47,12 @@ public class SteamEngineRenderer extends SafeBlockEntityRenderer<SteamEngineBloc
 		float distance = Mth.sqrt(Mth.square(piston - 6 / 16f * Mth.sin(angle)));
 		float angle2 = (float) Math.acos(distance / (14 / 16f)) * (Mth.cos(angle) >= 0 ? 1f : -1f);
 
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
+		RenderType solid = RenderTypes.solidMovingBlock();
 
 		transformed(AllPartialModels.ENGINE_PISTON, blockState, facing, roll90)
 			.translate(0, piston + 20 / 16f, 0)
 			.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solid);
 
 		transformed(AllPartialModels.ENGINE_LINKAGE, blockState, facing, roll90)
 			.center()
@@ -63,7 +63,7 @@ public class SteamEngineRenderer extends SafeBlockEntityRenderer<SteamEngineBloc
 			.rotateX(angle2)
 			.translate(0, -4 / 16f, -8 / 16f)
 			.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solid);
 
 		transformed(AllPartialModels.ENGINE_CONNECTOR, blockState, facing, roll90)
 			.translate(0, 2, 0)
@@ -71,7 +71,7 @@ public class SteamEngineRenderer extends SafeBlockEntityRenderer<SteamEngineBloc
 			.rotateX(-(angle + Mth.HALF_PI))
 			.uncenter()
 			.light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solid);
 	}
 
 	private SuperByteBuffer transformed(PartialModel model, BlockState blockState, Direction facing, boolean roll90) {

@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Direction.AxisDirection;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -35,9 +36,9 @@ public interface IWrenchableWithBracket extends IWrenchable {
 		BlockState blockState = world.getBlockState(pos);
 		if (bracket.isPresent()) {
 			Player player = context.getPlayer();
-			if (!world.isClientSide && !player.isCreative())
-				player.getInventory().placeItemBackInInventory(bracket.get());
-			if (!world.isClientSide && AllBlocks.FLUID_PIPE.has(blockState)) {
+			if (!world.isClientSide() && !player.isCreative())
+				player.getInventory().placeItemBackInInventory(bracket.get(), Prediction.SERVER_ONLY);
+			if (!world.isClientSide() && AllBlocks.FLUID_PIPE.has(blockState)) {
 				Axis preferred = FluidPropagator.getStraightPipeAxis(blockState);
 				Direction preferredDirection =
 					preferred == null ? Direction.UP : Direction.get(AxisDirection.POSITIVE, preferred);

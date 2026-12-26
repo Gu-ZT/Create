@@ -34,8 +34,6 @@ import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -196,7 +194,7 @@ public class CarriageContraption extends Contraption {
 		tag.putBoolean("BackBlazeConductor", blockConductors.getSecond());
 		ListTag list = NBTHelper.writeCompoundList(conductorSeats.entrySet(), e -> {
 			CompoundTag compoundTag = new CompoundTag();
-			compoundTag.put("Pos", NbtUtils.writeBlockPos(e.getKey()));
+			NBTHelper.writeBlockPos(compoundTag, "Pos", e.getKey());
 			compoundTag.putBoolean("Forward", e.getValue()
 				.getFirst());
 			compoundTag.putBoolean("Backward", e.getValue()
@@ -211,14 +209,14 @@ public class CarriageContraption extends Contraption {
 	@Override
 	public void readNBT(Level world, CompoundTag nbt, boolean spawnData) {
 		assemblyDirection = NBTHelper.readEnum(nbt, "AssemblyDirection", Direction.class);
-		forwardControls = nbt.getBoolean("FrontControls");
-		backwardControls = nbt.getBoolean("BackControls");
+		forwardControls = nbt.getBooleanOr("FrontControls", false);
+		backwardControls = nbt.getBooleanOr("BackControls", false);
 		blockConductors =
-			Couple.create(nbt.getBoolean("FrontBlazeConductor"), nbt.getBoolean("BackBlazeConductor"));
+			Couple.create(nbt.getBooleanOr("FrontBlazeConductor", false), nbt.getBooleanOr("BackBlazeConductor", false));
 		conductorSeats.clear();
-		NBTHelper.iterateCompoundList(nbt.getList("ConductorSeats", Tag.TAG_COMPOUND),
+		NBTHelper.iterateCompoundList(nbt.getListOrEmpty("ConductorSeats"),
 			c -> conductorSeats.put(NBTHelper.readBlockPos(c, "Pos"),
-				Couple.create(c.getBoolean("Forward"), c.getBoolean("Backward"))));
+				Couple.create(c.getBooleanOr("Forward", false), c.getBooleanOr("Backward", false))));
 		soundQueue.deserialize(nbt);
 		super.readNBT(world, nbt, spawnData);
 	}
@@ -341,7 +339,7 @@ public class CarriageContraption extends Contraption {
 				if (withinVisible(pos)) {
 					values.put(pos, info.state());
 				} else if (atSeam(pos)) {
-					values.put(pos, Blocks.PURPLE_STAINED_GLASS.defaultBlockState());
+					values.put(pos, Blocks.STAINED_GLASS.purple().defaultBlockState());
 				}
 			});
 			return new RenderedBlocks(pos -> values.getOrDefault(pos, Blocks.AIR.defaultBlockState()), values.keySet());

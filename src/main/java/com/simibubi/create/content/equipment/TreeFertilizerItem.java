@@ -11,6 +11,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.MangrovePropaguleBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,7 +34,7 @@ public class TreeFertilizerItem extends Item {
 				.orElse(false))
 				return InteractionResult.PASS;
 
-			if (context.getLevel().isClientSide) {
+			if (context.getLevel().isClientSide()) {
 				BoneMealItem.addGrowthParticles(context.getLevel(), context.getClickedPos(), 100);
 				return InteractionResult.SUCCESS;
 			}
@@ -49,7 +50,7 @@ public class TreeFertilizerItem extends Item {
 			}
 
 			bonemealableBlock.performBonemeal(world, world.getRandom(), BlockPos.ZERO.above(10),
-					withStage(state, 1));
+					withStage(state, 1), BonemealSource.INTERACTION);
 
 			for (BlockPos pos : world.blocksAdded.keySet()) {
 				BlockPos actualPos = pos.offset(saplingPos).below(10);

@@ -17,12 +17,13 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public abstract class FlowSource {
 
-	private static final ICapabilityProvider<IFluidHandler> EMPTY = null;
+	private static final ICapabilityProvider<ResourceHandler<FluidResource>> EMPTY = null;
 
 	BlockFace location;
 
@@ -31,25 +32,26 @@ public abstract class FlowSource {
 	}
 
 	public FluidStack provideFluid(Predicate<FluidStack> extractionPredicate) {
-		@Nullable ICapabilityProvider<IFluidHandler> tankCache = provideHandler();
+		@Nullable ICapabilityProvider<ResourceHandler<FluidResource>> tankCache = provideHandler();
 		if (tankCache == null)
 			return FluidStack.EMPTY;
-		IFluidHandler tank = tankCache.getCapability();
+		ResourceHandler<FluidResource> tank = tankCache.getCapability();
 		if (tank == null)
 			return FluidStack.EMPTY;
-		FluidStack immediateFluid = tank.drain(1, FluidAction.SIMULATE);
-		if (extractionPredicate.test(immediateFluid))
-			return immediateFluid;
 
-		for (int i = 0; i < tank.getTanks(); i++) {
-			FluidStack contained = tank.getFluidInTank(i);
-			if (contained.isEmpty())
+		for (int i = 0; i < tank.size(); i++) {
+			FluidResource resource = tank.getResource(i);
+			int amount = tank.getAmountAsInt(i);
+			if (resource.isEmpty() || amount <= 0)
 				continue;
+			FluidStack contained = resource.toStack(amount);
 			if (!extractionPredicate.test(contained))
 				continue;
-			FluidStack toExtract = contained.copy();
-			toExtract.setAmount(1);
-			return tank.drain(toExtract, FluidAction.SIMULATE);
+			try (Transaction tx = Transaction.openRoot()) {
+				int extracted = tank.extract(i, resource, 1, tx);
+				if (extracted > 0)
+					return resource.toStack(extracted);
+			}
 		}
 
 		return FluidStack.EMPTY;
@@ -65,13 +67,13 @@ public abstract class FlowSource {
 
 	public void whileFlowPresent(Level world, boolean pulling) {}
 
-	public @Nullable ICapabilityProvider<IFluidHandler> provideHandler() {
+	public @Nullable ICapabilityProvider<ResourceHandler<FluidResource>> provideHandler() {
 		return EMPTY;
 	}
 
 	public static class FluidHandler extends FlowSource {
 		@Nullable
-		ICapabilityProvider<IFluidHandler> fluidHandlerCache;
+		ICapabilityProvider<ResourceHandler<FluidResource>> fluidHandlerCache;
 
 		public FluidHandler(BlockFace location) {
 			super(location);
@@ -84,7 +86,7 @@ public abstract class FlowSource {
 				if (blockEntity != null) {
 					if (level instanceof ServerLevel serverLevel) {
 						fluidHandlerCache = ICapabilityProvider.of((invalidate) -> BlockCapabilityCache.create(
-							Capabilities.FluidHandler.BLOCK,
+							Capabilities.Fluid.BLOCK,
 							serverLevel,
 							blockEntity.getBlockPos(),
 							location.getOppositeFace(),
@@ -96,7 +98,7 @@ public abstract class FlowSource {
 						));
 					} else if (level instanceof PonderLevel) {
 						fluidHandlerCache = ICapabilityProvider.of(() -> level.getCapability(
-							Capabilities.FluidHandler.BLOCK,
+							Capabilities.Fluid.BLOCK,
 							blockEntity.getBlockPos(),
 							location.getOppositeFace()
 						));
@@ -107,7 +109,7 @@ public abstract class FlowSource {
 
 		@Override
 		@Nullable
-		public ICapabilityProvider<IFluidHandler> provideHandler() {
+		public ICapabilityProvider<ResourceHandler<FluidResource>> provideHandler() {
 			return fluidHandlerCache;
 		}
 

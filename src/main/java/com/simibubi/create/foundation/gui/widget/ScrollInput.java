@@ -12,6 +12,7 @@ import net.createmod.catnip.gui.widget.AbstractSimiWidget;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -148,8 +149,8 @@ public class ScrollInput extends AbstractSimiWidget {
 			if (!soundPlayed)
 				Minecraft.getInstance()
 					.getSoundManager()
-					.play(SimpleSoundInstance.forUI(AllSoundEvents.SCROLL_VALUE.getMainEvent(),
-						1.5f + 0.1f * (state - min) / (max - min)));
+					.play(SimpleSoundInstance.forUI(Holder.direct(AllSoundEvents.SCROLL_VALUE.getMainEvent()),
+						1.5f + 0.1f * (state - min) / (max - min), 0.25f));
 			soundPlayed = true;
 			onChanged();
 		}

@@ -7,9 +7,9 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.math.AngleHelper;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 
 public class HandCrankRenderer extends KineticBlockEntityRenderer<HandCrankBlockEntity> {
@@ -19,10 +19,10 @@ public class HandCrankRenderer extends KineticBlockEntityRenderer<HandCrankBlock
 	}
 
 	@Override
-	protected void renderSafe(HandCrankBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(HandCrankBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		if (be.shouldRenderShaft())
-			super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+			super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
@@ -30,7 +30,7 @@ public class HandCrankRenderer extends KineticBlockEntityRenderer<HandCrankBlock
 		Direction facing = be.getBlockState()
 			.getValue(FACING);
 		kineticRotationTransform(be.getRenderedHandle(), be, facing.getAxis(), AngleHelper.rad(be.getIndependentAngle(partialTicks)), light)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 }

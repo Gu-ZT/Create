@@ -75,7 +75,7 @@ public class ContraptionCollider {
 	private static Map<AbstractContraptionEntity, Map<Player, Double>> remoteSafetyLocks = new WeakHashMap<>();
 
 	static void collideEntities(AbstractContraptionEntity contraptionEntity) {
-		Level world = contraptionEntity.getCommandSenderWorld();
+		Level world = contraptionEntity.level();
 		Contraption contraption = contraptionEntity.getContraption();
 		AABB bounds = contraptionEntity.getBoundingBox();
 
@@ -230,8 +230,9 @@ public class ContraptionCollider {
 
 			if (bounce > 0 && hasNormal && anyCollision
 				&& bounceEntity(entity, collisionNormal, contraptionEntity, bounce)) {
-				entity.level().playSound(playerType == PlayerType.CLIENT ? (Player) entity : null, entity.getX(),
-					entity.getY(), entity.getZ(), SoundEvents.SLIME_BLOCK_FALL, SoundSource.BLOCKS, .5f, 1);
+				SoundEvents.SLIME_BLOCK.fallSound().ifPresent(s ->
+					entity.level().playSound(playerType == PlayerType.CLIENT ? (Player) entity : null, entity.getX(),
+						entity.getY(), entity.getZ(), s.value(), SoundSource.BLOCKS, .5f, 1));
 				continue;
 			}
 
@@ -288,7 +289,7 @@ public class ContraptionCollider {
 			entityMotion =
 				handleDamageFromTrain(world, contraptionEntity, contraptionMotion, entity, entityMotion, playerType);
 
-			entity.hurtMarked = true;
+			entity.needsSync = true;
 			Vec3 contactPointMotion = Vec3.ZERO;
 
 			if (surfaceCollision) {
@@ -567,7 +568,7 @@ public class ContraptionCollider {
 	private static PlayerType getPlayerType(Entity entity) {
 		if (!(entity instanceof Player))
 			return PlayerType.NONE;
-		if (!entity.level().isClientSide)
+		if (!entity.level().isClientSide())
 			return PlayerType.SERVER;
 		MutableBoolean isClient = new MutableBoolean(false);
 		CatnipServices.PLATFORM.executeOnClientOnly(() -> () -> isClient.setValue(isClientPlayerEntity(entity)));
@@ -611,7 +612,7 @@ public class ContraptionCollider {
 		if (!contraptionEntity.supportsTerrainCollision())
 			return false;
 
-		Level world = contraptionEntity.getCommandSenderWorld();
+		Level world = contraptionEntity.level();
 		Vec3 motion = contraptionEntity.getDeltaMovement();
 		TranslatingContraption contraption = (TranslatingContraption) contraptionEntity.getContraption();
 		AABB bounds = contraptionEntity.getBoundingBox();
@@ -625,7 +626,8 @@ public class ContraptionCollider {
 		if (motion.equals(Vec3.ZERO))
 			return false;
 
-		Direction movementDirection = Direction.getNearest(motion.x, motion.y, motion.z);
+		Direction movementDirection = Direction.getNearest((int) Math.round(motion.x * 100), (int) Math.round(motion.y * 100),
+			(int) Math.round(motion.z * 100), Direction.UP);
 
 		// Blocks in the world
 		if (movementDirection.getAxisDirection() == AxisDirection.POSITIVE)

@@ -24,14 +24,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
@@ -51,24 +53,24 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
 import net.neoforged.neoforge.event.EventHooks;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class BlueprintEntity extends HangingEntity
 	implements IEntityWithComplexSpawn, SpecialEntityItemRequirement, ISyncPersistentData, IInteractionChecker {
@@ -99,40 +101,58 @@ public class BlueprintEntity extends HangingEntity
 		return entityBuilder;
 	}
 
-	@Override
-	protected void defineSynchedData(SynchedEntityData.Builder builder) {}
+	static ItemStack getSlotStack(ItemStacksResourceHandler handler, int slot) {
+		ItemResource res = handler.getResource(slot);
+		if (res.isEmpty())
+			return ItemStack.EMPTY;
+		int amount = handler.getAmountAsInt(slot);
+		return amount <= 0 ? ItemStack.EMPTY : res.toStack(amount);
+	}
 
-	@Override
-	public void addAdditionalSaveData(CompoundTag p_213281_1_) {
-		p_213281_1_.putByte("Facing", (byte) this.direction.get3DDataValue());
-		p_213281_1_.putByte("Orientation", (byte) this.verticalOrientation.get3DDataValue());
-		p_213281_1_.putInt("Size", size);
-		super.addAdditionalSaveData(p_213281_1_);
+	static void setSlotStack(ItemStacksResourceHandler handler, int slot, ItemStack stack) {
+		if (stack.isEmpty())
+			handler.set(slot, ItemResource.EMPTY, 0);
+		else
+			handler.set(slot, ItemResource.of(stack), stack.getCount());
 	}
 
 	@Override
-	public void readAdditionalSaveData(CompoundTag p_70037_1_) {
-		if (p_70037_1_.contains("Facing", Tag.TAG_ANY_NUMERIC)) {
-			this.direction = Direction.from3DDataValue(p_70037_1_.getByte("Facing"));
-			this.verticalOrientation = Direction.from3DDataValue(p_70037_1_.getByte("Orientation"));
-			this.size = p_70037_1_.getInt("Size");
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		super.defineSynchedData(builder);
+	}
+
+	@Override
+	protected void addAdditionalSaveData(ValueOutput output) {
+		output.putByte("Facing", (byte) this.getDirection().get3DDataValue());
+		output.putByte("Orientation", (byte) (this.verticalOrientation == null ? Direction.DOWN : this.verticalOrientation).get3DDataValue());
+		output.putInt("Size", size);
+		super.addAdditionalSaveData(output);
+	}
+
+	@Override
+	protected void readAdditionalSaveData(ValueInput input) {
+		byte facing = input.getByteOr("Facing", (byte) -1);
+		if (facing >= 0) {
+			this.setDirectionRaw(Direction.from3DDataValue(facing));
+			this.verticalOrientation = Direction.from3DDataValue(input.getByteOr("Orientation", (byte) Direction.DOWN.get3DDataValue()));
+			this.size = input.getIntOr("Size", 1);
 		} else {
-			this.direction = Direction.SOUTH;
+			this.setDirectionRaw(Direction.SOUTH);
 			this.verticalOrientation = Direction.DOWN;
 			this.size = 1;
 		}
-		super.readAdditionalSaveData(p_70037_1_);
-		this.updateFacingWithBoundingBox(this.direction, this.verticalOrientation);
+		super.readAdditionalSaveData(input);
+		this.updateFacingWithBoundingBox(this.getDirection(), this.verticalOrientation);
 	}
 
 	protected void updateFacingWithBoundingBox(Direction facing, Direction verticalOrientation) {
 		Objects.requireNonNull(facing);
-		this.direction = facing;
+		this.setDirectionRaw(facing);
 		this.verticalOrientation = verticalOrientation;
 		if (facing.getAxis()
 			.isHorizontal()) {
 			setXRot(0.0F);
-			setYRot(this.direction.get2DDataValue() * 90);
+			setYRot(facing.get2DDataValue() * 90);
 		} else {
 			setXRot(-90 * facing.getAxisDirection()
 				.getStep());
@@ -154,7 +174,7 @@ public class BlueprintEntity extends HangingEntity
 	protected AABB calculateBoundingBox(BlockPos blockPos, Direction direction) {
 		Vec3 pos = Vec3.atLowerCornerOf(getPos())
 				.add(.5, .5, .5)
-				.subtract(Vec3.atLowerCornerOf(direction.getNormal())
+				.subtract(Vec3.atLowerCornerOf(direction.getUnitVec3i())
 						.scale(0.46875));
 		double d1 = pos.x;
 		double d2 = pos.y;
@@ -164,15 +184,15 @@ public class BlueprintEntity extends HangingEntity
 		Axis axis = direction.getAxis();
 		if (size == 2)
 			pos = pos.add(Vec3.atLowerCornerOf(axis.isHorizontal() ? direction.getCounterClockWise()
-									.getNormal()
+									.getUnitVec3i()
 									: verticalOrientation.getClockWise()
-									.getNormal())
+									.getUnitVec3i())
 							.scale(0.5))
 					.add(Vec3
-							.atLowerCornerOf(axis.isHorizontal() ? Direction.UP.getNormal()
-									: direction == Direction.UP ? verticalOrientation.getNormal()
+							.atLowerCornerOf(axis.isHorizontal() ? Direction.UP.getUnitVec3i()
+									: direction == Direction.UP ? verticalOrientation.getUnitVec3i()
 									: verticalOrientation.getOpposite()
-									.getNormal())
+									.getUnitVec3i())
 							.scale(0.5));
 
 		d1 = pos.x;
@@ -182,7 +202,7 @@ public class BlueprintEntity extends HangingEntity
 		double d4 = (double) this.getWidth();
 		double d5 = (double) this.getHeight();
 		double d6 = (double) this.getWidth();
-		Direction.Axis direction$axis = this.direction.getAxis();
+		Direction.Axis direction$axis = direction.getAxis();
 		switch (direction$axis) {
 			case X:
 				d4 = 1.0D;
@@ -203,10 +223,12 @@ public class BlueprintEntity extends HangingEntity
 
 	@Override
 	protected void recalculateBoundingBox() {
-		if (this.direction != null && this.verticalOrientation != null) {
+		Direction direction = this.getDirection();
+		if (direction != null && this.verticalOrientation != null) {
 			setBoundingBox(calculateBoundingBox(pos, direction));
 		}
 	}
+
 	@Override
 	public void setPos(double pX, double pY, double pZ) {
 		setPosRaw(pX, pY, pZ);
@@ -218,9 +240,10 @@ public class BlueprintEntity extends HangingEntity
 		if (!level().noCollision(this))
 			return false;
 
+		Direction direction = this.getDirection();
 		int i = Math.max(1, this.getWidth() / 16);
 		int j = Math.max(1, this.getHeight() / 16);
-		BlockPos blockpos = this.pos.relative(this.direction.getOpposite());
+		BlockPos blockpos = this.pos.relative(direction.getOpposite());
 		Direction upDirection = direction.getAxis()
 			.isHorizontal() ? Direction.UP
 			: direction == Direction.UP ? verticalOrientation : verticalOrientation.getOpposite();
@@ -236,7 +259,7 @@ public class BlueprintEntity extends HangingEntity
 					.move(newDirection, k + i1)
 					.move(upDirection, l + j1);
 				BlockState blockstate = this.level().getBlockState(blockpos$mutable);
-				if (Block.canSupportCenter(this.level(), blockpos$mutable, this.direction))
+				if (Block.canSupportCenter(this.level(), blockpos$mutable, direction))
 					continue;
 				if (!blockstate.isSolid() && !DiodeBlock.isDiode(blockstate)) {
 					return false;
@@ -244,7 +267,7 @@ public class BlueprintEntity extends HangingEntity
 			}
 		}
 
-		return this.level().getEntities(this, this.getBoundingBox(), HANGING_ENTITY)
+		return this.level().getEntities(this, this.getBoundingBox(), e -> e instanceof HangingEntity)
 			.isEmpty();
 	}
 
@@ -258,7 +281,7 @@ public class BlueprintEntity extends HangingEntity
 
 	@Override
 	public boolean skipAttackInteraction(Entity source) {
-		if (!(source instanceof Player player) || level().isClientSide)
+		if (!(source instanceof Player player) || level().isClientSide())
 			return super.skipAttackInteraction(source);
 
 		double attrib = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + (player.isCreative() ? 0 : -0.5F);
@@ -273,34 +296,32 @@ public class BlueprintEntity extends HangingEntity
 
 		Vec3 hitVec = rayTrace.get();
 		BlueprintSection sectionAt = getSectionAt(hitVec.subtract(position()));
-		ItemStackHandler items = sectionAt.getItems();
+		ItemStacksResourceHandler items = sectionAt.getItems();
 
-		if (items.getStackInSlot(9)
-			.isEmpty())
+		if (getSlotStack(items, 9).isEmpty())
 			return super.skipAttackInteraction(source);
-		for (int i = 0; i < items.getSlots(); i++)
-			items.setStackInSlot(i, ItemStack.EMPTY);
+		for (int i = 0; i < items.size(); i++)
+			items.set(i, ItemResource.EMPTY, 0);
 		sectionAt.save(items);
 		return true;
 	}
 
 	@Override
-	public void dropItem(@Nullable Entity p_110128_1_) {
-		if (!level().getGameRules()
-			.getBoolean(GameRules.RULE_DOENTITYDROPS))
+	public void dropItem(ServerLevel level, @Nullable Entity entity) {
+		if (!level.getGameRules().get(GameRules.ENTITY_DROPS))
 			return;
 
 		playSound(SoundEvents.PAINTING_BREAK, 1.0F, 1.0F);
-		if (p_110128_1_ instanceof Player playerentity) {
+		if (entity instanceof Player playerentity) {
 			if (playerentity.getAbilities().instabuild)
 				return;
 		}
 
-		spawnAtLocation(AllItems.CRAFTING_BLUEPRINT.asStack());
+		spawnAtLocation(level, AllItems.CRAFTING_BLUEPRINT.asStack());
 	}
 
 	@Override
-	public ItemStack getPickedResult(HitResult target) {
+	public ItemStack getPickResult() {
 		return AllItems.CRAFTING_BLUEPRINT.asStack();
 	}
 
@@ -315,45 +336,41 @@ public class BlueprintEntity extends HangingEntity
 	}
 
 	@Override
-	public void moveTo(double p_70012_1_, double p_70012_3_, double p_70012_5_, float p_70012_7_, float p_70012_8_) {
-		this.setPos(p_70012_1_, p_70012_3_, p_70012_5_);
-	}
-
-	@Override
-	@OnlyIn(Dist.CLIENT)
-	public void lerpTo(double pX, double pY, double pZ, float pYRot, float pXRot, int pSteps) {
-		BlockPos blockpos =
-				this.pos.offset(BlockPos.containing(pX - this.getX(), pY - this.getY(), pZ - this.getZ()));
-		this.setPos(blockpos.getX(), blockpos.getY(), blockpos.getZ());
+	public void snapTo(double x, double y, double z, float yRot, float xRot) {
+		this.setPos(x, y, z);
 	}
 
 	@Override
 	public void writeSpawnData(RegistryFriendlyByteBuf registryFriendlyByteBuf) {
-		CompoundTag compound = new CompoundTag();
-		addAdditionalSaveData(compound);
-		registryFriendlyByteBuf.writeNbt(compound);
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registryAccess());
+		addAdditionalSaveData(output);
+		registryFriendlyByteBuf.writeNbt(output.buildResult());
 		registryFriendlyByteBuf.writeNbt(getPersistentData());
 	}
 
 	@Override
 	public void readSpawnData(RegistryFriendlyByteBuf registryFriendlyByteBuf) {
-		readAdditionalSaveData(registryFriendlyByteBuf.readNbt());
-		getPersistentData().merge(registryFriendlyByteBuf.readNbt());
+		CompoundTag saveTag = registryFriendlyByteBuf.readNbt();
+		if (saveTag != null)
+			readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, registryAccess(), saveTag));
+		CompoundTag persistentTag = registryFriendlyByteBuf.readNbt();
+		if (persistentTag != null)
+			getPersistentData().merge(persistentTag);
 	}
 
 	@Override
-	public InteractionResult interactAt(Player player, Vec3 vec, InteractionHand hand) {
+	public InteractionResult interact(Player player, InteractionHand hand, Vec3 vec) {
 		if (player instanceof FakePlayer)
 			return InteractionResult.PASS;
 
 		boolean holdingWrench = AllItems.WRENCH.isIn(player.getItemInHand(hand));
 		BlueprintSection section = getSectionAt(vec);
-		ItemStackHandler items = section.getItems();
+		ItemStacksResourceHandler items = section.getItems();
 
-		if (!holdingWrench && !level().isClientSide && !items.getStackInSlot(9)
+		if (!holdingWrench && level() instanceof ServerLevel serverLevel && !getSlotStack(items, 9)
 			.isEmpty()) {
 
-			IItemHandlerModifiable playerInv = new InvWrapper(player.getInventory());
+			Inventory playerInv = player.getInventory();
 			boolean firstPass = true;
 			int amountCrafted = 0;
 			CommonHooks.setCraftingPlayer(player);
@@ -366,16 +383,18 @@ public class BlueprintEntity extends HangingEntity
 
 				Search:
 				for (int i = 0; i < 9; i++) {
-					FilterItemStack requestedItem = FilterItemStack.of(items.getStackInSlot(i));
+					FilterItemStack requestedItem = FilterItemStack.of(getSlotStack(items, i));
 					if (requestedItem.isEmpty()) {
 						craftingGrid.put(i, ItemStack.EMPTY);
 						continue;
 					}
 
-					for (int slot = 0; slot < playerInv.getSlots(); slot++) {
-						if (!requestedItem.test(level(), playerInv.getStackInSlot(slot)))
+					for (int slot = 0; slot < playerInv.getContainerSize(); slot++) {
+						if (!requestedItem.test(serverLevel, playerInv.getItem(slot)))
 							continue;
-						ItemStack currentItem = playerInv.extractItem(slot, 1, false);
+						ItemStack currentItem = playerInv.removeItem(slot, 1);
+						if (currentItem.isEmpty())
+							continue;
 						if (stacksTaken.containsKey(slot))
 							stacksTaken.get(slot)
 								.grow(1);
@@ -393,10 +412,10 @@ public class BlueprintEntity extends HangingEntity
 					CraftingContainer craftingInventory = new BlueprintCraftingInventory(craftingGrid);
 
 					if (!recipe.isPresent())
-						recipe = level().getRecipeManager()
-							.getRecipeFor(RecipeType.CRAFTING, craftingInventory.asCraftInput(), level());
-					ItemStack result = recipe.filter(r -> r.value().matches(craftingInventory.asCraftInput(), level()))
-						.map(r -> r.value().assemble(craftingInventory.asCraftInput(), registryAccess()))
+						recipe = serverLevel.recipeAccess()
+							.getRecipeFor(RecipeType.CRAFTING, craftingInventory.asCraftInput(), serverLevel);
+					ItemStack result = recipe.filter(r -> r.value().matches(craftingInventory.asCraftInput(), serverLevel))
+						.map(r -> r.value().assemble(craftingInventory.asCraftInput()))
 						.orElse(ItemStack.EMPTY);
 
 					if (result.isEmpty()) {
@@ -405,26 +424,36 @@ public class BlueprintEntity extends HangingEntity
 						success = false;
 					} else {
 						amountCrafted += result.getCount();
-						result.onCraftedBy(player.level(), player, 1);
+						result.onCraftedBy(player, 1);
 						EventHooks.firePlayerCraftingEvent(player, result, craftingInventory);
-						NonNullList<ItemStack> nonnulllist = level().getRecipeManager()
-							.getRemainingItemsFor(RecipeType.CRAFTING, craftingInventory.asCraftInput(), level());
+						NonNullList<ItemStack> nonnulllist = recipe.get().value()
+							.getRemainingItems(craftingInventory.asCraftInput());
 
 						if (firstPass)
-							level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS,
-								.2f, 1f + level().getRandom().nextFloat());
+							serverLevel.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS,
+								.2f, 1f + serverLevel.getRandom().nextFloat());
 						player.getInventory()
-							.placeItemBackInInventory(result);
-						for (ItemStack itemStack : nonnulllist)
-							player.getInventory()
-								.placeItemBackInInventory(itemStack);
+							.placeItemBackInInventory(result, Prediction.SERVER_ONLY);
+						for (ItemStack itemStack : nonnulllist) {
+							if (!itemStack.isEmpty())
+								player.getInventory()
+									.placeItemBackInInventory(itemStack, Prediction.SERVER_ONLY);
+						}
 						firstPass = false;
 					}
 				}
 
 				if (!success) {
-					for (Entry<Integer, ItemStack> entry : stacksTaken.entrySet())
-						playerInv.insertItem(entry.getKey(), entry.getValue(), false);
+					for (Entry<Integer, ItemStack> entry : stacksTaken.entrySet()) {
+						ItemStack existing = playerInv.getItem(entry.getKey());
+						if (existing.isEmpty()) {
+							playerInv.setItem(entry.getKey(), entry.getValue());
+						} else if (ItemStack.isSameItemSameComponents(existing, entry.getValue())) {
+							existing.grow(entry.getValue().getCount());
+						} else {
+							playerInv.placeItemBackInInventory(entry.getValue(), Prediction.SERVER_ONLY);
+						}
+					}
 					break;
 				}
 
@@ -433,12 +462,8 @@ public class BlueprintEntity extends HangingEntity
 			return InteractionResult.SUCCESS;
 		}
 
-		int i = section.index;
-		if (!level().isClientSide && player instanceof ServerPlayer) {
-			player.openMenu(section, buf -> {
-				buf.writeVarInt(getId());
-				buf.writeVarInt(i);
-			});
+		if (!level().isClientSide() && player instanceof ServerPlayer) {
+			player.openMenu(section);
 		}
 
 		return InteractionResult.SUCCESS;
@@ -452,8 +477,8 @@ public class BlueprintEntity extends HangingEntity
 			vec = vec.add(0.5, 0.5, 0);
 			if (size == 3)
 				vec = vec.add(1, 1, 0);
-			int x = Mth.clamp(Mth.floor(vec.x), 0, size - 1);
-			int y = Mth.clamp(Mth.floor(vec.y), 0, size - 1);
+			int x = Math.clamp(Mth.floor(vec.x), 0, size - 1);
+			int y = Math.clamp(Mth.floor(vec.y), 0, size - 1);
 			index = x + y * size;
 		}
 
@@ -490,7 +515,7 @@ public class BlueprintEntity extends HangingEntity
 		CompoundTag persistentData = getPersistentData();
 		if (!persistentData.contains("Recipes"))
 			persistentData.put("Recipes", new CompoundTag());
-		return persistentData.getCompound("Recipes");
+		return persistentData.getCompoundOrEmpty("Recipes");
 	}
 
 	private Map<Integer, BlueprintSection> sectionCache = new HashMap<>();
@@ -511,26 +536,28 @@ public class BlueprintEntity extends HangingEntity
 		public Couple<ItemStack> getDisplayItems() {
 			if (cachedDisplayItems != null)
 				return cachedDisplayItems;
-			ItemStackHandler items = getItems();
-			return cachedDisplayItems = Couple.create(items.getStackInSlot(9), items.getStackInSlot(10));
+			ItemStacksResourceHandler items = getItems();
+			return cachedDisplayItems = Couple.create(getSlotStack(items, 9), getSlotStack(items, 10));
 		}
 
-		public ItemStackHandler getItems() {
-			ItemStackHandler newInv = new ItemStackHandler(11);
+		public ItemStacksResourceHandler getItems() {
+			ItemStacksResourceHandler newInv = new ItemStacksResourceHandler(11);
 			CompoundTag list = getOrCreateRecipeCompound();
-			CompoundTag invNBT = list.getCompound(index + "");
-			inferredIcon = list.getBoolean("InferredIcon");
+			CompoundTag invNBT = list.getCompoundOrEmpty(index + "");
+			inferredIcon = list.getBooleanOr("InferredIcon", false);
 			if (!invNBT.isEmpty())
-				newInv.deserializeNBT(registryAccess(), invNBT);
+				newInv.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registryAccess(), invNBT));
 			return newInv;
 		}
 
-		public void save(ItemStackHandler inventory) {
+		public void save(ItemStacksResourceHandler inventory) {
 			CompoundTag list = getOrCreateRecipeCompound();
-			list.put(index + "", inventory.serializeNBT(registryAccess()));
+			TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registryAccess());
+			inventory.serialize(output);
+			list.put(index + "", output.buildResult());
 			list.putBoolean("InferredIcon", inferredIcon);
 			cachedDisplayItems = null;
-			if (!level().isClientSide)
+			if (!level().isClientSide())
 				syncPersistentDataWithTracking(BlueprintEntity.this);
 		}
 
@@ -548,9 +575,15 @@ public class BlueprintEntity extends HangingEntity
 		}
 
 		@Override
+		public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buf) {
+			buf.writeVarInt(getId());
+			buf.writeVarInt(index);
+		}
+
+		@Override
 		public Component getDisplayName() {
-			return AllItems.CRAFTING_BLUEPRINT.get()
-				.getDescription();
+			return Component.translatable(AllItems.CRAFTING_BLUEPRINT.get()
+				.getDescriptionId());
 		}
 
 		@Override
@@ -567,7 +600,7 @@ public class BlueprintEntity extends HangingEntity
 
 	@Override
 	public boolean canPlayerUse(Player player) {
-		return player.canInteractWithEntity(this, 8);
+		return player.isWithinEntityInteractionRange(this, 8);
 	}
 
 }

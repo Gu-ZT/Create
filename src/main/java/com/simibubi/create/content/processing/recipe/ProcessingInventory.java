@@ -6,11 +6,18 @@ import org.jetbrains.annotations.NotNull;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-import net.neoforged.neoforge.items.ItemStackHandler;
-
-public class ProcessingInventory extends ItemStackHandler {
+public class ProcessingInventory extends ItemStacksResourceHandler {
 	public float remainingTime;
 	public float recipeDuration;
 	public boolean appliedRecipe;
@@ -28,8 +35,30 @@ public class ProcessingInventory extends ItemStackHandler {
 	}
 
 	@Override
+	protected int getCapacity(int index, ItemResource resource) {
+		return limit ? 1 : super.getCapacity(index, resource);
+	}
+
+	public int getSlots() {
+		return size();
+	}
+
 	public int getSlotLimit(int slot) {
-		return !limit ? super.getSlotLimit(slot) : 1;
+		return !limit ? 64 : 1;
+	}
+
+	public ItemStack getStackInSlot(int slot) {
+		ItemResource res = getResource(slot);
+		int amount = getAmountAsInt(slot);
+		return res.isEmpty() || amount <= 0 ? ItemStack.EMPTY : res.toStack(amount);
+	}
+
+	public void setStackInSlot(int slot, ItemStack stack) {
+		if (stack.isEmpty()) {
+			set(slot, ItemResource.EMPTY, 0);
+		} else {
+			set(slot, ItemResource.of(stack), stack.getCount());
+		}
 	}
 
 	public void clear() {
@@ -48,38 +77,76 @@ public class ProcessingInventory extends ItemStackHandler {
 	}
 
 	@Override
+	protected void onContentsChanged(int index, ItemStack previousContents) {
+		super.onContentsChanged(index, previousContents);
+		if (index == 0) {
+			ItemStack current = getStackInSlot(0);
+			if (!current.isEmpty() && !(current.getCount() == previousContents.getCount() && ItemStack.isSameItem(current, previousContents))) {
+				callback.accept(current);
+			}
+		}
+	}
+
 	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-		ItemStack insertItem = super.insertItem(slot, stack, simulate);
-		if (slot == 0 && !(insertItem.getCount() == stack.getCount() && ItemStack.isSameItem(insertItem, stack)))
-			callback.accept(getStackInSlot(slot));
-		return insertItem;
+		if (stack.isEmpty())
+			return ItemStack.EMPTY;
+		try (Transaction tx = Transaction.openRoot()) {
+			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
+			if (!simulate)
+				tx.commit();
+			if (inserted >= stack.getCount())
+				return ItemStack.EMPTY;
+			return stack.copyWithCount(stack.getCount() - inserted);
+		}
 	}
 
 	@Override
+	public void serialize(ValueOutput output) {
+		super.serialize(output);
+		output.putFloat("ProcessingTime", remainingTime);
+		output.putFloat("RecipeTime", recipeDuration);
+		output.putBoolean("AppliedRecipe", appliedRecipe);
+	}
+
+	@Override
+	public void deserialize(ValueInput input) {
+		remainingTime = input.getFloatOr("ProcessingTime", 0f);
+		recipeDuration = input.getFloatOr("RecipeTime", 0f);
+		appliedRecipe = input.getBooleanOr("AppliedRecipe", false);
+		super.deserialize(input);
+		if (isEmpty())
+			appliedRecipe = false;
+	}
+
 	public @NotNull CompoundTag serializeNBT(@NotNull HolderLookup.Provider registries) {
-		CompoundTag nbt = super.serializeNBT(registries);
-		nbt.putFloat("ProcessingTime", remainingTime);
-		nbt.putFloat("RecipeTime", recipeDuration);
-		nbt.putBoolean("AppliedRecipe", appliedRecipe);
-		return nbt;
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+		serialize(output);
+		return output.buildResult();
 	}
 
-	@Override
 	public void deserializeNBT(@NotNull HolderLookup.Provider registries, CompoundTag nbt) {
-		remainingTime = nbt.getFloat("ProcessingTime");
-		recipeDuration = nbt.getFloat("RecipeTime");
-		appliedRecipe = nbt.getBoolean("AppliedRecipe");
-		super.deserializeNBT(registries, nbt);
+		remainingTime = nbt.getFloatOr("ProcessingTime", 0f);
+		recipeDuration = nbt.getFloatOr("RecipeTime", 0f);
+		appliedRecipe = nbt.getBooleanOr("AppliedRecipe", false);
+		super.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registries, nbt));
 		if (isEmpty())
 			appliedRecipe = false;
 	}
 
 	@Override
+	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		return 0;
+	}
+
 	public ItemStack extractItem(int slot, int amount, boolean simulate) {
 		return ItemStack.EMPTY;
 	}
 
 	@Override
+	public boolean isValid(int index, ItemResource resource) {
+		return index == 0 && isEmpty();
+	}
+
 	public boolean isItemValid(int slot, ItemStack stack) {
 		return slot == 0 && isEmpty();
 	}

@@ -9,7 +9,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class PackageFilterMenu extends AbstractFilterMenu {
 
@@ -42,8 +42,8 @@ public class PackageFilterMenu extends AbstractFilterMenu {
 	protected void addFilterSlots() {}
 
 	@Override
-	protected ItemStackHandler createGhostInventory() {
-		return new ItemStackHandler();
+	protected ItemStacksResourceHandler createGhostInventory() {
+		return new ItemStacksResourceHandler(1);
 	}
 
 	@Override

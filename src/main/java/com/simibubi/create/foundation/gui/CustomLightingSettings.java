@@ -2,7 +2,6 @@ package com.simibubi.create.foundation.gui;
 
 import org.joml.Vector3f;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 
 import net.createmod.catnip.gui.ILightingSettings;
@@ -35,8 +34,12 @@ public class CustomLightingSettings implements ILightingSettings {
 	}
 
 	@Override
+	public void apply() {
+		ILightingSettings.ITEMS_3D.apply();
+	}
+
 	public void applyLighting() {
-		RenderSystem.setShaderLights(light1, light2);
+		apply();
 	}
 
 	public static Builder builder() {

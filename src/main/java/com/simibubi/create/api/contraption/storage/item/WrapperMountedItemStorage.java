@@ -1,17 +1,15 @@
 package com.simibubi.create.api.contraption.storage.item;
 
-import org.jetbrains.annotations.NotNull;
-
 import net.minecraft.world.item.ItemStack;
-
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 /**
  * Partial implementation of a MountedItemStorage that wraps an item handler.
  */
-public abstract class WrapperMountedItemStorage<T extends IItemHandlerModifiable> extends MountedItemStorage {
+public abstract class WrapperMountedItemStorage<T extends ResourceHandler<ItemResource>> extends MountedItemStorage {
 	protected final T wrapped;
 
 	protected WrapperMountedItemStorage(MountedItemStorageType<?> type, T wrapped) {
@@ -20,47 +18,71 @@ public abstract class WrapperMountedItemStorage<T extends IItemHandlerModifiable
 	}
 
 	@Override
-	public void setStackInSlot(int slot, @NotNull ItemStack stack) {
-		this.wrapped.setStackInSlot(slot, stack);
+	public int size() {
+		return this.wrapped.size();
 	}
 
 	@Override
-	public int getSlots() {
-		return this.wrapped.getSlots();
+	public ItemResource getResource(int index) {
+		return this.wrapped.getResource(index);
 	}
 
 	@Override
-	@NotNull
-	public ItemStack getStackInSlot(int slot) {
-		return this.wrapped.getStackInSlot(slot);
+	public long getAmountAsLong(int index) {
+		return this.wrapped.getAmountAsLong(index);
 	}
 
 	@Override
-	@NotNull
-	public ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-		return this.wrapped.insertItem(slot, stack, simulate);
+	public long getCapacityAsLong(int index, ItemResource resource) {
+		return this.wrapped.getCapacityAsLong(index, resource);
 	}
 
 	@Override
-	@NotNull
-	public ItemStack extractItem(int slot, int amount, boolean simulate) {
-		return this.wrapped.extractItem(slot, amount, simulate);
+	public boolean isValid(int index, ItemResource resource) {
+		return this.wrapped.isValid(index, resource);
 	}
 
 	@Override
-	public int getSlotLimit(int slot) {
-		return this.wrapped.getSlotLimit(slot);
+	public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		return this.wrapped.insert(index, resource, amount, transaction);
 	}
 
 	@Override
-	public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-		return this.wrapped.isItemValid(slot, stack);
+	public int insert(ItemResource resource, int amount, TransactionContext transaction) {
+		return this.wrapped.insert(resource, amount, transaction);
 	}
 
-	public static ItemStackHandler copyToItemStackHandler(IItemHandler handler) {
-		ItemStackHandler copy = new ItemStackHandler(handler.getSlots());
-		for (int i = 0; i < handler.getSlots(); i++) {
-			copy.setStackInSlot(i, handler.getStackInSlot(i).copy());
+	@Override
+	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		return this.wrapped.extract(index, resource, amount, transaction);
+	}
+
+	@Override
+	public int extract(ItemResource resource, int amount, TransactionContext transaction) {
+		return this.wrapped.extract(resource, amount, transaction);
+	}
+
+	@Override
+	public void setStackInSlot(int slot, ItemStack stack) {
+		if (this.wrapped instanceof ItemStacksResourceHandler isrh) {
+			if (stack.isEmpty()) {
+				isrh.set(slot, ItemResource.EMPTY, 0);
+			} else {
+				isrh.set(slot, ItemResource.of(stack), stack.getCount());
+			}
+			return;
+		}
+		super.setStackInSlot(slot, stack);
+	}
+
+	public static ItemStacksResourceHandler copyToItemStackHandler(ResourceHandler<ItemResource> handler) {
+		ItemStacksResourceHandler copy = new ItemStacksResourceHandler(handler.size());
+		for (int i = 0; i < handler.size(); i++) {
+			ItemResource res = handler.getResource(i);
+			int amount = handler.getAmountAsInt(i);
+			if (!res.isEmpty() && amount > 0) {
+				copy.set(i, res, amount);
+			}
 		}
 		return copy;
 	}

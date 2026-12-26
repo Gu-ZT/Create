@@ -24,7 +24,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -93,7 +93,7 @@ public class ChainConveyorConnectionHandler {
 		if (firstPos == null || firstDim != level.dimension()) {
 			firstPos = pos;
 			firstDim = level.dimension();
-			player.swing(event.getHand());
+			player.swing(event.getHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
 			return;
 		}
 
@@ -105,15 +105,14 @@ public class ChainConveyorConnectionHandler {
 			return;
 		}
 
-		SoundType soundtype = Blocks.CHAIN.defaultBlockState()
-			.getSoundType();
-		if (soundtype != null)
-			level.playSound(player, pos, soundtype.getPlaceSound(), SoundSource.BLOCKS,
-				(soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
+		BlockSoundSet soundSet = Blocks.IRON_CHAIN.defaultBlockState()
+			.getSounds(level);
+		soundSet.placeSound().ifPresent(sound -> level.playSound(player, pos, sound.value(), SoundSource.BLOCKS,
+			(soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F));
 	}
 
 	private static boolean isChain(ItemStack itemStack) {
-		return itemStack.is(Items.CHAIN); // Replace with tag? generic renderer?
+		return itemStack.is(Items.IRON_CHAIN); // Replace with tag? generic renderer?
 	}
 
 	public static void clientTick() {

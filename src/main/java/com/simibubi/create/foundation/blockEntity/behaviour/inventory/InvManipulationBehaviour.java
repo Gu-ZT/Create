@@ -17,10 +17,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
-public class InvManipulationBehaviour extends CapManipulationBehaviourBase<IItemHandler, InvManipulationBehaviour> {
+public class InvManipulationBehaviour
+	extends CapManipulationBehaviourBase<ResourceHandler<ItemResource>, InvManipulationBehaviour> {
 
 	// Extra types available for multibehaviour
 	public static final BehaviourType<InvManipulationBehaviour>
@@ -49,7 +52,7 @@ public class InvManipulationBehaviour extends CapManipulationBehaviourBase<IItem
 
 	@Nullable
 	public IdentifiedInventory getIdentifiedInventory() {
-		IItemHandler inventory = this.getInventory();
+		ResourceHandler<ItemResource> inventory = this.getInventory();
 		if (inventory == null)
 			return null;
 
@@ -58,8 +61,8 @@ public class InvManipulationBehaviour extends CapManipulationBehaviourBase<IItem
 	}
 
 	@Override
-	protected BlockCapability<IItemHandler, Direction> capability() {
-		return Capabilities.ItemHandler.BLOCK;
+	protected BlockCapability<ResourceHandler<ItemResource>, Direction> capability() {
+		return Capabilities.Item.BLOCK;
 	}
 
 	public ItemStack extract() {
@@ -74,9 +77,9 @@ public class InvManipulationBehaviour extends CapManipulationBehaviourBase<IItem
 		boolean shouldSimulate = simulateNext;
 		simulateNext = false;
 
-		if (getWorld().isClientSide)
+		if (getWorld().isClientSide())
 			return ItemStack.EMPTY;
-		IItemHandler inventory = targetCapability;
+		ResourceHandler<ItemResource> inventory = targetCapability;
 		if (inventory == null)
 			return ItemStack.EMPTY;
 
@@ -87,10 +90,15 @@ public class InvManipulationBehaviour extends CapManipulationBehaviourBase<IItem
 	public ItemStack insert(ItemStack stack) {
 		boolean shouldSimulate = simulateNext;
 		simulateNext = false;
-		IItemHandler inventory = targetCapability;
-		if (inventory == null)
+		ResourceHandler<ItemResource> inventory = targetCapability;
+		if (inventory == null || stack.isEmpty())
 			return stack;
-		return ItemHandlerHelper.insertItemStacked(inventory, stack, shouldSimulate);
+		try (Transaction tx = Transaction.openRoot()) {
+			int inserted = ResourceHandlerUtil.insertStacking(inventory, ItemResource.of(stack), stack.getCount(), tx);
+			if (!shouldSimulate)
+				tx.commit();
+			return inserted >= stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - inserted);
+		}
 	}
 
 	protected Predicate<ItemStack> getFilterTest(Predicate<ItemStack> customFilter) {

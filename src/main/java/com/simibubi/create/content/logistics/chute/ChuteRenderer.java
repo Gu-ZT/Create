@@ -7,9 +7,9 @@ import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRender
 
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,7 +19,7 @@ public class ChuteRenderer extends SafeBlockEntityRenderer<ChuteBlockEntity> {
 	public ChuteRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(ChuteBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderSafe(ChuteBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 		if (be.item.isEmpty())
 			return;
@@ -30,13 +30,11 @@ public class ChuteRenderer extends SafeBlockEntityRenderer<ChuteBlockEntity> {
 			&& (be.bottomPullDistance == 0 || be.itemPosition.getValue(partialTicks) > .5f))
 			return;
 
-		renderItem(be, partialTicks, ms, buffer, light, overlay);
+		renderItem(be, partialTicks, ms, collector, light, overlay);
 	}
 
-	public static void renderItem(ChuteBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	public static void renderItem(ChuteBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		ItemRenderer itemRenderer = Minecraft.getInstance()
-			.getItemRenderer();
 		var msr = TransformStack.of(ms);
 		ms.pushPose();
 		msr.center();
@@ -50,7 +48,11 @@ public class ChuteRenderer extends SafeBlockEntityRenderer<ChuteBlockEntity> {
 			msr.rotateXDegrees(itemPosition * 180);
 			msr.rotateYDegrees(itemPosition * 180);
 		}
-		itemRenderer.renderStatic(be.item, ItemDisplayContext.FIXED, light, overlay, ms, buffer, be.getLevel(), 0);
+		ItemStackRenderState renderState = new ItemStackRenderState();
+		Minecraft.getInstance()
+			.getItemModelResolver()
+			.updateForTopItem(renderState, be.item, ItemDisplayContext.FIXED, be.getLevel(), null, 0);
+		renderState.submit(ms, collector, light, overlay, 0);
 		ms.popPose();
 	}
 

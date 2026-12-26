@@ -10,11 +10,11 @@ import com.simibubi.create.infrastructure.config.AllConfigs;
 import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 public class GoggleConfigScreen extends AbstractSimiScreen {
@@ -68,16 +68,15 @@ public class GoggleConfigScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	public boolean mouseClicked(double x, double y, int button) {
-		updateOffset(x, y);
+	public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+		updateOffset(event.x(), event.y());
 
 		return true;
 	}
 
 	@Override
-	public boolean mouseDragged(double p_mouseDragged_1_, double p_mouseDragged_3_, int p_mouseDragged_5_,
-								double p_mouseDragged_6_, double p_mouseDragged_8_) {
-		updateOffset(p_mouseDragged_1_, p_mouseDragged_3_);
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		updateOffset(event.x(), event.y());
 
 		return true;
 	}
@@ -100,15 +99,15 @@ public class GoggleConfigScreen extends AbstractSimiScreen {
 				tooltipHeight += 2; // gap between title lines and next lines
 		}
 
-		offsetX = Mth.clamp(offsetX, -(width / 2) - 5, (width / 2) - tooltipTextWidth - 20);
-		offsetY = Mth.clamp(offsetY, -(height / 2) + 17, (height / 2) - tooltipHeight + 5);
+		offsetX = Math.clamp(offsetX, -(width / 2) - 5, (width / 2) - tooltipTextWidth - 20);
+		offsetY = Math.clamp(offsetY, -(height / 2) + 17, (height / 2) - tooltipHeight + 5);
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		int posX = this.width / 2 + offsetX;
 		int posY = this.height / 2 + offsetY;
-		graphics.renderComponentTooltip(font, tooltip, posX, posY);
+		graphics.setComponentTooltipForNextFrame(font, tooltip, posX, posY);
 
 		// UIRenderHelper.breadcrumbArrow(ms, 50, 50, 100, 50, 20, 10, 0x80aa9999, 0x10aa9999);
 		// UIRenderHelper.breadcrumbArrow(ms, 100, 80, 0, -50, 20, -10, 0x80aa9999, 0x10aa9999);

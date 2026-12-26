@@ -13,11 +13,15 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.foundation.data.TagGen;
 import com.simibubi.create.foundation.data.TagGen.CreateTagsProvider;
 import com.simibubi.create.foundation.data.recipe.Mods;
-import com.tterrag.registrate.providers.ProviderType;
-import com.tterrag.registrate.providers.RegistrateTagsProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
+import dev.anvilcraft.lib.v2.registrum.providers.RegistrumTagsProvider;
 
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.tags.TagAppender;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagBuilder;
+import net.minecraft.tags.TagEntry;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -46,7 +50,7 @@ public class CreateRegistrateTags {
 		REGISTRATE.addDataGenerator(ProviderType.ENTITY_TAGS, CreateRegistrateTags::genEntityTags);
 	}
 
-	private static void genBlockTags(RegistrateTagsProvider<Block> provIn) {
+	private static void genBlockTags(RegistrumTagsProvider<Block> provIn) {
 		CreateTagsProvider<Block> prov = new CreateTagsProvider<>(provIn, Block::builtInRegistryHolder);
 
 		prov.tag(AllBlockTags.BRITTLE.tag)
@@ -131,7 +135,7 @@ public class CreateRegistrateTags {
 		prov.tag(AllBlockTags.SINGLE_BLOCK_INVENTORIES.tag)
 			.add(SHULKER_BOXES)
 			.add(Blocks.HOPPER, Blocks.DISPENSER, Blocks.DROPPER, Blocks.CHISELED_BOOKSHELF, Blocks.JUKEBOX)
-			.addTag(Tags.Blocks.BARRELS);
+			.addTag(Tags.BlockItems.BARRELS.block());
 
 		prov.tag(AllBlockTags.ROOTS.tag)
 			.add(Blocks.MANGROVE_ROOTS);
@@ -169,34 +173,34 @@ public class CreateRegistrateTags {
 
 		// COMPAT
 
-		TagGen.addOptional(prov.tag(AllBlockTags.NON_MOVABLE.tag), Mods.IE, List.of(
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.NON_MOVABLE.tag)), Mods.IE, List.of(
 			"connector_lv", "connector_lv_relay", "connector_mv", "connector_mv_relay",
 			"connector_hv", "connector_hv_relay", "connector_bundled", "connector_structural",
-			"connector_redstone", "connector_probe", "breaker_switch"));
+			"connector_redstone", "connector_probe", "breaker_switch"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.ROOTS.tag), Mods.TF,
-			List.of("root", "liveroot_block", "mangrove_root"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.ROOTS.tag)), Mods.TF,
+			List.of("root", "liveroot_block", "mangrove_root"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.SOLID_CROPS.tag), Mods.UG, List.of(
-			"gloomgourd"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.SOLID_CROPS.tag)), Mods.UG, List.of(
+			"gloomgourd"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.SOLID_CROPS.tag), Mods.BWG, List.of(
-			"pale_pumpkin"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.SOLID_CROPS.tag)), Mods.BWG, List.of(
+			"pale_pumpkin"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.SOLID_CROPS.tag), Mods.UUE, List.of(
-			"warped_squash"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.SOLID_CROPS.tag)), Mods.UUE, List.of(
+			"warped_squash"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.SOLID_CROPS.tag), Mods.D_AET, List.of(
-			"blue_squash", "green_squash", "purple_squash"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.SOLID_CROPS.tag)), Mods.D_AET, List.of(
+			"blue_squash", "green_squash", "purple_squash"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.WATER_WHEEL_PLANKS.tag), Mods.AET, List.of(
-			"skyroot_planks"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.WATER_WHEEL_PLANKS.tag)), Mods.AET, List.of(
+			"skyroot_planks"), Registries.BLOCK);
 
-		TagGen.addOptional(prov.tag(AllBlockTags.WATER_WHEEL_PLANKS.tag), Mods.D_AET, List.of(
-			"cruderoot_planks", "roseroot_planks", "sunroot_planks", "yagroot_planks", "conberry_planks"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllBlockTags.WATER_WHEEL_PLANKS.tag)), Mods.D_AET, List.of(
+			"cruderoot_planks", "roseroot_planks", "sunroot_planks", "yagroot_planks", "conberry_planks"), Registries.BLOCK);
 	}
 
-	private static void genItemTags(RegistrateTagsProvider<Item> provIn) {
+	private static void genItemTags(RegistrumTagsProvider<Item> provIn) {
 		CreateTagsProvider<Item> prov = new CreateTagsProvider<>(provIn, Item::builtInRegistryHolder);
 
 		prov.tag(AllItemTags.CHAIN_RIDEABLE.tag)
@@ -230,15 +234,13 @@ public class CreateRegistrateTags {
 
 		prov.tag(Tags.Items.ENCHANTABLES).addTag(AllItemTags.PRESSURIZED_AIR_SOURCES.tag);
 
-		prov.tag(ItemTags.TRIMMABLE_ARMOR)
-			.remove(
-				AllItems.COPPER_DIVING_BOOTS.getId(),
-				AllItems.COPPER_BACKTANK.getId(),
-				AllItems.COPPER_DIVING_HELMET.getId(),
-				AllItems.NETHERITE_DIVING_BOOTS.getId(),
-				AllItems.NETHERITE_BACKTANK.getId(),
-				AllItems.NETHERITE_DIVING_HELMET.getId()
-			);
+		TagBuilder trimmableArmor = prov.getOrCreateRawBuilder(ItemTags.TRIMMABLE_ARMOR);
+		trimmableArmor.remove(TagEntry.element(AllItems.COPPER_DIVING_BOOTS.getId()));
+		trimmableArmor.remove(TagEntry.element(AllItems.COPPER_BACKTANK.getId()));
+		trimmableArmor.remove(TagEntry.element(AllItems.COPPER_DIVING_HELMET.getId()));
+		trimmableArmor.remove(TagEntry.element(AllItems.NETHERITE_DIVING_BOOTS.getId()));
+		trimmableArmor.remove(TagEntry.element(AllItems.NETHERITE_BACKTANK.getId()));
+		trimmableArmor.remove(TagEntry.element(AllItems.NETHERITE_DIVING_HELMET.getId()));
 
 		prov.tag(ItemTags.DURABILITY_ENCHANTABLE)
 			.addTag(AllItemTags.SANDPAPER.tag);
@@ -248,28 +250,28 @@ public class CreateRegistrateTags {
 		prov.tag(AllItemTags.CURIOS_HEAD.tag)
 			.add(AllItems.GOGGLES.get());
 
-		TagGen.addOptional(prov.tag(AllItemTags.ALLURITE.tag), Mods.GS, gsPalette("allurite"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.ALLURITE.tag)), Mods.GS, gsPalette("allurite"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.LUMIERE.tag), Mods.GS, gsPalette("lumiere"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.LUMIERE.tag)), Mods.GS, gsPalette("lumiere"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.AMETHYST.tag), Mods.GS, gsPalette("amethyst"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.AMETHYST.tag)), Mods.GS, gsPalette("amethyst"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.UA_CORAL.tag), Mods.UA, List.of("acan_coral",
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.UA_CORAL.tag)), Mods.UA, List.of("acan_coral",
 			"finger_coral", "star_coral", "moss_coral", "petal_coral", "branch_coral",
-			"rock_coral", "pillow_coral", "chrome_coral", "silk_coral"));
+			"rock_coral", "pillow_coral", "chrome_coral", "silk_coral"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.UPRIGHT_ON_BELT.tag), Mods.ATM, List.of(
-			"orange_pudding", "orange_sorbet", "passion_fruit_sorbet", "aloe_gel_bottle"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.UPRIGHT_ON_BELT.tag)), Mods.ATM, List.of(
+			"orange_pudding", "orange_sorbet", "passion_fruit_sorbet", "aloe_gel_bottle"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.UPRIGHT_ON_BELT.tag), Mods.BWG, List.of(
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.UPRIGHT_ON_BELT.tag)), Mods.BWG, List.of(
 			"blue_glow_bottle", "green_glow_bottle", "red_glow_bottle", "yellow_glow_bottle",
-			"allium_oddion_soup", "white_puffball_stew", "aloe_vera_juice"));
+			"allium_oddion_soup", "white_puffball_stew", "aloe_vera_juice"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.UPRIGHT_ON_BELT.tag), Mods.SILENT_GEMS, List.of(
-			"cup_of_coffee", "uncooked_meaty_stew", "meaty_stew", "uncooked_fishy_stew", "fishy_stew"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.UPRIGHT_ON_BELT.tag)), Mods.SILENT_GEMS, List.of(
+			"cup_of_coffee", "uncooked_meaty_stew", "meaty_stew", "uncooked_fishy_stew", "fishy_stew"), Registries.ITEM);
 
-		TagGen.addOptional(prov.tag(AllItemTags.UPRIGHT_ON_BELT.tag), Mods.AUTUM, List.of("foul_soup",
-			"syrup_bottle", "sap_bottle"));
+		TagGen.addOptional(TagAppender.forBuilder(prov.getOrCreateRawBuilder(AllItemTags.UPRIGHT_ON_BELT.tag)), Mods.AUTUM, List.of("foul_soup",
+			"syrup_bottle", "sap_bottle"), Registries.ITEM);
 	}
 
 	private static ArrayList<String> gsPalette(String material) {
@@ -284,7 +286,7 @@ public class CreateRegistrateTags {
 		return toReturn;
 	}
 
-	private static void genFluidTags(RegistrateTagsProvider<Fluid> provIn) {
+	private static void genFluidTags(RegistrumTagsProvider<Fluid> provIn) {
 		CreateTagsProvider<Fluid> prov = new CreateTagsProvider<>(provIn, Fluid::builtInRegistryHolder);
 
 		prov.tag(AllFluidTags.BOTTOMLESS_ALLOW.tag)
@@ -297,7 +299,7 @@ public class CreateRegistrateTags {
 			.add(Fluids.WATER, Fluids.FLOWING_WATER);
 	}
 
-	private static void genEntityTags(RegistrateTagsProvider<EntityType<?>> provIn) {
+	private static void genEntityTags(RegistrumTagsProvider<EntityType<?>> provIn) {
 		CreateTagsProvider<EntityType<?>> prov = new CreateTagsProvider<>(provIn, EntityType::builtInRegistryHolder);
 
 		prov.tag(AllEntityTags.BLAZE_BURNER_CAPTURABLE.tag)

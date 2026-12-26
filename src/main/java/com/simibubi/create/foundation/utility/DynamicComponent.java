@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.serialization.JsonOps;
 import com.simibubi.create.Create;
 
 import net.minecraft.commands.CommandSource;
@@ -12,9 +13,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.ResolutionContext;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -51,9 +55,10 @@ public class DynamicComponent {
 	}
 
 	public void read(BlockPos pos, CompoundTag nbt, HolderLookup.Provider registries) {
-		rawCustomText = getJsonFromString(nbt.getString("RawCustomText"));
+		rawCustomText = getJsonFromString(nbt.getStringOr("RawCustomText", ""));
 		try {
-			parsedCustomText = Component.Serializer.fromJson(nbt.getString("CustomText"), registries);
+			JsonElement json = getJsonFromString(nbt.getStringOr("CustomText", ""));
+			parsedCustomText = fromJson(json, registries);
 		} catch (JsonParseException e) {
 			parsedCustomText = null;
 		}
@@ -64,10 +69,12 @@ public class DynamicComponent {
 			return;
 
 		nbt.putString("RawCustomText", rawCustomText.toString());
-		nbt.putString("CustomText", Component.Serializer.toJson(parsedCustomText, registries));
+		nbt.putString("CustomText", toJson(parsedCustomText, registries));
 	}
 
 	public static JsonElement getJsonFromString(String string) {
+		if (string == null || string.isEmpty())
+			return null;
 		try {
 			return JsonParser.parseString(string);
 		} catch (JsonParseException e) {
@@ -75,12 +82,29 @@ public class DynamicComponent {
 		}
 	}
 
+	private static Component fromJson(JsonElement json, HolderLookup.Provider registries) {
+		if (json == null)
+			return null;
+		return ComponentSerialization.CODEC
+			.parse(registries.createSerializationContext(JsonOps.INSTANCE), json)
+			.getOrThrow(JsonParseException::new);
+	}
+
+	private static String toJson(Component component, HolderLookup.Provider registries) {
+		return ComponentSerialization.CODEC
+			.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), component)
+			.getOrThrow(JsonParseException::new)
+			.toString();
+	}
+
 	public static Component parseCustomText(Level level, BlockPos pos, JsonElement customText) {
-		if (!(level instanceof ServerLevel serverLevel))
+		if (!(level instanceof ServerLevel serverLevel) || customText == null)
 			return null;
 		try {
-			return ComponentUtils.updateForEntity(getCommandSource(serverLevel, pos),
-				Component.Serializer.fromJson(customText, level.registryAccess()), null, 0);
+			Component parsed = fromJson(customText, level.registryAccess());
+			if (parsed == null)
+				return null;
+			return ComponentUtils.resolve(ResolutionContext.create(getCommandSource(serverLevel, pos)), parsed, 0);
 		} catch (JsonParseException | CommandSyntaxException e) {
 			return null;
 		}
@@ -88,18 +112,18 @@ public class DynamicComponent {
 
 	// FIXME 1.21: checkover if it's still needed
 	public static Component parseCustomText(Level level, BlockPos pos, Component customText) {
-		if (!(level instanceof ServerLevel serverLevel))
+		if (!(level instanceof ServerLevel serverLevel) || customText == null)
 			return null;
 		try {
-			return ComponentUtils.updateForEntity(getCommandSource(serverLevel, pos), customText, null, 0);
+			return ComponentUtils.resolve(ResolutionContext.create(getCommandSource(serverLevel, pos)), customText, 0);
 		} catch (JsonParseException | CommandSyntaxException e) {
 			return null;
 		}
 	}
 
 	public static CommandSourceStack getCommandSource(ServerLevel level, BlockPos pos) {
-		return new CommandSourceStack(CommandSource.NULL, Vec3.atCenterOf(pos), Vec2.ZERO, level, 2, Create.ID,
-			Component.literal(Create.ID), level.getServer(), null);
+		return new CommandSourceStack(CommandSource.NULL, Vec3.atCenterOf(pos), Vec2.ZERO, level,
+			LevelBasedPermissionSet.GAMEMASTER, Component.literal(Create.ID), level.getServer());
 	}
 
 }

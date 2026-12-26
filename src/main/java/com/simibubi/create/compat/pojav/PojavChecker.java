@@ -5,9 +5,9 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.util.Util;
 
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -65,7 +65,7 @@ public class PojavChecker {
 
 	public static void onScreenInit(ScreenEvent.Init.Post event) {
 		if (!screenShown && event.getScreen() instanceof TitleScreen titleScreen) {
-			Minecraft.getInstance().setScreen(new PojavWarningScreen(titleScreen));
+			Minecraft.getInstance().gui.setScreen(new PojavWarningScreen(titleScreen));
 			screenShown = true;
 		}
 	}

@@ -3,24 +3,20 @@ package com.simibubi.create.content.equipment.clipboard;
 import org.jetbrains.annotations.NotNull;
 
 import com.mojang.serialization.Codec;
-import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.Create;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateItemModelProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumItemModelGenerator;
 
 import io.netty.buffer.ByteBuf;
 import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
 import net.createmod.catnip.lang.Lang;
-import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.Item;
-
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.client.model.generators.ItemModelBuilder;
-import net.neoforged.neoforge.client.model.generators.ModelFile.UncheckedModelFile;
 
 public class ClipboardOverrides {
 
@@ -31,7 +27,7 @@ public class ClipboardOverrides {
 		public static final StreamCodec<ByteBuf, ClipboardType> STREAM_CODEC = CatnipStreamCodecBuilders.ofEnum(ClipboardType.class);
 
 		public final String file;
-		public static ResourceLocation ID = Create.asResource("clipboard_type");
+		public static Identifier ID = Create.asResource("clipboard_type");
 
 		ClipboardType(String file) {
 			this.file = file;
@@ -45,24 +41,12 @@ public class ClipboardOverrides {
 
 	@OnlyIn(Dist.CLIENT)
 	public static void registerModelOverridesClient(ClipboardBlockItem item) {
-		ItemProperties.register(item, ClipboardType.ID, (pStack, pLevel, pEntity, pSeed) ->
-			pStack.getOrDefault(AllDataComponents.CLIPBOARD_CONTENT, ClipboardContent.EMPTY).type().ordinal()
-		);
+		// ItemProperties removed in MC 26.4.1; item model overrides are defined via client item JSONs.
 	}
 
-	public static ItemModelBuilder addOverrideModels(DataGenContext<Item, ClipboardBlockItem> c,
-		RegistrateItemModelProvider p) {
-		ItemModelBuilder builder = p.generated(c::get);
-		for (ClipboardType type : ClipboardType.values()) {
-			int i = type.ordinal();
-			builder.override()
-					.predicate(ClipboardType.ID, i)
-					.model(p.getBuilder(c.getName() + "_" + i)
-							.parent(new UncheckedModelFile("item/generated"))
-							.texture("layer0", Create.asResource("item/" + type.file)))
-					.end();
-		}
-		return builder;
+	public static void addOverrideModels(DataGenContext<Item, ClipboardBlockItem> c,
+		RegistrumItemModelGenerator p) {
+		p.generateFlatItem(c.get(), ModelTemplates.FLAT_ITEM);
 	}
 
 }

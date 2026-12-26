@@ -10,7 +10,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class ItemCountDisplaySource extends NumericSingleLineDisplaySource {
 
@@ -22,19 +24,23 @@ public class ItemCountDisplaySource extends NumericSingleLineDisplaySource {
 
 		InvManipulationBehaviour invManipulationBehaviour = cobe.getBehaviour(InvManipulationBehaviour.TYPE);
 		FilteringBehaviour filteringBehaviour = cobe.getBehaviour(FilteringBehaviour.TYPE);
-		IItemHandler handler = invManipulationBehaviour.getInventory();
+		ResourceHandler<ItemResource> handler = invManipulationBehaviour.getInventory();
 
 		if (handler == null)
 			return ZERO.copy();
 
 		int collected = 0;
-		for (int i = 0; i < handler.getSlots(); i++) {
-			ItemStack stack = handler.extractItem(i, handler.getSlotLimit(i), true);
-			if (stack.isEmpty())
+		for (int i = 0; i < handler.size(); i++) {
+			ItemResource res = handler.getResource(i);
+			int amount = handler.getAmountAsInt(i);
+			if (res.isEmpty() || amount <= 0)
 				continue;
+			ItemStack stack = res.toStack(amount);
 			if (!filteringBehaviour.test(stack))
 				continue;
-			collected += stack.getCount();
+			try (Transaction tx = Transaction.openRoot()) {
+				collected += handler.extract(i, res, amount, tx);
+			}
 		}
 
 		return Component.literal(String.valueOf(collected));

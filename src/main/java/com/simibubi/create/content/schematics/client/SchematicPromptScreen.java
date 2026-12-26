@@ -1,7 +1,6 @@
 package com.simibubi.create.content.schematics.client;
 
-import org.lwjgl.glfw.GLFW;
-
+import com.mojang.blaze3d.platform.InputConstants;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.CreateClient;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
@@ -11,8 +10,9 @@ import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.gui.element.GuiGameElement;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
@@ -75,12 +75,12 @@ public class SchematicPromptScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		int x = guiLeft;
 		int y = guiTop;
 
 		background.render(graphics, x, y);
-		graphics.drawString(font, title, x + (background.getWidth() - 8 - font.width(title)) / 2, y + 4, 0x505050, false);
+		graphics.text(font, title, x + (background.getWidth() - 8 - font.width(title)) / 2, y + 4, 0xFF505050, false);
 
 		GuiGameElement.of(AllItems.SCHEMATIC.asStack())
 			.at(x + 22, y + 24, 0)
@@ -93,16 +93,16 @@ public class SchematicPromptScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int p_keyPressed_2_, int p_keyPressed_3_) {
-		if (keyCode == GLFW.GLFW_KEY_ENTER) {
+	public boolean keyPressed(KeyEvent event) {
+		if (event.key() == InputConstants.KEY_RETURN) {
 			confirm(false);
 			return true;
 		}
-		if (keyCode == 256 && this.shouldCloseOnEsc()) {
+		if (event.key() == InputConstants.KEY_ESCAPE && this.shouldCloseOnEsc()) {
 			this.onClose();
 			return true;
 		}
-		return nameField.keyPressed(keyCode, p_keyPressed_2_, p_keyPressed_3_);
+		return nameField.keyPressed(event);
 	}
 
 	private void confirm(boolean convertImmediately) {

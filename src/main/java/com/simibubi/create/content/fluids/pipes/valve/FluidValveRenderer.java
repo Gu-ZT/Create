@@ -8,8 +8,8 @@ import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.math.AngleHelper;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -23,12 +23,12 @@ public class FluidValveRenderer extends KineticBlockEntityRenderer<FluidValveBlo
 	}
 
 	@Override
-	protected void renderSafe(FluidValveBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(FluidValveBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 		BlockState blockState = be.getBlockState();
 		SuperByteBuffer pointer = CachedBuffers.partial(AllPartialModels.FLUID_VALVE_POINTER, blockState);
 		Direction facing = blockState.getValue(FluidValveBlock.FACING);
@@ -47,7 +47,7 @@ public class FluidValveRenderer extends KineticBlockEntityRenderer<FluidValveBlo
 			.rotateYDegrees(pointerRotationOffset + pointerRotation)
 			.uncenter()
 			.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 	@Override

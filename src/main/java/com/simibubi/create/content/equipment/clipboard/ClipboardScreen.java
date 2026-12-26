@@ -3,6 +3,9 @@ package com.simibubi.create.content.equipment.clipboard;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.mutable.MutableBoolean;
@@ -10,14 +13,7 @@ import org.apache.commons.lang3.mutable.MutableInt;
 import org.jetbrains.annotations.Nullable;
 
 import com.google.common.collect.Lists;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllSoundEvents;
@@ -31,16 +27,15 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.font.TextFieldHelper;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.PageButton;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
@@ -49,8 +44,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
-import net.minecraft.util.StringUtil;
+import net.minecraft.util.Util;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -98,7 +92,7 @@ public class ClipboardScreen extends AbstractSimiScreen {
 			if (content != null) {
 				currentPage = content.previouslyOpenedPage();
 			}
-			currentPage = Mth.clamp(currentPage, 0, pages.size() - 1);
+			currentPage = Math.clamp(currentPage, 0, pages.size() - 1);
 		}
 		currentEntries = pages.get(currentPage);
 		boolean startEmpty = currentEntries.isEmpty();
@@ -134,7 +128,7 @@ public class ClipboardScreen extends AbstractSimiScreen {
 		});
 		clearBtn.setToolTip(CreateLang.translateDirect("gui.clipboard.erase_checked"));
 		closeBtn = new IconButton(x + 234, y + 175, AllIcons.I_PRIORITY_VERY_LOW)
-			.withCallback(() -> minecraft.setScreen(null));
+			.withCallback(() -> minecraft.gui.setScreen(null));
 		closeBtn.setToolTip(CreateLang.translateDirect("station.close"));
 		addRenderableWidget(closeBtn);
 		addRenderableWidget(clearBtn);
@@ -144,8 +138,8 @@ public class ClipboardScreen extends AbstractSimiScreen {
 		addRenderableWidget(forward);
 		addRenderableWidget(backward);
 
-		forward.visible = currentPage < 50 && (!readonly || currentPage + 1 < pages.size());
-		backward.visible = currentPage > 0;
+		forward.setVisible(currentPage < 50 && (!readonly || currentPage + 1 < pages.size()));
+		backward.setVisible(currentPage > 0);
 	}
 
 	private int getNumPages() {
@@ -157,22 +151,18 @@ public class ClipboardScreen extends AbstractSimiScreen {
 		frameTick++;
 
 		if (targetedBlock != null) {
-			if (!minecraft.player.canInteractWithBlock(targetedBlock, 10)) {
-				minecraft.setScreen(null);
+			if (!minecraft.player.isWithinBlockInteractionRange(targetedBlock, 10)) {
+				minecraft.gui.setScreen(null);
 				return;
 			}
 			if (!AllBlocks.CLIPBOARD.has(minecraft.level.getBlockState(targetedBlock))) {
-				minecraft.setScreen(null);
+				minecraft.gui.setScreen(null);
 				return;
 			}
 		}
 
-		int mx = (int) (this.minecraft.mouseHandler.xpos() * (double) this.minecraft.getWindow()
-			.getGuiScaledWidth() / (double) this.minecraft.getWindow()
-				.getScreenWidth());
-		int my = (int) (this.minecraft.mouseHandler.ypos() * (double) this.minecraft.getWindow()
-			.getGuiScaledHeight() / (double) this.minecraft.getWindow()
-				.getScreenHeight());
+		int mx = (int) this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+		int my = (int) this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
 
 		mx -= guiLeft + 35;
 		my -= guiTop + 41;
@@ -210,11 +200,11 @@ public class ClipboardScreen extends AbstractSimiScreen {
 
 	private void setClipboard(String p_98148_) {
 		if (minecraft != null)
-			TextFieldHelper.setClipboardContents(minecraft, p_98148_);
+			minecraft.keyboardHandler.setClipboard(p_98148_);
 	}
 
 	private String getClipboard() {
-		return minecraft != null ? TextFieldHelper.getClipboardContents(minecraft) : "";
+		return minecraft != null ? minecraft.keyboardHandler.getClipboard() : "";
 	}
 
 	private boolean validateTextForEntry(String newText) {
@@ -242,7 +232,7 @@ public class ClipboardScreen extends AbstractSimiScreen {
 
 	private void changePage(boolean next) {
 		int previously = currentPage;
-		currentPage = Mth.clamp(currentPage + (next ? 1 : -1), 0, 50);
+		currentPage = Math.clamp(currentPage + (next ? 1 : -1), 0, 50);
 		if (currentPage == previously)
 			return;
 		editingIndex = -1;
@@ -263,8 +253,8 @@ public class ClipboardScreen extends AbstractSimiScreen {
 			}
 		}
 
-		forward.visible = currentPage < 50 && (!readonly || currentPage + 1 < pages.size());
-		backward.visible = currentPage > 0;
+		forward.setVisible(currentPage < 50 && (!readonly || currentPage + 1 < pages.size()));
+		backward.setVisible(currentPage > 0);
 
 		if (next)
 			return;
@@ -276,12 +266,12 @@ public class ClipboardScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		int x = guiLeft;
 		int y = guiTop - 8;
 
 		AllGuiTextures.CLIPBOARD.render(graphics, x, y);
-		graphics.drawString(font, Component.translatable("book.pageIndicator", currentPage + 1, getNumPages()),
+		graphics.text(font, Component.translatable("book.pageIndicator", currentPage + 1, getNumPages()),
 			x + 150, y + 9, 0x43ffffff, false);
 
 		for (int i = 0; i < currentEntries.size(); i++) {
@@ -295,15 +285,14 @@ public class ClipboardScreen extends AbstractSimiScreen {
 				.isBlank();
 
 			if (isAddress) {
-				RenderSystem.enableBlend();
 				(checked ? AllGuiTextures.CLIPBOARD_ADDRESS_INACTIVE : AllGuiTextures.CLIPBOARD_ADDRESS)
 					.render(graphics, x + 44, y + 50);
 				text = Component.literal(string.substring(1)
 					.stripLeading());
 			} else {
-				graphics.drawString(font, "\u25A1", x + 45, y + 51, checked ? 0x668D7F6B : 0xff8D7F6B, false);
+				graphics.text(font, "\u25A1", x + 45, y + 51, checked ? 0x668D7F6B : 0xff8D7F6B, false);
 				if (checked)
-					graphics.drawString(font, "\u2714", x + 45, y + 50, 0x31B25D, false);
+					graphics.text(font, "\u2714", x + 45, y + 50, 0x31B25D, false);
 			}
 
 			List<FormattedCharSequence> split = font.split(text, 150 - iconOffset);
@@ -313,11 +302,11 @@ public class ClipboardScreen extends AbstractSimiScreen {
 			}
 
 			if (!clipboardEntry.icon.isEmpty())
-				graphics.renderItem(clipboardEntry.icon, x + 54, y + 50);
+				graphics.item(clipboardEntry.icon, x + 54, y + 50);
 
 			for (FormattedCharSequence sequence : split) {
 				if (i != editingIndex)
-					graphics.drawString(font, sequence, x + 58 + iconOffset, y + 50,
+					graphics.text(font, sequence, x + 58 + iconOffset, y + 50,
 						checked ? isAddress ? 0x668D7F6B : 0x31B25D : 0x311A00, false);
 				y += 9;
 			}
@@ -331,9 +320,9 @@ public class ClipboardScreen extends AbstractSimiScreen {
 		DisplayCache cache = getDisplayCache();
 
 		for (LineInfo line : cache.lines)
-			graphics.drawString(font, line.asComponent, line.x, line.y, 0x311A00, false);
+			graphics.text(font, line.asComponent, line.x, line.y, 0x311A00, false);
 
-		renderHighlight(cache.selection);
+		renderHighlight(graphics, cache.selection);
 		renderCursor(graphics, cache.cursor, cache.cursorAtEnd);
 	}
 
@@ -380,58 +369,58 @@ public class ClipboardScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
-		if (pKeyCode == 266) {
-			backward.onPress();
+	public boolean keyPressed(KeyEvent event) {
+		int keyCode = event.key();
+		if (keyCode == InputConstants.KEY_PAGEUP) {
+			changePage(false);
 			return true;
 		}
-		if (pKeyCode == 267) {
-			forward.onPress();
+		if (keyCode == InputConstants.KEY_PAGEDOWN) {
+			changePage(true);
 			return true;
 		}
-		if (editingIndex != -1 && pKeyCode != 256) {
-			keyPressedWhileEditing(pKeyCode, pScanCode, pModifiers);
+		if (editingIndex != -1 && keyCode != InputConstants.KEY_ESCAPE) {
+			keyPressedWhileEditing(event);
 			clearDisplayCache();
 			return true;
 		}
-		super.keyPressed(pKeyCode, pScanCode, pModifiers);
+		super.keyPressed(event);
 		return true;
 	}
 
 	@Override
-	public boolean charTyped(char pCodePoint, int pModifiers) {
-		if (super.charTyped(pCodePoint, pModifiers))
+	public boolean charTyped(CharacterEvent event) {
+		if (super.charTyped(event))
 			return true;
-		if (!StringUtil.isAllowedChatCharacter(pCodePoint))
+		if (!event.isAllowedChatCharacter())
 			return false;
 		if (editingIndex == -1)
 			return false;
-		editContext.insertText(Character.toString(pCodePoint));
+		editContext.insertText(event.codepointAsString());
 		clearDisplayCache();
 		return true;
 	}
 
-	private boolean keyPressedWhileEditing(int pKeyCode, int pScanCode, int pModifiers) {
-		if (Screen.isSelectAll(pKeyCode)) {
+	private boolean keyPressedWhileEditing(KeyEvent event) {
+		if (event.isSelectAll()) {
 			editContext.selectAll();
 			return true;
-		} else if (Screen.isCopy(pKeyCode)) {
+		} else if (event.isCopy()) {
 			editContext.copy();
 			return true;
-		} else if (Screen.isPaste(pKeyCode)) {
+		} else if (event.isPaste()) {
 			editContext.paste();
 			return true;
-		} else if (Screen.isCut(pKeyCode)) {
+		} else if (event.isCut()) {
 			editContext.cut();
 			return true;
 		} else {
-			switch (pKeyCode) {
-			case 257:
-			case 335:
-				if (hasShiftDown()) {
+			int keyCode = event.key();
+			if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
+				if (event.hasShiftDown()) {
 					editContext.insertText("\n");
 					return true;
-				} else if (!hasControlDown()) {
+				} else if (!event.hasControlDown()) {
 					if (currentEntries.size() <= editingIndex + 1
 						|| !currentEntries.get(editingIndex + 1).text.getString()
 							.isEmpty())
@@ -447,14 +436,14 @@ public class ClipboardScreen extends AbstractSimiScreen {
 				}
 				editingIndex = -1;
 				return true;
-			case 259:
+			} else if (keyCode == InputConstants.KEY_BACKSPACE) {
 				if (currentEntries.get(editingIndex).text.getString()
 					.isEmpty() && currentEntries.size() > 1) {
 					currentEntries.remove(editingIndex);
 					editingIndex = Math.max(0, editingIndex - 1);
 					editContext.setCursorToEnd();
 					return true;
-				} else if (hasControlDown()) {
+				} else if (event.hasControlDown()) {
 					int prevPos = editContext.getCursorPos();
 					editContext.moveByWords(-1);
 					if (prevPos != editContext.getCursorPos())
@@ -463,8 +452,8 @@ public class ClipboardScreen extends AbstractSimiScreen {
 				}
 				editContext.removeCharsFromCursor(-1);
 				return true;
-			case 261:
-				if (hasControlDown()) {
+			} else if (keyCode == InputConstants.KEY_DELETE) {
+				if (event.hasControlDown()) {
 					int prevPos = editContext.getCursorPos();
 					editContext.moveByWords(1);
 					if (prevPos != editContext.getCursorPos())
@@ -473,101 +462,75 @@ public class ClipboardScreen extends AbstractSimiScreen {
 				}
 				editContext.removeCharsFromCursor(1);
 				return true;
-			case 262:
-				if (hasControlDown()) {
-					editContext.moveByWords(1, Screen.hasShiftDown());
+			} else if (keyCode == InputConstants.KEY_RIGHT) {
+				if (event.hasControlDown()) {
+					editContext.moveByWords(1, event.hasShiftDown());
 					return true;
 				}
-				editContext.moveByChars(1, Screen.hasShiftDown());
+				editContext.moveByChars(1, event.hasShiftDown());
 				return true;
-			case 263:
-				if (hasControlDown()) {
-					editContext.moveByWords(-1, Screen.hasShiftDown());
+			} else if (keyCode == InputConstants.KEY_LEFT) {
+				if (event.hasControlDown()) {
+					editContext.moveByWords(-1, event.hasShiftDown());
 					return true;
 				}
-				editContext.moveByChars(-1, Screen.hasShiftDown());
+				editContext.moveByChars(-1, event.hasShiftDown());
 				return true;
-			case 264:
-				keyDown();
+			} else if (keyCode == InputConstants.KEY_DOWN) {
+				changeLine(1, event.hasShiftDown());
 				return true;
-			case 265:
-				keyUp();
+			} else if (keyCode == InputConstants.KEY_UP) {
+				changeLine(-1, event.hasShiftDown());
 				return true;
-			case 268:
-				keyHome();
+			} else if (keyCode == InputConstants.KEY_HOME) {
+				keyHome(event.hasShiftDown());
 				return true;
-			case 269:
-				keyEnd();
+			} else if (keyCode == InputConstants.KEY_END) {
+				keyEnd(event.hasShiftDown());
 				return true;
-			default:
-				return false;
 			}
+			return false;
 		}
 	}
 
-	private void keyUp() {
-		changeLine(-1);
-	}
-
-	private void keyDown() {
-		changeLine(1);
-	}
-
-	private void changeLine(int pYChange) {
+	private void changeLine(int pYChange, boolean shiftDown) {
 		int i = editContext.getCursorPos();
 		int j = getDisplayCache().changeLine(i, pYChange);
-		editContext.setCursorPos(j, Screen.hasShiftDown());
+		editContext.setCursorPos(j, shiftDown);
 	}
 
-	private void keyHome() {
+	private void keyHome(boolean shiftDown) {
 		int i = editContext.getCursorPos();
 		int j = getDisplayCache().findLineStart(i);
-		editContext.setCursorPos(j, Screen.hasShiftDown());
+		editContext.setCursorPos(j, shiftDown);
 	}
 
-	private void keyEnd() {
+	private void keyEnd(boolean shiftDown) {
 		DisplayCache cache = getDisplayCache();
 		int i = editContext.getCursorPos();
 		int j = cache.findLineEnd(i);
-		editContext.setCursorPos(j, Screen.hasShiftDown());
+		editContext.setCursorPos(j, shiftDown);
 	}
 
-	private void renderCursor(GuiGraphics graphics, Pos2i pCursorPos, boolean pIsEndOfText) {
+	private void renderCursor(GuiGraphicsExtractor graphics, Pos2i pCursorPos, boolean pIsEndOfText) {
 		if (frameTick / 6 % 2 != 0)
 			return;
 		pCursorPos = convertLocalToScreen(pCursorPos);
 		if (!pIsEndOfText) {
 			graphics.fill(pCursorPos.x, pCursorPos.y - 1, pCursorPos.x + 1, pCursorPos.y + 9, -16777216);
 		} else {
-			graphics.drawString(font, "_", (float) pCursorPos.x, (float) pCursorPos.y, 0, false);
+			graphics.text(font, "_", pCursorPos.x, pCursorPos.y, 0xFF000000, false);
 		}
 	}
 
-	private void renderHighlight(Rect2i[] pSelected) {
-		Tesselator tesselator = Tesselator.getInstance();
-		BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-		RenderSystem.setShader(GameRenderer::getPositionShader);
-		RenderSystem.setShaderColor(0.0F, 0.0F, 255.0F, 255.0F);
-//		RenderSystem.disableTexture();
-		RenderSystem.enableColorLogicOp();
-		RenderSystem.logicOp(GlStateManager.LogicOp.OR_REVERSE);
-
+	private void renderHighlight(GuiGraphicsExtractor graphics, Rect2i[] pSelected) {
 		for (Rect2i rect2i : pSelected) {
 			int i = rect2i.getX();
 			int j = rect2i.getY();
 			int k = i + rect2i.getWidth();
 			int l = j + rect2i.getHeight();
-			bufferbuilder.addVertex(i, l, 0);
-			bufferbuilder.addVertex(k, l, 0);
-			bufferbuilder.addVertex(k, j, 0);
-			bufferbuilder.addVertex(i, j, 0);
+			graphics.fill(i, j, k, l, 0x550000FF);
 		}
-
-		@Nullable MeshData meshData = bufferbuilder.build();
-		if (meshData != null)
-			BufferUploader.drawWithShader(meshData);
-		RenderSystem.disableColorLogicOp();
-//		RenderSystem.enableTexture();
 	}
 
 	private Pos2i convertScreenToLocal(Pos2i pScreenPos) {
@@ -580,11 +543,15 @@ public class ClipboardScreen extends AbstractSimiScreen {
 			pLocalScreenPos.y + 32 + 24 + yOffsetOfEditingEntry() + guiTop - 14);
 	}
 
-	public boolean mouseClicked(double pMouseX, double pMouseY, int pButton) {
-		if (super.mouseClicked(pMouseX, pMouseY, pButton))
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+		if (super.mouseClicked(event, isDoubleClick))
 			return true;
-		if (pButton != 0)
+		if (event.button() != 0)
 			return true;
+
+		double pMouseX = event.x();
+		double pMouseY = event.y();
 
 		if (hoveredEntry != -1) {
 			if (hoveredCheck) {
@@ -594,13 +561,13 @@ public class ClipboardScreen extends AbstractSimiScreen {
 					if (currentEntries.get(hoveredEntry).checked)
 						Minecraft.getInstance()
 							.getSoundManager()
-							.play(SimpleSoundInstance.forUI(AllSoundEvents.CLIPBOARD_CHECKMARK.getMainEvent(),
-								0.95f + (float) Math.random() * 0.05f));
+							.play(SimpleSoundInstance.forUI(AllSoundEvents.CLIPBOARD_CHECKMARK.getMainEventHolder(),
+								0.95f + (float) Math.random() * 0.05f, 0.25f));
 					else
 						Minecraft.getInstance()
 							.getSoundManager()
-							.play(SimpleSoundInstance.forUI(AllSoundEvents.CLIPBOARD_ERASE.getMainEvent(),
-								0.90f + (float) Math.random() * 0.2f));
+							.play(SimpleSoundInstance.forUI(AllSoundEvents.CLIPBOARD_ERASE.getMainEventHolder(),
+								0.90f + (float) Math.random() * 0.2f, 0.25f));
 				}
 				sendIfEditingBlock();
 				return true;
@@ -641,7 +608,7 @@ public class ClipboardScreen extends AbstractSimiScreen {
 					editContext.selectAll();
 				}
 			} else {
-				editContext.setCursorPos(j, Screen.hasShiftDown());
+				editContext.setCursorPos(j, event.hasShiftDown());
 			}
 
 			clearDisplayCache();
@@ -658,16 +625,17 @@ public class ClipboardScreen extends AbstractSimiScreen {
 			StringSplitter.getWordPosition(s, 1, pIndex, false));
 	}
 
-	public boolean mouseDragged(double pMouseX, double pMouseY, int pButton, double pDragX, double pDragY) {
-		if (super.mouseDragged(pMouseX, pMouseY, pButton, pDragX, pDragY))
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double pDragX, double pDragY) {
+		if (super.mouseDragged(event, pDragX, pDragY))
 			return true;
-		if (pButton != 0)
+		if (event.button() != 0)
 			return true;
 		if (editingIndex == -1)
 			return false;
 
 		DisplayCache cache = getDisplayCache();
-		int i = cache.getIndexAtPosition(font, convertScreenToLocal(new Pos2i((int) pMouseX, (int) pMouseY)));
+		int i = cache.getIndexAtPosition(font, convertScreenToLocal(new Pos2i((int) event.x(), (int) event.y())));
 		editContext.setCursorPos(i, true);
 		clearDisplayCache();
 		return true;
@@ -707,8 +675,8 @@ public class ClipboardScreen extends AbstractSimiScreen {
 		String s = current;
 		int i = editContext.getCursorPos();
 		int j = editContext.getSelectionPos();
-		i = Mth.clamp(i - offset, 0, s.length());
-		j = Mth.clamp(j - offset, 0, s.length());
+		i = Math.clamp(i - offset, 0, s.length());
+		j = Math.clamp(j - offset, 0, s.length());
 
 		IntList intlist = new IntArrayList();
 		List<LineInfo> list = Lists.newArrayList();
@@ -867,6 +835,125 @@ public class ClipboardScreen extends AbstractSimiScreen {
 
 	@OnlyIn(Dist.CLIENT)
 	record Pos2i(int x, int y) {
+	}
+
+	private static class TextFieldHelper {
+		private final Supplier<String> getMessageFn;
+		private final Consumer<String> setMessageFn;
+		private final Supplier<String> getClipboardFn;
+		private final Consumer<String> setClipboardFn;
+		private final Predicate<String> stringValidator;
+		private int cursorPos;
+		private int selectionPos;
+
+		TextFieldHelper(Supplier<String> getMessageFn, Consumer<String> setMessageFn,
+			Supplier<String> getClipboardFn, Consumer<String> setClipboardFn, Predicate<String> stringValidator) {
+			this.getMessageFn = getMessageFn;
+			this.setMessageFn = setMessageFn;
+			this.getClipboardFn = getClipboardFn;
+			this.setClipboardFn = setClipboardFn;
+			this.stringValidator = stringValidator;
+			this.setCursorToEnd();
+		}
+
+		int getCursorPos() {
+			return cursorPos;
+		}
+
+		int getSelectionPos() {
+			return selectionPos;
+		}
+
+		boolean isSelecting() {
+			return cursorPos != selectionPos;
+		}
+
+		void setCursorToEnd() {
+			int len = getMessageFn.get().length();
+			cursorPos = len;
+			selectionPos = len;
+		}
+
+		void setCursorPos(int pos, boolean keepSelection) {
+			int len = getMessageFn.get().length();
+			cursorPos = Math.clamp(pos, 0, len);
+			if (!keepSelection)
+				selectionPos = cursorPos;
+		}
+
+		void setSelectionRange(int start, int end) {
+			int len = getMessageFn.get().length();
+			cursorPos = Math.clamp(end, 0, len);
+			selectionPos = Math.clamp(start, 0, len);
+		}
+
+		void selectAll() {
+			setSelectionRange(0, getMessageFn.get().length());
+		}
+
+		void copy() {
+			if (!isSelecting())
+				return;
+			String s = getMessageFn.get();
+			int start = Math.min(cursorPos, selectionPos);
+			int end = Math.max(cursorPos, selectionPos);
+			setClipboardFn.accept(s.substring(start, end));
+		}
+
+		void cut() {
+			if (!isSelecting())
+				return;
+			copy();
+			insertText("");
+		}
+
+		void paste() {
+			String clip = getClipboardFn.get();
+			if (clip != null && !clip.isEmpty())
+				insertText(clip);
+		}
+
+		void insertText(String insertion) {
+			String current = getMessageFn.get();
+			int start = Math.min(cursorPos, selectionPos);
+			int end = Math.max(cursorPos, selectionPos);
+			String updated = current.substring(0, start) + insertion + current.substring(end);
+			if (stringValidator.test(updated)) {
+				setMessageFn.accept(updated);
+				cursorPos = selectionPos = start + insertion.length();
+			}
+		}
+
+		void removeCharsFromCursor(int delta) {
+			if (isSelecting()) {
+				insertText("");
+				return;
+			}
+			String current = getMessageFn.get();
+			int target = Math.clamp(cursorPos + delta, 0, current.length());
+			int start = Math.min(cursorPos, target);
+			int end = Math.max(cursorPos, target);
+			if (start == end)
+				return;
+			String updated = current.substring(0, start) + current.substring(end);
+			if (stringValidator.test(updated)) {
+				setMessageFn.accept(updated);
+				cursorPos = selectionPos = start;
+			}
+		}
+
+		void moveByChars(int delta, boolean keepSelection) {
+			setCursorPos(cursorPos + delta, keepSelection);
+		}
+
+		void moveByWords(int dir) {
+			moveByWords(dir, false);
+		}
+
+		void moveByWords(int dir, boolean keepSelection) {
+			String s = getMessageFn.get();
+			setCursorPos(StringSplitter.getWordPosition(s, dir, cursorPos, true), keepSelection);
+		}
 	}
 
 }

@@ -3,6 +3,7 @@ package com.simibubi.create.foundation.blockEntity.behaviour;
 import java.lang.ref.WeakReference;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.content.logistics.filter.FilterItem;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueBoxTransform.Sided;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.INamedIconOptions;
@@ -12,13 +13,13 @@ import net.createmod.catnip.outliner.ChasingAABBOutline;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.gui.font.TextRenderable;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -105,7 +106,7 @@ public class ValueBox extends ChasingAABBOutline {
 		return outline;
 	}
 
-	public void renderContents(PoseStack ms, MultiBufferSource buffer) {
+	public void renderContents(PoseStack ms, SuperRenderTypeBuffer buffer) {
 	}
 
 	public static class ItemValueBox extends ValueBox {
@@ -126,21 +127,24 @@ public class ValueBox extends ChasingAABBOutline {
 		}
 
 		@Override
-		public void renderContents(PoseStack ms, MultiBufferSource buffer) {
+		public void renderContents(PoseStack ms, SuperRenderTypeBuffer buffer) {
 			super.renderContents(ms, buffer);
 			if (count == null)
 				return;
 
-			Font font = Minecraft.getInstance().font;
+			Minecraft mc = Minecraft.getInstance();
+			Font font = mc.font;
 			ms.translate(17.5, -5, 7);
 
 			boolean isFilter = stack.getItem() instanceof FilterItem;
 			boolean isEmpty = stack.isEmpty();
 
-			ItemRenderer itemRenderer = Minecraft.getInstance()
-				.getItemRenderer();
-			BakedModel modelWithOverrides = itemRenderer.getModel(stack, null, null, 0);
-			boolean blockItem = modelWithOverrides.isGui3d();
+			boolean blockItem = false;
+			if (!isEmpty) {
+				ItemStackRenderState itemState = new ItemStackRenderState();
+				mc.getItemModelResolver().updateForTopItem(itemState, stack, ItemDisplayContext.FIXED, mc.level, null, 0);
+				blockItem = itemState.usesBlockLight();
+			}
 
 			float scale = 1.5f;
 			ms.translate(-font.width(count), 0, 0);
@@ -177,7 +181,7 @@ public class ValueBox extends ChasingAABBOutline {
 		}
 
 		@Override
-		public void renderContents(PoseStack ms, MultiBufferSource buffer) {
+		public void renderContents(PoseStack ms, SuperRenderTypeBuffer buffer) {
 			super.renderContents(ms, buffer);
 			Font font = Minecraft.getInstance().font;
 			float scale = 3;
@@ -212,7 +216,7 @@ public class ValueBox extends ChasingAABBOutline {
 		}
 
 		@Override
-		public void renderContents(PoseStack ms, MultiBufferSource buffer) {
+		public void renderContents(PoseStack ms, SuperRenderTypeBuffer buffer) {
 			super.renderContents(ms, buffer);
 			float scale = 2 * 16;
 			ms.scale(scale, scale, scale);
@@ -224,16 +228,36 @@ public class ValueBox extends ChasingAABBOutline {
 
 	}
 
-	private static void drawString(PoseStack ms, MultiBufferSource buffer, Component text, float x, float y,
+	private static void drawString(PoseStack ms, SuperRenderTypeBuffer buffer, Component text, float x, float y,
 								   int color) {
-		Minecraft.getInstance().font.drawInBatch(text, x, y, color, false, ms.last()
-			.pose(), buffer, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+		Font font = Minecraft.getInstance().font;
+		Font.PreparedText prepared = font.prepareText(text.getVisualOrderText(), x, y, color, false, false, 0);
+		renderPreparedText(prepared, ms, buffer);
 	}
 
-	private static void drawString8x(PoseStack ms, MultiBufferSource buffer, Component text, float x, float y,
+	private static void drawString8x(PoseStack ms, SuperRenderTypeBuffer buffer, Component text, float x, float y,
 									 int color) {
-		Minecraft.getInstance().font.drawInBatch8xOutline(text.getVisualOrderText(), x, y, color, 0xff333333, ms.last()
-			.pose(), buffer, LightTexture.FULL_BRIGHT);
+		Font font = Minecraft.getInstance().font;
+		Font.PreparedText outline = font.prepare8xTextOutline(text.getVisualOrderText(), x, y, 0xff333333);
+		renderPreparedText(outline, ms, buffer);
+		Font.PreparedText prepared = font.prepareText(text.getVisualOrderText(), x, y, color, false, false, 0);
+		renderPreparedText(prepared, ms, buffer);
+	}
+
+	private static void renderPreparedText(Font.PreparedText prepared, PoseStack ms, SuperRenderTypeBuffer buffer) {
+		prepared.visit(new Font.GlyphVisitor() {
+			@Override
+			public void acceptGlyph(TextRenderable.Styled glyph) {
+				VertexConsumer vc = buffer.getBuffer(glyph.renderType(Font.DisplayMode.NORMAL));
+				glyph.render(ms.last().pose(), vc, LightCoordsUtil.FULL_BRIGHT, false);
+			}
+
+			@Override
+			public void acceptEffect(TextRenderable effect) {
+				VertexConsumer vc = buffer.getBuffer(effect.renderType(Font.DisplayMode.NORMAL));
+				effect.render(ms.last().pose(), vc, LightCoordsUtil.FULL_BRIGHT, false);
+			}
+		});
 	}
 
 }

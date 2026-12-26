@@ -1,7 +1,7 @@
 package com.simibubi.create.content.logistics.packagerLink;
 
-import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -12,6 +12,7 @@ import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -19,16 +20,16 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 
 public class LogisticallyLinkedBlockItem extends BlockItem {
 
@@ -47,41 +48,41 @@ public class LogisticallyLinkedBlockItem extends BlockItem {
 
 	@Nullable
 	public static UUID networkFromStack(ItemStack pStack) {
-		CompoundTag tag = pStack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
-		if (!tag.hasUUID("Freq"))
+		TypedEntityData<BlockEntityType<?>> data = pStack.get(DataComponents.BLOCK_ENTITY_DATA);
+		if (data == null)
 			return null;
-		return tag.getUUID("Freq");
+		return data.copyTagWithoutId().read("Freq", UUIDUtil.CODEC).orElse(null);
 	}
 
 	@Override
 	public void appendHoverText(@NotNull ItemStack stack, @NotNull TooltipContext tooltipContext,
-								@NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
-		super.appendHoverText(stack, tooltipContext, tooltipComponents, tooltipFlag);
+								@NotNull TooltipDisplay tooltipDisplay, @NotNull Consumer<Component> tooltipComponents,
+								@NotNull TooltipFlag tooltipFlag) {
+		super.appendHoverText(stack, tooltipContext, tooltipDisplay, tooltipComponents, tooltipFlag);
 
-		CompoundTag tag = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
-		if (!tag.hasUUID("Freq"))
+		if (networkFromStack(stack) == null)
 			return;
 
-		CreateLang.translate("logistically_linked.tooltip")
+		tooltipComponents.accept(CreateLang.translate("logistically_linked.tooltip")
 			.style(ChatFormatting.GOLD)
-			.addTo(tooltipComponents);
+			.component());
 
-		CreateLang.translate("logistically_linked.tooltip_clear")
+		tooltipComponents.accept(CreateLang.translate("logistically_linked.tooltip_clear")
 			.style(ChatFormatting.GRAY)
-			.addTo(tooltipComponents);
+			.component());
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand usedHand) {
+	public InteractionResult use(Level level, Player player, InteractionHand usedHand) {
 		ItemStack stack = player.getItemInHand(usedHand);
 		if (isTuned(stack)) {
-			if (level.isClientSide) {
+			if (level.isClientSide()) {
 				level.playSound(player, player.blockPosition(), SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.75f, 1.0f);
 			} else {
-				player.displayClientMessage(CreateLang.translateDirect("logistically_linked.cleared"), true);
+				player.sendOverlayMessage(CreateLang.translateDirect("logistically_linked.cleared"));
 				stack.remove(DataComponents.BLOCK_ENTITY_DATA);
 			}
-			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+			return InteractionResult.SUCCESS;
 		} else {
 			return super.use(level, player, usedHand);
 		}
@@ -93,7 +94,6 @@ public class LogisticallyLinkedBlockItem extends BlockItem {
 		BlockPos pos = pContext.getClickedPos();
 		Level level = pContext.getLevel();
 		Player player = pContext.getPlayer();
-		InteractionHand hand = pContext.getHand();
 
 		if (player == null)
 			return InteractionResult.FAIL;
@@ -104,7 +104,7 @@ public class LogisticallyLinkedBlockItem extends BlockItem {
 		boolean tuned = isTuned(stack);
 
 		if (link != null) {
-			if (level.isClientSide)
+			if (level.isClientSide())
 				return InteractionResult.SUCCESS;
 			if (!link.mayInteractMessage(player))
 				return InteractionResult.SUCCESS;
@@ -114,22 +114,23 @@ public class LogisticallyLinkedBlockItem extends BlockItem {
 		}
 
 		InteractionResult useOn = super.useOn(pContext);
-		if (level.isClientSide || useOn == InteractionResult.FAIL)
+		if (level.isClientSide() || useOn == InteractionResult.FAIL)
 			return useOn;
 
-		player.displayClientMessage(tuned ? CreateLang.translateDirect("logistically_linked.connected")
-			: CreateLang.translateDirect("logistically_linked.new_network_started"), true);
+		player.sendOverlayMessage(tuned ? CreateLang.translateDirect("logistically_linked.connected")
+			: CreateLang.translateDirect("logistically_linked.new_network_started"));
 		return useOn;
 	}
 
 	public static void assignFrequency(ItemStack stack, Player player, UUID frequency) {
-		CompoundTag tag = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
-		tag.putUUID("Freq", frequency);
+		TypedEntityData<BlockEntityType<?>> existing = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+		CompoundTag tag = existing != null ? existing.copyTagWithoutId() : new CompoundTag();
+		tag.store("Freq", UUIDUtil.CODEC, frequency);
 
-		player.displayClientMessage(CreateLang.translateDirect("logistically_linked.tuned"), true);
+		player.sendOverlayMessage(CreateLang.translateDirect("logistically_linked.tuned"));
 
-		BlockEntity.addEntityType(tag, ((IBE<?>) ((BlockItem) stack.getItem()).getBlock()).getBlockEntityType());
-		stack.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(tag));
+		BlockEntityType<?> beType = ((IBE<?>) ((BlockItem) stack.getItem()).getBlock()).getBlockEntityType();
+		stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(beType, tag));
 	}
 
 }

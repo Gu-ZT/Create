@@ -22,7 +22,7 @@ import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.outliner.Outliner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -107,7 +107,7 @@ public class FilteringRenderer {
 	}
 
 	public static void renderOnBlockEntity(SmartBlockEntity be, float partialTicks, PoseStack ms,
-										   MultiBufferSource buffer, int light, int overlay) {
+										   SubmitNodeCollector collector, int light, int overlay) {
 
 		if (be == null || be.isRemoved())
 			return;
@@ -120,7 +120,7 @@ public class FilteringRenderer {
 				continue;
 
 			if (!be.isVirtual()) {
-				Entity cameraEntity = Minecraft.getInstance().cameraEntity;
+				Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
 				if (cameraEntity != null && level == cameraEntity.level()) {
 					float max = behaviour.getRenderDistance();
 					if (cameraEntity.position()
@@ -152,16 +152,16 @@ public class FilteringRenderer {
 					ms.pushPose();
 					slotPositioning.transform(level, blockPos, blockState, ms);
 					if (AllBlocks.CONTRAPTION_CONTROLS.has(blockState))
-						ValueBoxRenderer.renderFlatItemIntoValueBox(filter, ms, buffer, light, overlay);
+						ValueBoxRenderer.renderFlatItemIntoValueBox(filter, ms, collector, light, overlay);
 					else
-						ValueBoxRenderer.renderItemIntoValueBox(filter, ms, buffer, light, overlay);
+						ValueBoxRenderer.renderItemIntoValueBox(filter, ms, collector, light, overlay);
 					ms.popPose();
 				}
 				sided.fromSide(side);
 			} else if (slotPositioning.shouldRender(level, blockPos, blockState)) {
 				ms.pushPose();
 				slotPositioning.transform(level, blockPos, blockState, ms);
-				ValueBoxRenderer.renderItemIntoValueBox(behaviour.getFilter(), ms, buffer, light, overlay);
+				ValueBoxRenderer.renderItemIntoValueBox(behaviour.getFilter(), ms, collector, light, overlay);
 				ms.popPose();
 			}
 		}

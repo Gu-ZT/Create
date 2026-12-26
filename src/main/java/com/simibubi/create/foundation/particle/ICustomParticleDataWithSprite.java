@@ -2,16 +2,15 @@ package com.simibubi.create.foundation.particle;
 
 import com.mojang.serialization.MapCodec;
 
-import net.minecraft.client.particle.ParticleEngine.SpriteParticleRegistration;
 import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.ParticleResources;
+import net.minecraft.client.particle.ParticleResources.SpriteParticleRegistration;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
-
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -43,8 +42,8 @@ public interface ICustomParticleDataWithSprite<T extends ParticleOptions> extend
 
 	@Override
 	@OnlyIn(Dist.CLIENT)
-	public default void register(ParticleType<T> type, RegisterParticleProvidersEvent event) {
-		event.registerSpriteSet(type, getMetaFactory());
+	public default ParticleProvider<T> createProvider(ParticleType<T> type) {
+		return ParticleResources.instantiateSpriteParticleRegistration(type, getMetaFactory());
 	}
 
 }

@@ -6,14 +6,14 @@ import java.util.Map;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry.InteractionInformation;
-import net.neoforged.neoforge.fluids.FluidType;
 
 @Mixin(FluidInteractionRegistry.class)
 public interface FluidInteractionRegistryAccessor {
 	@Accessor(value = "INTERACTIONS", remap = false)
-	static Map<FluidType, List<InteractionInformation>> getInteractions() {
+	static Map<Fluid, List<InteractionInformation>> getInteractions() {
 		throw new AssertionError();
 	}
 }

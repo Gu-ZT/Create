@@ -3,15 +3,16 @@ package com.simibubi.create.content.redstone.link.controller;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllMenuTypes;
 import com.simibubi.create.foundation.gui.menu.HeldItemGhostItemMenu;
-import com.simibubi.create.foundation.item.ItemHelper;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 public class LinkedControllerMenu extends HeldItemGhostItemMenu {
 
@@ -28,7 +29,7 @@ public class LinkedControllerMenu extends HeldItemGhostItemMenu {
 	}
 
 	@Override
-	protected ItemStackHandler createGhostInventory() {
+	protected ItemStacksResourceHandler createGhostInventory() {
 		return LinkedControllerItem.getFrequencyItems(contentHolder);
 	}
 
@@ -42,7 +43,7 @@ public class LinkedControllerMenu extends HeldItemGhostItemMenu {
 
 		for (int column = 0; column < 6; column++) {
 			for (int row = 0; row < 2; ++row)
-				addSlot(new SlotItemHandler(ghostInventory, slot++, x, y + row * 18));
+				addSlot(new ResourceHandlerSlot(ghostInventory, ghostInventory::set, slot++, x, y + row * 18, Slot.Section.CONTAINER));
 			x += 24;
 			if (column == 3)
 				x += 11;
@@ -51,7 +52,7 @@ public class LinkedControllerMenu extends HeldItemGhostItemMenu {
 
 	@Override
 	protected void saveData(ItemStack contentHolder) {
-		contentHolder.set(AllDataComponents.LINKED_CONTROLLER_ITEMS, ItemHelper.containerContentsFromHandler(ghostInventory));
+		contentHolder.set(AllDataComponents.LINKED_CONTROLLER_ITEMS, ItemContainerContents.fromItems(ghostInventory.copyToList()));
 	}
 
 	@Override

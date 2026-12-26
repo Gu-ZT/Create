@@ -60,12 +60,12 @@ public class AirCurrent {
 		if (direction == null)
 			rebuild();
 		Level world = source.getAirCurrentWorld();
-		if (world != null && world.isClientSide) {
+		if (world != null && world.isClientSide()) {
 			float offset = pushing ? 0.5f : maxDistance + .5f;
 			Vec3 pos = VecHelper.getCenterOf(source.getAirCurrentPos())
-				.add(Vec3.atLowerCornerOf(direction.getNormal())
+				.add(Vec3.atLowerCornerOf(direction.getUnitVec3i())
 					.scale(offset));
-			if (world.random.nextFloat() < AllConfigs.client().fanParticleDensity.get())
+			if (world.getRandom().nextFloat() < AllConfigs.client().fanParticleDensity.get())
 				world.addParticle(new AirFlowParticleData(source.getAirCurrentPos()), pos.x, pos.y, pos.z, 0, 0, 0);
 		}
 
@@ -82,7 +82,7 @@ public class AirCurrent {
 				continue;
 			}
 
-			Vec3i flow = (pushing ? direction : direction.getOpposite()).getNormal();
+			Vec3i flow = (pushing ? direction : direction.getOpposite()).getUnitVec3i();
 			float speed = Math.abs(source.getSpeed());
 			float sneakModifier = entity.isShiftKeyDown() ? 4096f : 512f;
 			double entityDistance = VecHelper.alignedDistanceToFace(entity.position(), source.getAirCurrentPos(), direction);
@@ -93,14 +93,14 @@ public class AirCurrent {
 			Vec3 previousMotion = entity.getDeltaMovement();
 			float maxAcceleration = 5;
 
-			double xIn = Mth.clamp(flow.getX() * acceleration - previousMotion.x, -maxAcceleration, maxAcceleration);
-			double yIn = Mth.clamp(flow.getY() * acceleration - previousMotion.y, -maxAcceleration, maxAcceleration);
-			double zIn = Mth.clamp(flow.getZ() * acceleration - previousMotion.z, -maxAcceleration, maxAcceleration);
+			double xIn = Math.clamp(flow.getX() * acceleration - previousMotion.x, -maxAcceleration, maxAcceleration);
+			double yIn = Math.clamp(flow.getY() * acceleration - previousMotion.y, -maxAcceleration, maxAcceleration);
+			double zIn = Math.clamp(flow.getZ() * acceleration - previousMotion.z, -maxAcceleration, maxAcceleration);
 
 			entity.setDeltaMovement(previousMotion.add(new Vec3(xIn, yIn, zIn).scale(1 / 8f)));
 			entity.fallDistance = 0;
 			if (CatnipServices.PLATFORM.getEnv().isClient()) {
-				Client.enableClientPlayerSound(entity, Mth.clamp(speed / 128f * .4f, 0.01f, .4f));
+				Client.enableClientPlayerSound(entity, Math.clamp(speed / 128f * .4f, 0.01f, .4f));
 			}
 
 			if (entity instanceof ServerPlayer)
@@ -112,7 +112,7 @@ public class AirCurrent {
 				continue;
 
 			if (entity instanceof ItemEntity itemEntity) {
-				if (world != null && world.isClientSide) {
+				if (world != null && world.isClientSide()) {
 					processingType.spawnProcessingParticles(world, entity.position());
 					continue;
 				}
@@ -144,7 +144,7 @@ public class AirCurrent {
 				continue;
 
 			handler.handleProcessingOnAllItems(transported -> {
-				if (world.isClientSide) {
+				if (world.isClientSide()) {
 					processingType.spawnProcessingParticles(world, handler.getWorldPositionOf(transported));
 					return TransportedResult.doNothing();
 				}
@@ -172,7 +172,7 @@ public class AirCurrent {
 		BlockPos start = source.getAirCurrentPos();
 		float max = this.maxDistance;
 		Direction facing = direction;
-		Vec3 directionVec = Vec3.atLowerCornerOf(facing.getNormal());
+		Vec3 directionVec = Vec3.atLowerCornerOf(facing.getUnitVec3i());
 		maxDistance = getFlowLimit(world, start, max, facing);
 
 		// Determine segments with transported fluids/gases
@@ -378,7 +378,7 @@ public class AirCurrent {
 
 			isClientPlayerInAirCurrent = true;
 
-			float pitch = (float) Mth.clamp(e.getDeltaMovement()
+			float pitch = (float) Math.clamp(e.getDeltaMovement()
 					.length() * .5f, .5f, 2f);
 
 			if (flyingSound == null || flyingSound.isStopped()) {

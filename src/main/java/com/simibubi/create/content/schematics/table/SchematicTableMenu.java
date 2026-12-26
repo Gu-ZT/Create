@@ -14,7 +14,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 public class SchematicTableMenu extends MenuBase<SchematicTableBlockEntity> {
 
@@ -57,7 +57,7 @@ public class SchematicTableMenu extends MenuBase<SchematicTableBlockEntity> {
 		ClientLevel world = Minecraft.getInstance().level;
 		BlockEntity blockEntity = world.getBlockEntity(extraData.readBlockPos());
 		if (blockEntity instanceof SchematicTableBlockEntity schematicTable) {
-			schematicTable.readClient(extraData.readNbt(), extraData.registryAccess());
+			schematicTable.readClient(extraData.readNbt(), world.registryAccess());
 			return schematicTable;
 		}
 		return null;
@@ -69,7 +69,7 @@ public class SchematicTableMenu extends MenuBase<SchematicTableBlockEntity> {
 
 	@Override
 	protected void addSlots() {
-		inputSlot = new SlotItemHandler(contentHolder.inventory, 0, 21, 59) {
+		inputSlot = new ResourceHandlerSlot(contentHolder.inventory, contentHolder.inventory::set, 0, 21, 59, Slot.Section.INPUT) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
 				return AllItems.EMPTY_SCHEMATIC.isIn(stack) || AllItems.SCHEMATIC_AND_QUILL.isIn(stack)
@@ -77,7 +77,7 @@ public class SchematicTableMenu extends MenuBase<SchematicTableBlockEntity> {
 			}
 		};
 
-		outputSlot = new SlotItemHandler(contentHolder.inventory, 1, 166, 59) {
+		outputSlot = new ResourceHandlerSlot(contentHolder.inventory, contentHolder.inventory::set, 1, 166, 59, Slot.Section.RESULT) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
 				return false;
@@ -90,12 +90,12 @@ public class SchematicTableMenu extends MenuBase<SchematicTableBlockEntity> {
 		// player Slots
 		for (int row = 0; row < 3; ++row) {
 			for (int col = 0; col < 9; ++col) {
-				this.addSlot(new Slot(player.getInventory(), col + row * 9 + 9, 38 + col * 18, 107 + row * 18));
+				this.addSlot(new Slot(player.getInventory(), col + row * 9 + 9, 38 + col * 18, 107 + row * 18, Slot.Section.INVENTORY));
 			}
 		}
 
 		for (int hotbarSlot = 0; hotbarSlot < 9; ++hotbarSlot) {
-			this.addSlot(new Slot(player.getInventory(), hotbarSlot, 38 + hotbarSlot * 18, 165));
+			this.addSlot(new Slot(player.getInventory(), hotbarSlot, 38 + hotbarSlot * 18, 165, Slot.Section.HOTBAR));
 		}
 	}
 

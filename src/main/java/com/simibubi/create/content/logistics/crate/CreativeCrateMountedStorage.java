@@ -14,6 +14,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
+import net.neoforged.neoforge.transfer.TransferPreconditions;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+
 public class CreativeCrateMountedStorage extends MountedItemStorage {
 	public static final MapCodec<CreativeCrateMountedStorage> CODEC = ItemStack.OPTIONAL_CODEC.xmap(
 		CreativeCrateMountedStorage::new, storage -> storage.suppliedStack
@@ -38,8 +42,43 @@ public class CreativeCrateMountedStorage extends MountedItemStorage {
 	}
 
 	@Override
-	public int getSlots() {
+	public int size() {
 		return 2; // 0 holds the supplied stack endlessly, 1 is always empty to accept
+	}
+
+	@Override
+	public ItemResource getResource(int index) {
+		return index == 0 && !this.suppliedStack.isEmpty() ? ItemResource.of(this.suppliedStack) : ItemResource.EMPTY;
+	}
+
+	@Override
+	public long getAmountAsLong(int index) {
+		return index == 0 && !this.suppliedStack.isEmpty() ? this.suppliedStack.getMaxStackSize() : 0;
+	}
+
+	@Override
+	public long getCapacityAsLong(int index, ItemResource resource) {
+		return 64;
+	}
+
+	@Override
+	public boolean isValid(int index, ItemResource resource) {
+		return true;
+	}
+
+	@Override
+	public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+		return amount; // no remainder, accept any input
+	}
+
+	@Override
+	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+		if (index == 0 && !this.suppliedStack.isEmpty() && resource.matches(this.suppliedStack)) {
+			return Math.min(amount, this.suppliedStack.getMaxStackSize());
+		}
+		return 0;
 	}
 
 	@Override
@@ -55,7 +94,7 @@ public class CreativeCrateMountedStorage extends MountedItemStorage {
 	@Override
 	@NotNull
 	public ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-		return ItemStack.EMPTY; // no remainder, accept any input
+		return ItemStack.EMPTY;
 	}
 
 	@Override
@@ -65,7 +104,6 @@ public class CreativeCrateMountedStorage extends MountedItemStorage {
 			int count = Math.min(amount, this.suppliedStack.getMaxStackSize());
 			return this.suppliedStack.copyWithCount(count);
 		}
-
 		return ItemStack.EMPTY;
 	}
 

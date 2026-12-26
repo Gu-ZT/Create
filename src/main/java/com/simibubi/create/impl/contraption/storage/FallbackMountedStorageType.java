@@ -5,7 +5,8 @@ import com.simibubi.create.api.contraption.storage.item.simple.SimpleMountedStor
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class FallbackMountedStorageType extends SimpleMountedStorageType<FallbackMountedStorage> {
 	public FallbackMountedStorageType() {
@@ -13,8 +14,8 @@ public class FallbackMountedStorageType extends SimpleMountedStorageType<Fallbac
 	}
 
 	@Override
-	protected IItemHandler getHandler(Level level, BlockEntity be) {
-		IItemHandler handler = super.getHandler(level, be);
+	protected ResourceHandler<ItemResource> getHandler(Level level, BlockEntity be) {
+		ResourceHandler<ItemResource> handler = super.getHandler(level, be);
 		return handler != null && FallbackMountedStorage.isValid(handler) ? handler : null;
 	}
 }

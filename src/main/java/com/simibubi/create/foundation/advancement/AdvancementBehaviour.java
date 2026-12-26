@@ -11,6 +11,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -99,14 +100,13 @@ public class AdvancementBehaviour extends BlockEntityBehaviour {
 	public void write(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
 		super.write(nbt, registries, clientPacket);
 		if (playerId != null)
-			nbt.putUUID("Owner", playerId);
+			nbt.store("Owner", UUIDUtil.CODEC, playerId);
 	}
 
 	@Override
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(nbt, registries, clientPacket);
-		if (nbt.contains("Owner"))
-			playerId = nbt.getUUID("Owner");
+		nbt.read("Owner", UUIDUtil.CODEC).ifPresent(id -> playerId = id);
 	}
 
 	@Override

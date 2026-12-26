@@ -1,7 +1,6 @@
 package com.simibubi.create.content.kinetics.speedController;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRenderer;
@@ -9,13 +8,14 @@ import com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRende
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -27,12 +27,12 @@ public class SpeedControllerRenderer extends SmartBlockEntityRenderer<SpeedContr
 
 	@Override
 	protected void renderSafe(SpeedControllerBlockEntity blockEntity, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
-		super.renderSafe(blockEntity, partialTicks, ms, buffer, light, overlay);
+		SubmitNodeCollector collector, int light, int overlay) {
+		super.renderSafe(blockEntity, partialTicks, ms, collector, light, overlay);
 
-		VertexConsumer builder = buffer.getBuffer(Sheets.solidBlockSheet());
+		RenderType solid = RenderTypes.solidMovingBlock();
 		if (!VisualizationManager.supportsVisualization(blockEntity.getLevel())) {
-			KineticBlockEntityRenderer.renderRotatingBuffer(blockEntity, getRotatedModel(blockEntity), ms, builder, light);
+			KineticBlockEntityRenderer.renderRotatingBuffer(blockEntity, getRotatedModel(blockEntity), ms, collector, solid, light);
 		}
 
 		if (!blockEntity.hasBracket)
@@ -47,8 +47,8 @@ public class SpeedControllerRenderer extends SmartBlockEntityRenderer<SpeedContr
 		bracket.translate(0, 1, 0);
 		bracket.rotateCentered(
 				(float) (alongX ? Math.PI : Math.PI / 2), Direction.UP);
-		bracket.light(LevelRenderer.getLightColor(world, pos.above()));
-		bracket.renderInto(ms, builder);
+		bracket.light(LightCoordsUtil.getLightCoords(world, pos.above()));
+		bracket.submitInto(ms, collector, solid);
 	}
 
 	private SuperByteBuffer getRotatedModel(SpeedControllerBlockEntity blockEntity) {

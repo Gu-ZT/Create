@@ -1,5 +1,7 @@
 package com.simibubi.create.content.decoration;
 
+import java.util.Optional;
+
 import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.foundation.block.connected.AllCTTypes;
@@ -8,15 +10,15 @@ import com.simibubi.create.foundation.block.connected.CTType;
 import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour;
 
 import net.createmod.catnip.data.Iterate;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
@@ -111,7 +113,7 @@ public class RoofBlockCTBehaviour extends ConnectedTextureBehaviour.Base {
 	protected boolean connects(BlockAndTintGetter reader, BlockPos pos, BlockState state, BlockState other) {
 		double top = state.getCollisionShape(reader, pos)
 			.max(Axis.Y);
-		double topOther = other.getSoundType() != SoundType.COPPER ? 0
+		double topOther = !other.getSounds().equals(Optional.of(BlockSoundSets.COPPER)) ? 0
 			: other.getCollisionShape(reader, pos)
 				.max(Axis.Y);
 		return Mth.equal(top, topOther);

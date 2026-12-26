@@ -1,13 +1,17 @@
 package com.simibubi.create.foundation.recipe;
 
+import java.util.List;
 import java.util.function.Predicate;
 
+import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
 
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
 /**
  * Commonly used Predicates for searching through recipe collections.
@@ -28,12 +32,28 @@ public class RecipeConditions {
 	}
 
 	public static Predicate<RecipeHolder<? extends Recipe<?>>> firstIngredientMatches(ItemStack stack) {
-		return r -> !r.value().getIngredients().isEmpty() && r.value().getIngredients().get(0).test(stack);
+		return r -> {
+			List<Ingredient> ingredients = r.value() instanceof ProcessingRecipe<?, ?> pr
+				? pr.getIngredients()
+				: r.value().placementInfo().ingredients();
+			return !ingredients.isEmpty() && ingredients.get(0).test(stack);
+		};
 	}
 
 	public static Predicate<RecipeHolder<? extends Recipe<?>>> outputMatchesFilter(FilteringBehaviour filtering) {
-		return r -> filtering.test(r.value().getResultItem(filtering.getWorld().registryAccess()));
-
+		return r -> {
+			Recipe<?> recipe = r.value();
+			ItemStack result;
+			if (recipe instanceof ProcessingRecipe<?, ?> pr) {
+				result = pr.getResultItem();
+			} else if (!recipe.display().isEmpty()) {
+				result = recipe.display().getFirst().result()
+					.resolveForFirstStack(SlotDisplayContext.fromLevel(filtering.getWorld()));
+			} else {
+				result = ItemStack.EMPTY;
+			}
+			return filtering.test(result);
+		};
 	}
 
 }

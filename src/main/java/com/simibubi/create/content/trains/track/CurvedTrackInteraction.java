@@ -19,7 +19,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -52,11 +52,12 @@ public class CurvedTrackInteraction {
 			}
 
 			if (breakTicks % 4.0F == 0.0F) {
-				SoundType soundtype = blockState.getSoundType(level, breakPos, player);
-				mc.getSoundManager()
-					.play(new SimpleSoundInstance(soundtype.getHitSound(), SoundSource.BLOCKS,
-						(soundtype.getVolume() + 1.0F) / 8.0F, soundtype.getPitch() * 0.5F,
-						level.random, BlockPos.containing(result.vec())));
+				BlockSoundSet soundSet = blockState.getSounds(level);
+				soundSet.hitSound().ifPresent(sound ->
+					mc.getSoundManager()
+						.play(new SimpleSoundInstance(sound.value(), SoundSource.BLOCKS,
+							(soundSet.volume() + 1.0F) / 8.0F, soundSet.pitch() * 0.5F,
+							level.getRandom(), BlockPos.containing(result.vec()))));
 			}
 
 			boolean creative = player.getAbilities().instabuild;
@@ -65,12 +66,12 @@ public class CurvedTrackInteraction {
 			breakTimeout = 2;
 			breakProgress += creative ? 0.125f : blockState.getDestroyProgress(player, level, breakPos) / 8f;
 
-			Vec3 vec = VecHelper.offsetRandomly(result.vec(), level.random, 0.25f);
+			Vec3 vec = VecHelper.offsetRandomly(result.vec(), level.getRandom(), 0.25f);
 			level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, blockState), vec.x, vec.y, vec.z, 0, 0, 0);
 
 			int progress = (int) (breakProgress * 10.0F) - 1;
 			level.destroyBlockProgress(player.getId(), breakPos, progress);
-			player.swing(InteractionHand.MAIN_HAND);
+			player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
 
 			if (breakProgress >= 1) {
 				CatnipServices.NETWORK.sendToServer(new CurvedTrackDestroyPacket(breakPos, result.loc()
@@ -117,13 +118,13 @@ public class CurvedTrackInteraction {
 			ItemStack heldItem = player.getMainHandItem();
 			Item item = heldItem.getItem();
 			if (AllTags.AllBlockTags.TRACKS.matches(heldItem)) {
-				player.displayClientMessage(CreateLang.translateDirect("track.turn_start")
-					.withStyle(ChatFormatting.RED), true);
-				player.swing(InteractionHand.MAIN_HAND);
+				player.sendOverlayMessage(CreateLang.translateDirect("track.turn_start")
+					.withStyle(ChatFormatting.RED));
+				player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
 				return true;
 			}
 			if (item instanceof TrackTargetingBlockItem ttbi && ttbi.useOnCurve(result, heldItem)) {
-				player.swing(InteractionHand.MAIN_HAND);
+				player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
 				return true;
 			}
 			if (AllItems.WRENCH.isIn(heldItem) && player.isShiftKeyDown()) {
@@ -133,7 +134,7 @@ public class CurvedTrackInteraction {
 							.curveTarget(),
 						BlockPos.containing(result.vec()), true));
 				resetBreakProgress();
-				player.swing(InteractionHand.MAIN_HAND);
+				player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
 				return true;
 			}
 		}

@@ -2,15 +2,17 @@ package com.simibubi.create.infrastructure.command;
 
 import org.apache.commons.lang3.mutable.MutableInt;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.BaseCommandBlock;
 import net.minecraft.world.level.block.CommandBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -21,16 +23,16 @@ public class ReplaceInCommandBlocksCommand {
 
 	public static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("replaceInCommandBlocks")
-			.requires(cs -> cs.hasPermission(2))
+			.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
 			.then(Commands.argument("begin", BlockPosArgument.blockPos())
 				.then(Commands.argument("end", BlockPosArgument.blockPos())
-					.then(Commands.argument("toReplace", StringArgumentType.string())
-						.then(Commands.argument("replaceWith", StringArgumentType.string())
+					.then(Commands.argument("toReplace", StringArgument.string())
+						.then(Commands.argument("replaceWith", StringArgument.string())
 							.executes(ctx -> {
 								doReplace(ctx.getSource(), BlockPosArgument.getLoadedBlockPos(ctx, "begin"),
 									BlockPosArgument.getLoadedBlockPos(ctx, "end"),
-									StringArgumentType.getString(ctx, "toReplace"),
-									StringArgumentType.getString(ctx, "replaceWith"));
+									StringArgument.getString(ctx, "toReplace"),
+									StringArgument.getString(ctx, "replaceWith"));
 								return 1;
 							})))));
 

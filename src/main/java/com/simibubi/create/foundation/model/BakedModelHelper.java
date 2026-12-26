@@ -5,26 +5,32 @@ import static net.createmod.catnip.render.SpriteShiftEntry.getUnInterpolatedV;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.VecHelper;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.ItemOverrides;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.dispatch.SingleVariant;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.SimpleBakedModel;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 public class BakedModelHelper {
+
+	public static BakedQuad cropAndMove(BakedQuad quad, AABB crop, Vec3 move) {
+		int[] vertexData = BakedQuadHelper.getVertices(quad);
+		int[] cropped = cropAndMove(vertexData, quad.materialInfo().sprite(), crop, move);
+		return BakedQuadHelper.cloneWithCustomGeometry(quad, cropped);
+	}
 
 	public static int[] cropAndMove(int[] vertexData, TextureAtlasSprite sprite, AABB crop, Vec3 move) {
 		vertexData = Arrays.copyOf(vertexData, vertexData.length);
@@ -95,26 +101,34 @@ public class BakedModelHelper {
 		return vertexData;
 	}
 
-	public static BakedModel generateModel(BakedModel template, UnaryOperator<TextureAtlasSprite> spriteSwapper) {
-		RandomSource random = RandomSource.create();
+	public static BlockStateModel generateModel(BlockStateModel template, UnaryOperator<TextureAtlasSprite> spriteSwapper) {
+		RandomSource random = RandomSource.create(42L);
+		List<BlockStateModelPart> parts = new ArrayList<>();
+		template.collectParts(random, parts);
 
-		Map<Direction, List<BakedQuad>> culledFaces = new EnumMap<>(Direction.class);
-		for (Direction cullFace : Iterate.directions) {
-			random.setSeed(42L);
-			List<BakedQuad> quads = template.getQuads(null, cullFace, random, ModelData.EMPTY, RenderType.solid());
-			culledFaces.put(cullFace, swapSprites(quads, spriteSwapper));
+		QuadCollection.Builder quadBuilder = new QuadCollection.Builder();
+		boolean useAO = true;
+		for (BlockStateModelPart part : parts) {
+			useAO = part.useAmbientOcclusion();
+			for (Direction cullFace : Iterate.directions) {
+				for (BakedQuad quad : swapSprites(part.getQuads(cullFace), spriteSwapper)) {
+					quadBuilder.addCulledFace(cullFace, quad);
+				}
+			}
+			for (BakedQuad quad : swapSprites(part.getQuads(null), spriteSwapper)) {
+				quadBuilder.addUnculledFace(quad);
+			}
 		}
 
-		random.setSeed(42L);
-		List<BakedQuad> quads = template.getQuads(null, null, random, ModelData.EMPTY, RenderType.solid());
-		List<BakedQuad> unculledFaces = swapSprites(quads, spriteSwapper);
-
-		TextureAtlasSprite particleSprite = template.getParticleIcon(ModelData.EMPTY);
-		TextureAtlasSprite swappedParticleSprite = spriteSwapper.apply(particleSprite);
-		if (swappedParticleSprite != null) {
-			particleSprite = swappedParticleSprite;
+		Material.Baked particleMaterial = template.particleMaterial();
+		if (particleMaterial != null) {
+			TextureAtlasSprite swappedParticle = spriteSwapper.apply(particleMaterial.sprite());
+			if (swappedParticle != null && swappedParticle != particleMaterial.sprite()) {
+				particleMaterial = new Material.Baked(swappedParticle, particleMaterial.forceTranslucent());
+			}
 		}
-		return new SimpleBakedModel(unculledFaces, culledFaces, template.useAmbientOcclusion(), template.usesBlockLight(), template.isGui3d(), particleSprite, template.getTransforms(), ItemOverrides.EMPTY);
+
+		return new SingleVariant(new SimpleModelWrapper(quadBuilder.build(), useAO, particleMaterial));
 	}
 
 	public static List<BakedQuad> swapSprites(List<BakedQuad> quads, UnaryOperator<TextureAtlasSprite> spriteSwapper) {
@@ -122,22 +136,22 @@ public class BakedModelHelper {
 		int size = quads.size();
 		for (int i = 0; i < size; i++) {
 			BakedQuad quad = quads.get(i);
-			TextureAtlasSprite sprite = quad.getSprite();
+			TextureAtlasSprite sprite = quad.materialInfo().sprite();
 			TextureAtlasSprite newSprite = spriteSwapper.apply(sprite);
 			if (newSprite == null || sprite == newSprite)
 				continue;
 
-			BakedQuad newQuad = BakedQuadHelper.clone(quad);
-			int[] vertexData = newQuad.getVertices();
-
+			long[] newUvs = new long[4];
 			for (int vertex = 0; vertex < 4; vertex++) {
-				float u = BakedQuadHelper.getU(vertexData, vertex);
-				float v = BakedQuadHelper.getV(vertexData, vertex);
-				BakedQuadHelper.setU(vertexData, vertex, newSprite.getU(getUnInterpolatedU(sprite, u)));
-				BakedQuadHelper.setV(vertexData, vertex, newSprite.getV(getUnInterpolatedV(sprite, v)));
+				float u = BakedQuadHelper.getU(quad, vertex);
+				float v = BakedQuadHelper.getV(quad, vertex);
+				newUvs[vertex] = UVPair.pack(
+					newSprite.getU(getUnInterpolatedU(sprite, u)),
+					newSprite.getV(getUnInterpolatedV(sprite, v))
+				);
 			}
 
-			newQuads.set(i, newQuad);
+			newQuads.set(i, BakedQuadHelper.withSprite(quad, newSprite, newUvs[0], newUvs[1], newUvs[2], newUvs[3]));
 		}
 		return newQuads;
 	}

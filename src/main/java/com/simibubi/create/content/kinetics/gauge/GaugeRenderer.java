@@ -1,7 +1,6 @@
 package com.simibubi.create.content.kinetics.gauge;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.ShaftRenderer;
 import com.simibubi.create.content.kinetics.gauge.GaugeBlock.Type;
@@ -11,8 +10,9 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.data.Iterate;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -36,11 +36,11 @@ public class GaugeRenderer extends ShaftRenderer<GaugeBlockEntity> {
 	}
 
 	@Override
-	protected void renderSafe(GaugeBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(GaugeBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		if (VisualizationManager.supportsVisualization(be.getLevel())) return;
 
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		BlockState gaugeState = be.getBlockState();
 
@@ -51,20 +51,20 @@ public class GaugeRenderer extends ShaftRenderer<GaugeBlockEntity> {
 
 		float dialPivot = 5.75f / 16;
 		float progress = Mth.lerp(partialTicks, be.prevDialState, be.dialState);
+		RenderType solid = RenderTypes.solidMovingBlock();
 
 		for (Direction facing : Iterate.directions) {
 			if (!((GaugeBlock) gaugeState.getBlock()).shouldRenderHeadOnFace(be.getLevel(), be.getBlockPos(), gaugeState,
 					facing))
 				continue;
 
-			VertexConsumer vb = buffer.getBuffer(RenderType.solid());
 			rotateBufferTowards(dialBuffer, facing).translate(0, dialPivot, dialPivot)
 				.rotate((float) (Math.PI / 2 * -progress), Direction.EAST)
 				.translate(0, -dialPivot, -dialPivot)
 				.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solid);
 			rotateBufferTowards(headBuffer, facing).light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solid);
 		}
 	}
 

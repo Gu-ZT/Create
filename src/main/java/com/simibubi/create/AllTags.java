@@ -22,7 +22,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -40,14 +40,14 @@ import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
 public class AllTags {
 	@ScheduledForRemoval(inVersion = "1.21.1+ Port")
 	@Deprecated(since = "6.0.7", forRemoval = true)
-	public static <T> TagKey<T> optionalTag(Registry<T> registry, ResourceLocation id) {
+	public static <T> TagKey<T> optionalTag(Registry<T> registry, Identifier id) {
 		return TagKey.create(registry.key(), id);
 	}
 
 	@ScheduledForRemoval(inVersion = "1.21.1+ Port")
 	@Deprecated(since = "6.0.7", forRemoval = true)
 	public static <T> TagKey<T> commonTag(Registry<T> registry, String path) {
-		return optionalTag(registry, ResourceLocation.fromNamespaceAndPath("c", path));
+		return optionalTag(registry, Identifier.fromNamespaceAndPath("c", path));
 	}
 
 	@ScheduledForRemoval(inVersion = "1.21.1+ Port")
@@ -82,11 +82,11 @@ public class AllTags {
 			this.id = id;
 		}
 
-		public ResourceLocation id(String path) {
-			return ResourceLocation.fromNamespaceAndPath(this.id, path);
+		public Identifier id(String path) {
+			return Identifier.fromNamespaceAndPath(this.id, path);
 		}
 
-		public ResourceLocation id(Enum<?> entry, @Nullable String pathOverride) {
+		public Identifier id(Enum<?> entry, @Nullable String pathOverride) {
 			return this.id(pathOverride != null ? pathOverride : Lang.asId(entry.name()));
 		}
 	}
@@ -298,7 +298,7 @@ public class AllTags {
 
 		@SuppressWarnings("deprecation")
 		public boolean matches(Fluid fluid) {
-			return fluid.is(tag);
+			return fluid.builtInRegistryHolder().is(tag);
 		}
 
 		public boolean matches(FluidState state) {
@@ -324,8 +324,9 @@ public class AllTags {
 			this.tag = TagKey.create(Registries.ENTITY_TYPE, namespace.id(this, pathOverride));
 		}
 
+		@SuppressWarnings("deprecation")
 		public boolean matches(EntityType<?> type) {
-			return type.is(tag);
+			return type.builtInRegistryHolder().is(tag);
 		}
 
 		public boolean matches(Entity entity) {
@@ -352,7 +353,7 @@ public class AllTags {
 
 		public boolean matches(RecipeSerializer<?> recipeSerializer) {
 			ResourceKey<RecipeSerializer<?>> key = BuiltInRegistries.RECIPE_SERIALIZER.getResourceKey(recipeSerializer).orElseThrow();
-			return BuiltInRegistries.RECIPE_SERIALIZER.getHolder(key).orElseThrow().is(tag);
+			return BuiltInRegistries.RECIPE_SERIALIZER.get(key).orElseThrow().is(tag);
 		}
 	}
 

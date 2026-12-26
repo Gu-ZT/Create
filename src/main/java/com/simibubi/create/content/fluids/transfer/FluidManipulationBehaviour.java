@@ -24,7 +24,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -172,7 +171,7 @@ public abstract class FluidManipulationBehaviour extends BlockEntityBehaviour {
 			Fluid currentFluid = FluidHelper.convertToStill(fluidState.getType());
 			if (fluid == null)
 				fluid = currentFluid;
-			if (!currentFluid.isSame(fluid))
+			if (currentFluid != fluid)
 				continue;
 
 			add.accept(currentPos, entry.distance);
@@ -214,7 +213,7 @@ public abstract class FluidManipulationBehaviour extends BlockEntityBehaviour {
 		SoundEvent soundevent = fillSound ? FluidHelper.getFillSound(stack) : FluidHelper.getEmptySound(stack);
 		world.playSound(null, splooshPos, soundevent, SoundSource.BLOCKS, 0.3F, 1.0F);
 		if (world instanceof ServerLevel serverLevel)
-			CatnipServices.NETWORK.sendToClientsAround(serverLevel, splooshPos, 10, new FluidSplashPacket(splooshPos, stack));
+			CatnipServices.NETWORK.sendToClientsAround(serverLevel, Vec3.atCenterOf(splooshPos), 10, new FluidSplashPacket(splooshPos, stack));
 	}
 
 	protected boolean canDrainInfinitely(Fluid fluid) {
@@ -229,12 +228,12 @@ public abstract class FluidManipulationBehaviour extends BlockEntityBehaviour {
 		if (infinite)
 			NBTHelper.putMarker(nbt, "Infinite");
 		if (rootPos != null)
-			nbt.put("LastPos", NbtUtils.writeBlockPos(rootPos));
+			NBTHelper.writeBlockPos(nbt, "LastPos", rootPos);
 		if (affectedArea != null) {
-			nbt.put("AffectedAreaFrom",
-				NbtUtils.writeBlockPos(new BlockPos(affectedArea.minX(), affectedArea.minY(), affectedArea.minZ())));
-			nbt.put("AffectedAreaTo",
-				NbtUtils.writeBlockPos(new BlockPos(affectedArea.maxX(), affectedArea.maxY(), affectedArea.maxZ())));
+			NBTHelper.writeBlockPos(nbt, "AffectedAreaFrom",
+				new BlockPos(affectedArea.minX(), affectedArea.minY(), affectedArea.minZ()));
+			NBTHelper.writeBlockPos(nbt, "AffectedAreaTo",
+				new BlockPos(affectedArea.maxX(), affectedArea.maxY(), affectedArea.maxZ()));
 		}
 		super.write(nbt, registries, clientPacket);
 	}

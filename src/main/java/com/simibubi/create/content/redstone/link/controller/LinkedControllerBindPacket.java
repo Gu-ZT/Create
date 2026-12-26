@@ -4,7 +4,6 @@ import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllPackets;
 import com.simibubi.create.content.redstone.link.LinkBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
-import com.simibubi.create.foundation.item.ItemHelper;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
@@ -12,7 +11,9 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class LinkedControllerBindPacket extends LinkedControllerPacketBase {
 	public static final StreamCodec<ByteBuf, LinkedControllerBindPacket> STREAM_CODEC = StreamCodec.composite(
@@ -35,16 +36,18 @@ public class LinkedControllerBindPacket extends LinkedControllerPacketBase {
 		if (player.isSpectator())
 			return;
 
-		ItemStackHandler frequencyItems = LinkedControllerItem.getFrequencyItems(heldItem);
+		ItemStacksResourceHandler frequencyItems = LinkedControllerItem.getFrequencyItems(heldItem);
 		LinkBehaviour linkBehaviour = BlockEntityBehaviour.get(player.level(), linkLocation, LinkBehaviour.TYPE);
 		if (linkBehaviour == null)
 			return;
 
 		linkBehaviour.getNetworkKey()
-			.forEachWithContext((f, first) -> frequencyItems.setStackInSlot(button * 2 + (first ? 0 : 1), f.getStack()
-				.copy()));
+			.forEachWithContext((f, first) -> {
+				ItemStack stack = f.getStack().copy();
+				frequencyItems.set(button * 2 + (first ? 0 : 1), ItemResource.of(stack), stack.getCount());
+			});
 
-		heldItem.set(AllDataComponents.LINKED_CONTROLLER_ITEMS, ItemHelper.containerContentsFromHandler(frequencyItems));
+		heldItem.set(AllDataComponents.LINKED_CONTROLLER_ITEMS, ItemContainerContents.fromItems(frequencyItems.copyToList()));
 	}
 
 	@Override

@@ -1,49 +1,12 @@
 package com.simibubi.create.foundation.item;
 
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-public class ItemHandlerWrapper implements IItemHandlerModifiable {
+public class ItemHandlerWrapper extends DelegatingResourceHandler<ItemResource> {
 
-	private IItemHandlerModifiable wrapped;
-
-	public ItemHandlerWrapper(IItemHandlerModifiable wrapped) {
-		this.wrapped = wrapped;
+	public ItemHandlerWrapper(ResourceHandler<ItemResource> wrapped) {
+		super(() -> wrapped);
 	}
-
-	@Override
-	public int getSlots() {
-		return wrapped.getSlots();
-	}
-
-	@Override
-	public ItemStack getStackInSlot(int slot) {
-		return wrapped.getStackInSlot(slot);
-	}
-
-	@Override
-	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-		return wrapped.insertItem(slot, stack, simulate);
-	}
-
-	@Override
-	public ItemStack extractItem(int slot, int amount, boolean simulate) {
-		return wrapped.extractItem(slot, amount, simulate);
-	}
-
-	@Override
-	public int getSlotLimit(int slot) {
-		return wrapped.getSlotLimit(slot);
-	}
-
-	@Override
-	public boolean isItemValid(int slot, ItemStack stack) {
-		return wrapped.isItemValid(slot, stack);
-	}
-
-	@Override
-	public void setStackInSlot(int slot, ItemStack stack) {
-		wrapped.setStackInSlot(slot, stack);
-	}
-
 }

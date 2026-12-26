@@ -58,9 +58,11 @@ public abstract class AbstractShaftBlock extends RotatedPillarKineticBlock
 	}
 
 	@Override
-	public BlockState updateShape(BlockState state, Direction direction, BlockState neighbourState, LevelAccessor world,
-		BlockPos pos, BlockPos neighbourPos) {
-		updateWater(world, state, pos);
+	protected BlockState updateShape(BlockState state, LevelReader level, net.minecraft.world.level.ScheduledTickAccess scheduledTickAccess,
+		BlockPos pos, Direction direction, BlockPos neighbourPos, BlockState neighbourState, net.minecraft.util.RandomSource random) {
+		if (state.getValue(BlockStateProperties.WATERLOGGED))
+			scheduledTickAccess.scheduleTick(pos, net.minecraft.world.level.material.Fluids.WATER,
+				net.minecraft.world.level.material.Fluids.WATER.getTickDelay(level));
 		return state;
 	}
 

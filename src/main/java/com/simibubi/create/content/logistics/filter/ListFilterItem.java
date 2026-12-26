@@ -6,10 +6,10 @@ import java.util.List;
 
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.content.logistics.filter.FilterItemStack.ListFilterItemStack;
-import com.simibubi.create.foundation.item.ItemHelper;
 import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -18,7 +18,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class ListFilterItem extends FilterItem {
 	protected ListFilterItem(Properties properties) {
@@ -29,22 +30,23 @@ public class ListFilterItem extends FilterItem {
 	public List<Component> makeSummary(ItemStack filter) {
 		List<Component> list = new ArrayList<>();
 
-		ItemStackHandler filterItems = getFilterItemHandler(filter);
+		ItemStacksResourceHandler filterItems = getFilterItemHandler(filter);
 		boolean blacklist = filter.getOrDefault(AllDataComponents.FILTER_ITEMS_BLACKLIST, false);
 
 		list.add((blacklist ? CreateLang.translateDirect("gui.filter.deny_list")
 			: CreateLang.translateDirect("gui.filter.allow_list")).withStyle(ChatFormatting.GOLD));
 		int count = 0;
-		for (int i = 0; i < filterItems.getSlots(); i++) {
+		for (int i = 0; i < filterItems.size(); i++) {
 			if (count > 3) {
 				list.add(Component.literal("- ...")
 					.withStyle(ChatFormatting.DARK_GRAY));
 				break;
 			}
 
-			ItemStack filterStack = filterItems.getStackInSlot(i);
-			if (filterStack.isEmpty())
+			int amt = filterItems.getAmountAsInt(i);
+			if (amt <= 0)
 				continue;
+			ItemStack filterStack = filterItems.getResource(i).toStack(amt);
 			list.add(Component.literal("- ")
 				.append(filterStack.getHoverName())
 				.withStyle(ChatFormatting.GRAY));
@@ -77,10 +79,16 @@ public class ListFilterItem extends FilterItem {
 		return new ListFilterItemStack(filter);
 	}
 
-	public ItemStackHandler getFilterItemHandler(ItemStack stack) {
-		ItemStackHandler newInv = new ItemStackHandler(18);
+	public ItemStacksResourceHandler getFilterItemHandler(ItemStack stack) {
+		ItemStacksResourceHandler newInv = new ItemStacksResourceHandler(18);
 		ItemContainerContents contents = stack.getOrDefault(AllDataComponents.FILTER_ITEMS, ItemContainerContents.EMPTY);
-		ItemHelper.fillItemStackHandler(contents, newInv);
+		NonNullList<ItemStack> temp = NonNullList.withSize(18, ItemStack.EMPTY);
+		contents.copyInto(temp);
+		for (int i = 0; i < temp.size(); i++) {
+			ItemStack s = temp.get(i);
+			if (!s.isEmpty())
+				newInv.set(i, ItemResource.of(s), s.getCount());
+		}
 		return newInv;
 	}
 
@@ -88,6 +96,13 @@ public class ListFilterItem extends FilterItem {
 	public ItemStack[] getFilterItems(ItemStack stack) {
 		if (stack.getOrDefault(AllDataComponents.FILTER_ITEMS_BLACKLIST, false))
 			return new ItemStack[0];
-		return ItemHelper.getNonEmptyStacks(getFilterItemHandler(stack)).toArray(ItemStack[]::new);
+		ItemStacksResourceHandler handler = getFilterItemHandler(stack);
+		List<ItemStack> list = new ArrayList<>();
+		for (int i = 0; i < handler.size(); i++) {
+			int amt = handler.getAmountAsInt(i);
+			if (amt > 0)
+				list.add(handler.getResource(i).toStack(amt));
+		}
+		return list.toArray(ItemStack[]::new);
 	}
 }

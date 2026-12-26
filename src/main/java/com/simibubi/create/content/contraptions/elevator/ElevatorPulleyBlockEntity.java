@@ -36,7 +36,7 @@ public class ElevatorPulleyBlockEntity extends PulleyBlockEntity {
 	}
 
 	private int getTargetOffset() {
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return clientOffsetTarget;
 		if (movedContraption == null || !(movedContraption.getContraption()instanceof ElevatorContraption ec))
 			return (int) offset;
@@ -53,7 +53,7 @@ public class ElevatorPulleyBlockEntity extends PulleyBlockEntity {
 		super.attach(contraption);
 		if (offset >= 0)
 			resetContraptionToOffset();
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			CatnipServices.NETWORK.sendToServer(new ElevatorFloorListPacket.RequestFloorList(contraption));
 			return;
 		}
@@ -151,11 +151,11 @@ public class ElevatorPulleyBlockEntity extends PulleyBlockEntity {
 		if (!clientPacket)
 			return;
 
-		clientOffsetTarget = compound.getInt("ClientTarget");
+		clientOffsetTarget = compound.getIntOr("ClientTarget", 0);
 		if (initialOffsetReceived)
 			return;
 
-		offset = compound.getFloat("Offset");
+		offset = compound.getFloatOr("Offset", 0f);
 		initialOffsetReceived = true;
 		resetContraptionToOffset();
 	}
@@ -170,16 +170,16 @@ public class ElevatorPulleyBlockEntity extends PulleyBlockEntity {
 		}
 
 		float diff = currentTarget - offset;
-		float movementSpeed = Mth.clamp(convertToLinear(getSpeed() * 2), -1.99f, 1.99f);
+		float movementSpeed = Math.clamp(convertToLinear(getSpeed() * 2), -1.99f, 1.99f);
 		float rpmLimit = Math.abs(movementSpeed);
 
 		float configacc = Mth.lerp(Math.abs(movementSpeed), 0.0075f, 0.0175f);
 		float decelleration = (float) Math.sqrt(2 * Math.abs(diff) * configacc);
 
 		float speed = diff;
-		speed = Mth.clamp(speed, -rpmLimit, rpmLimit);
-		speed = Mth.clamp(speed, prevSpeed - configacc, prevSpeed + configacc);
-		speed = Mth.clamp(speed, -decelleration, decelleration);
+		speed = Math.clamp(speed, -rpmLimit, rpmLimit);
+		speed = Math.clamp(speed, prevSpeed - configacc, prevSpeed + configacc);
+		speed = Math.clamp(speed, -decelleration, decelleration);
 
 		arrived = Math.abs(diff) < 0.5f;
 
@@ -257,7 +257,7 @@ public class ElevatorPulleyBlockEntity extends PulleyBlockEntity {
 		forceMove = true;
 
 		// Collect Construct
-		if (!level.isClientSide && mirrorParent == null) {
+		if (!level.isClientSide() && mirrorParent == null) {
 			needsContraption = false;
 			BlockPos anchor = worldPosition.below(Mth.floor(offset + 1));
 			offset = Mth.floor(offset);

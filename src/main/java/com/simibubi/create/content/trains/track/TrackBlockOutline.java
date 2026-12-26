@@ -17,10 +17,10 @@ import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.data.WorldAttached;
 import net.createmod.catnip.math.AngleHelper;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -37,7 +37,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 
 @EventBusSubscriber(Dist.CLIENT)
 public class TrackBlockOutline {
@@ -49,7 +49,7 @@ public class TrackBlockOutline {
 
 	public static void pickCurves() {
 		Minecraft mc = Minecraft.getInstance();
-		if (!(mc.cameraEntity instanceof LocalPlayer player))
+		if (!(mc.getCameraEntity() instanceof LocalPlayer player))
 			return;
 		if (mc.level == null)
 			return;
@@ -140,16 +140,16 @@ public class TrackBlockOutline {
 		}
 	}
 
-	public static void drawCurveSelection(PoseStack ms, MultiBufferSource buffer, Vec3 camera) {
+	public static void drawCurveSelection(PoseStack ms, SuperRenderTypeBuffer buffer, Vec3 camera) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui || mc.gameMode.getPlayerMode() == GameType.SPECTATOR)
+		if (mc.gui.hud.isHidden() || mc.gameMode.getPlayerMode() == GameType.SPECTATOR)
 			return;
 
 		BezierPointSelection result = TrackBlockOutline.result;
 		if (result == null)
 			return;
 
-		VertexConsumer vb = buffer.getBuffer(RenderType.lines());
+		VertexConsumer vb = buffer.getBuffer(RenderTypes.lines());
 		Vec3 vec = result.vec()
 			.subtract(camera);
 		Vec3 angles = result.angles();
@@ -166,11 +166,10 @@ public class TrackBlockOutline {
 	}
 
 	@SubscribeEvent
-	public static void drawCustomBlockSelection(RenderHighlightEvent.Block event) {
+	public static void drawCustomBlockSelection(ExtractBlockOutlineRenderStateEvent event) {
 		Minecraft mc = Minecraft.getInstance();
-		BlockHitResult target = event.getTarget();
-		BlockPos pos = target.getBlockPos();
-		BlockState blockstate = mc.level.getBlockState(pos);
+		BlockPos pos = event.getBlockPos();
+		BlockState blockstate = event.getBlockState();
 
 		if (!(blockstate.getBlock() instanceof TrackBlock))
 			return;
@@ -178,31 +177,31 @@ public class TrackBlockOutline {
 			.isWithinBounds(pos))
 			return;
 
-		VertexConsumer vb = event.getMultiBufferSource()
-			.getBuffer(RenderType.lines());
 		Vec3 camPos = event.getCamera()
-			.getPosition();
-
-		PoseStack ms = event.getPoseStack();
-
-		ms.pushPose();
-		ms.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+			.position();
 
 		boolean holdingTrack = AllTags.AllBlockTags.TRACKS.matches(Minecraft.getInstance().player.getMainHandItem());
 		TrackShape shape = blockstate.getValue(TrackBlock.SHAPE);
 		boolean canConnectFrom = !shape.isJunction()
-			&& !(mc.level.getBlockEntity(pos)instanceof TrackBlockEntity tbe && tbe.isTilted());
+			&& !(mc.level.getBlockEntity(pos) instanceof TrackBlockEntity tbe && tbe.isTilted());
 
-		walkShapes(shape, TransformStack.of(ms), s -> {
-			renderShape(s, ms, vb, holdingTrack ? canConnectFrom : null);
-			event.setCanceled(true);
+		event.addCustomRenderer((state, collector, ms, levelState) -> {
+			ms.pushPose();
+			ms.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+			collector.submitCustomGeometry(ms, RenderTypes.lines(), (pose, vb) -> {
+				PoseStack inner = new PoseStack();
+				inner.last().pose().set(pose.pose());
+				inner.last().normal().set(pose.normal());
+				walkShapes(shape, TransformStack.of(inner), s -> renderShape(s, inner, vb, holdingTrack ? canConnectFrom : null));
+			});
+			ms.popPose();
+			return true;
 		});
-
-		ms.popPose();
 	}
 
 	public static void renderShape(VoxelShape s, PoseStack ms, VertexConsumer vb, Boolean valid) {
 		PoseStack.Pose transform = ms.last();
+		float lineWidth = Minecraft.getInstance().getWindow().getAppropriateLineWidth();
 		s.forAllEdges((x1, y1, z1, x2, y2, z2) -> {
 			float xDiff = (float) (x2 - x1);
 			float yDiff = (float) (y2 - y1);
@@ -231,10 +230,12 @@ public class TrackBlockOutline {
 
 			vb.addVertex(transform.pose(), (float) x1, (float) y1, (float) z1)
 				.setColor(r, g, b, .4f)
-				.setNormal(transform.copy(), xDiff, yDiff, zDiff);
+				.setNormal(transform.copy(), xDiff, yDiff, zDiff)
+				.setLineWidth(lineWidth);
 			vb.addVertex(transform.pose(), (float) x2, (float) y2, (float) z2)
 				.setColor(r, g, b, .4f)
-				.setNormal(transform.copy(), xDiff, yDiff, zDiff);
+				.setNormal(transform.copy(), xDiff, yDiff, zDiff)
+				.setLineWidth(lineWidth);
 
 		});
 	}

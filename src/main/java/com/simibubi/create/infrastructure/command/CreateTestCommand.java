@@ -9,7 +9,6 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -23,6 +22,7 @@ import com.simibubi.create.foundation.utility.CreatePaths;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 
@@ -39,12 +39,12 @@ public class CreateTestCommand {
 	public static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return literal("test")
 			.then(literal("export")
-				.then(argument("path", StringArgumentType.greedyString())
+				.then(argument("path", StringArgument.greedyString())
 					.suggests(CreateTestCommand::getSuggestions)
 					.executes(ctx -> handleExport(
 						ctx.getSource(),
 						ctx.getSource().getLevel(),
-						StringArgumentType.getString(ctx, "path")
+						StringArgument.getString(ctx, "path")
 					))
 				)
 			);

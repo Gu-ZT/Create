@@ -2,9 +2,7 @@ package com.simibubi.create.content.logistics.redstoneRequester;
 
 import java.util.List;
 
-import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllSoundEvents;
-import com.simibubi.create.compat.Mods;
 import com.simibubi.create.compat.computercraft.AbstractComputerBehaviour;
 import com.simibubi.create.compat.computercraft.ComputerCraftProxy;
 import com.simibubi.create.content.logistics.BigItemStack;
@@ -15,13 +13,13 @@ import com.simibubi.create.content.logistics.stockTicker.PackageOrderWithCrafts;
 import com.simibubi.create.content.logistics.stockTicker.StockCheckingBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
-import dan200.computercraft.api.peripheral.PeripheralCapability;
 import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.platform.CatnipServices;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
@@ -53,13 +51,7 @@ public class RedstoneRequesterBlockEntity extends StockCheckingBlockEntity imple
 	}
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-		if (Mods.COMPUTERCRAFT.isLoaded()) {
-			event.registerBlockEntity(
-				PeripheralCapability.get(),
-				AllBlockEntityTypes.REDSTONE_REQUESTER.get(),
-				(be, context) -> be.computerBehaviour.getPeripheralCapability()
-			);
-		}
+		// CC:Tweaked peripheral capability gated off for Milestone 1 (cc_tweaked_enable=false)
 	}
 
 	@Override
@@ -104,7 +96,7 @@ public class RedstoneRequesterBlockEntity extends StockCheckingBlockEntity imple
 				continue;
 			}
 			if (!allowPartialRequests && level instanceof ServerLevel serverLevel) {
-				CatnipServices.NETWORK.sendToClientsAround(serverLevel, worldPosition, 32,
+				CatnipServices.NETWORK.sendToClientsAround(serverLevel, Vec3.atCenterOf(worldPosition), 32,
 					new RedstoneRequesterEffectPacket(worldPosition, false));
 				return;
 			}
@@ -112,18 +104,18 @@ public class RedstoneRequesterBlockEntity extends StockCheckingBlockEntity imple
 
 		broadcastPackageRequest(RequestType.REDSTONE, encodedRequest, null, encodedTargetAdress);
 		if (level instanceof ServerLevel serverLevel)
-			CatnipServices.NETWORK.sendToClientsAround(serverLevel, worldPosition, 32, new RedstoneRequesterEffectPacket(worldPosition, anySucceeded));
+			CatnipServices.NETWORK.sendToClientsAround(serverLevel, Vec3.atCenterOf(worldPosition), 32, new RedstoneRequesterEffectPacket(worldPosition, anySucceeded));
 		lastRequestSucceeded = true;
 	}
 
 	@Override
 	protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(tag, registries, clientPacket);
-		redstonePowered = tag.getBoolean("Powered");
-		lastRequestSucceeded = tag.getBoolean("Success");
-		allowPartialRequests = tag.getBoolean("AllowPartial");
-		encodedRequest = CatnipCodecUtils.decode(PackageOrderWithCrafts.CODEC, registries, tag.getCompound("EncodedRequest")).orElse(PackageOrderWithCrafts.empty());
-		encodedTargetAdress = tag.getString("EncodedAddress");
+		redstonePowered = tag.getBooleanOr("Powered", false);
+		lastRequestSucceeded = tag.getBooleanOr("Success", false);
+		allowPartialRequests = tag.getBooleanOr("AllowPartial", false);
+		encodedRequest = CatnipCodecUtils.decode(PackageOrderWithCrafts.CODEC, registries, tag.getCompoundOrEmpty("EncodedRequest")).orElse(PackageOrderWithCrafts.empty());
+		encodedTargetAdress = tag.getStringOr("EncodedAddress", "");
 	}
 
 	@Override
@@ -149,13 +141,18 @@ public class RedstoneRequesterBlockEntity extends StockCheckingBlockEntity imple
 			return InteractionResult.PASS;
 		if (player instanceof FakePlayer)
 			return InteractionResult.PASS;
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return InteractionResult.SUCCESS;
 		if (!behaviour.mayInteractMessage(player))
 			return InteractionResult.SUCCESS;
 
-		player.openMenu(this, worldPosition);
+		player.openMenu(this);
 		return InteractionResult.SUCCESS;
+	}
+
+	@Override
+	public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
+		buffer.writeBlockPos(worldPosition);
 	}
 
 	@Override

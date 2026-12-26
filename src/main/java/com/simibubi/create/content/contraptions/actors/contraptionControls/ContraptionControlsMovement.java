@@ -12,8 +12,9 @@ import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.animation.LerpedFloat.Chaser;
 import net.createmod.catnip.data.Couple;
 import net.createmod.catnip.data.IntAttached;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
@@ -51,11 +52,17 @@ public class ContraptionControlsMovement implements MovementBehaviour {
 		CompoundTag blockEntityData = ctx.blockEntityData;
 		if (blockEntityData == null)
 			return null;
-		return ItemStack.parseOptional(ctx.world.registryAccess(), blockEntityData.getCompound("Filter"));
+		CompoundTag filterTag = blockEntityData.getCompoundOrEmpty("Filter");
+		if (filterTag.isEmpty())
+			return ItemStack.EMPTY;
+		return ItemStack.OPTIONAL_CODEC
+			.parse(ctx.world.registryAccess().createSerializationContext(NbtOps.INSTANCE), filterTag)
+			.result()
+			.orElse(ItemStack.EMPTY);
 	}
 
 	public static boolean isDisabledInitially(MovementContext ctx) {
-		return ctx.blockEntityData != null && ctx.blockEntityData.getBoolean("Disabled");
+		return ctx.blockEntityData != null && ctx.blockEntityData.getBooleanOr("Disabled", false);
 	}
 
 	@Override
@@ -126,7 +133,7 @@ public class ContraptionControlsMovement implements MovementBehaviour {
 			return;
 		}
 
-		efs.currentIndex = Mth.clamp(efs.currentIndex, 0, ec.namesList.size() - 1);
+		efs.currentIndex = Math.clamp(efs.currentIndex, 0, ec.namesList.size() - 1);
 		IntAttached<Couple<String>> entry = ec.namesList.get(efs.currentIndex);
 		efs.currentTargetY = entry.getFirst();
 		efs.currentShortName = entry.getSecond()
@@ -143,7 +150,7 @@ public class ContraptionControlsMovement implements MovementBehaviour {
 	@Override
 	@OnlyIn(Dist.CLIENT)
 	public void renderInContraption(MovementContext ctx, VirtualRenderWorld renderWorld, ContraptionMatrices matrices,
-		MultiBufferSource buffer) {
+		SubmitNodeCollector buffer) {
 		ContraptionControlsRenderer.renderInContraption(ctx, renderWorld, matrices, buffer);
 	}
 

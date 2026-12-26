@@ -19,7 +19,7 @@ import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataGenerator;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -32,7 +32,7 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 
 public class AllSoundEvents {
 
-	public static final Map<ResourceLocation, SoundEntry> ALL = new HashMap<>();
+	public static final Map<Identifier, SoundEntry> ALL = new HashMap<>();
 
 	public static final SoundEntry
 		SCHEMATICANNON_LAUNCH_BLOCK = create("schematicannon_launch_block").subtitle("Schematicannon fires")
@@ -46,7 +46,7 @@ public class AllSoundEvents {
 			.build(),
 
 		DEPOT_SLIDE = create("depot_slide").subtitle("Item slides")
-			.playExisting(SoundEvents.SAND_BREAK, .125f, 1.5f)
+			.playExisting(sound("block.sand.break"), .125f, 1.5f)
 			.category(SoundSource.BLOCKS)
 			.build(),
 
@@ -57,7 +57,7 @@ public class AllSoundEvents {
 
 		FUNNEL_FLAP = create("funnel_flap").subtitle("Funnel flaps")
 			.playExisting(SoundEvents.ITEM_FRAME_ROTATE_ITEM, .125f, 1.5f)
-			.playExisting(SoundEvents.WOOL_BREAK, .0425f, .75f)
+			.playExisting(sound("block.wool.break"), .0425f, .75f)
 			.category(SoundSource.BLOCKS)
 			.build(),
 			
@@ -67,7 +67,7 @@ public class AllSoundEvents {
 			.build(),
 
 		SLIME_ADDED = create("slime_added").subtitle("Slime squishes")
-			.playExisting(SoundEvents.SLIME_BLOCK_PLACE)
+			.playExisting(sound("block.slime_block.place"))
 			.category(SoundSource.BLOCKS)
 			.build(),
 
@@ -79,14 +79,14 @@ public class AllSoundEvents {
 
 		MECHANICAL_PRESS_ACTIVATION_ON_BELT =
 			create("mechanical_press_activation_belt").subtitle("Mechanical Press bonks")
-				.playExisting(SoundEvents.WOOL_HIT, .75f, 1f)
+				.playExisting(sound("block.wool.hit"), .75f, 1f)
 				.playExisting(SoundEvents.ITEM_BREAK, .15f, .75f)
 				.category(SoundSource.BLOCKS)
 				.build(),
 
 		MIXING = create("mixing").subtitle("Mixing noises")
-			.playExisting(SoundEvents.GILDED_BLACKSTONE_BREAK, .125f, .5f)
-			.playExisting(SoundEvents.NETHERRACK_BREAK, .125f, .5f)
+			.playExisting(sound("block.gilded_blackstone.break"), .125f, .5f)
+			.playExisting(sound("block.netherrack.break"), .125f, .5f)
 			.category(SoundSource.BLOCKS)
 			.build(),
 
@@ -98,7 +98,7 @@ public class AllSoundEvents {
 			.build(),
 
 		CRANKING = create("cranking").subtitle("Hand Crank turns")
-			.playExisting(SoundEvents.WOOD_PLACE, .075f, .5f)
+			.playExisting(sound("block.wood.place"), .075f, .5f)
 			.playExisting(SoundEvents.WOODEN_BUTTON_CLICK_OFF, .025f, .5f)
 			.category(SoundSource.BLOCKS)
 			.build(),
@@ -166,7 +166,7 @@ public class AllSoundEvents {
 
 		POTATO_HIT = create("potato_hit").subtitle("Vegetable impacts")
 			.playExisting(SoundEvents.ITEM_FRAME_BREAK, .75f, .75f)
-			.playExisting(SoundEvents.WEEPING_VINES_BREAK, .75f, 1.25f)
+			.playExisting(sound("block.weeping_vines.break"), .75f, 1.25f)
 			.category(SoundSource.PLAYERS)
 			.build(),
 
@@ -188,18 +188,18 @@ public class AllSoundEvents {
 
 		WRENCH_REMOVE = create("wrench_remove").subtitle("Component breaks")
 			.playExisting(SoundEvents.ITEM_PICKUP, .25f, .75f)
-			.playExisting(SoundEvents.NETHERITE_BLOCK_HIT, .25f, .75f)
+			.playExisting(sound("block.netherite_block.hit"), .25f, .75f)
 			.category(SoundSource.BLOCKS)
 			.build(),
 			
 		PACKAGE_POP = create("package_pop").subtitle("Package breaks")
-			.playExisting(SoundEvents.CHISELED_BOOKSHELF_BREAK, .75f, 1f)
-			.playExisting(SoundEvents.WOOL_BREAK, .25f, 1.15f)
+			.playExisting(sound("block.chiseled_bookshelf.break"), .75f, 1f)
+			.playExisting(sound("block.wool.break"), .25f, 1.15f)
 			.category(SoundSource.BLOCKS)
 			.build(),
 
 		CRAFTER_CLICK = create("crafter_click").subtitle("Crafter clicks")
-			.playExisting(SoundEvents.NETHERITE_BLOCK_HIT, .25f, 1)
+			.playExisting(sound("block.netherite_block.hit"), .25f, 1)
 			.playExisting(SoundEvents.WOODEN_TRAPDOOR_OPEN, .125f, 1)
 			.category(SoundSource.BLOCKS)
 			.build(),
@@ -255,22 +255,22 @@ public class AllSoundEvents {
 			
 		ITEM_HATCH = create("item_hatch").subtitle("Item Hatch opens")
 			.playExisting(SoundEvents.BARREL_OPEN, .25f, 1.4f)
-			.playExisting(SoundEvents.NETHERITE_BLOCK_PLACE, .75f, 1.15f)
+			.playExisting(sound("block.netherite_block.place"), .75f, 1.15f)
 			.category(SoundSource.BLOCKS)
 			.build(),
 
 		CRUSHING_1 = create("crushing_1").subtitle("Crushing noises")
-			.playExisting(SoundEvents.NETHERRACK_HIT)
+			.playExisting(sound("block.netherrack.hit"))
 			.category(SoundSource.BLOCKS)
 			.build(),
 
 		CRUSHING_2 = create("crushing_2").noSubtitle()
-			.playExisting(SoundEvents.GRAVEL_PLACE)
+			.playExisting(sound("block.gravel.place"))
 			.category(SoundSource.BLOCKS)
 			.build(),
 
 		CRUSHING_3 = create("crushing_3").noSubtitle()
-			.playExisting(SoundEvents.NETHERITE_BLOCK_BREAK)
+			.playExisting(sound("block.netherite_block.break"))
 			.category(SoundSource.BLOCKS)
 			.build(),
 
@@ -379,7 +379,7 @@ public class AllSoundEvents {
 		return create(Create.asResource(name));
 	}
 
-	public static SoundEntryBuilder create(ResourceLocation id) {
+	public static SoundEntryBuilder create(Identifier id) {
 		return new SoundEntryBuilder(id);
 	}
 
@@ -401,19 +401,23 @@ public class AllSoundEvents {
 				consumer.accept(entry.getSubtitleKey(), entry.getSubtitle());
 	}
 
-	public static SoundEntryProvider provider(DataGenerator generator) {
-		return new SoundEntryProvider(generator);
+	private static SoundEvent sound(String path) {
+		return SoundEvent.createVariableRangeEvent(Identifier.withDefaultNamespace(path));
+	}
+
+	public static SoundEntryProvider provider(PackOutput output) {
+		return new SoundEntryProvider(output);
 	}
 
 	public static void playItemPickup(Player player) {
 		player.level()
 			.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, .2f,
-				1f + player.level().random.nextFloat());
+				1f + player.level().getRandom().nextFloat());
 	}
 
 //	@SubscribeEvent
 //	public static void cancelSubtitlesOfCompoundedSounds(PlaySoundEvent event) {
-//		ResourceLocation soundLocation = event.getSound().getSoundLocation();
+//		Identifier soundLocation = event.getSound().getSoundLocation();
 //		if (!soundLocation.getNamespace().equals(Create.ID))
 //			return;
 //		if (soundLocation.getPath().contains("_compounded_")
@@ -425,8 +429,8 @@ public class AllSoundEvents {
 
 		private PackOutput output;
 
-		public SoundEntryProvider(DataGenerator generator) {
-			output = generator.getPackOutput();
+		public SoundEntryProvider(PackOutput output) {
+			this.output = output;
 		}
 
 		@Override
@@ -458,14 +462,14 @@ public class AllSoundEvents {
 
 	public static class SoundEntryBuilder {
 
-		protected ResourceLocation id;
+		protected Identifier id;
 		protected String subtitle = "unregistered";
 		protected SoundSource category = SoundSource.BLOCKS;
 		protected List<ConfiguredSoundEvent> wrappedEvents;
-		protected List<ResourceLocation> variants;
+		protected List<Identifier> variants;
 		protected int attenuationDistance;
 
-		public SoundEntryBuilder(ResourceLocation id) {
+		public SoundEntryBuilder(Identifier id) {
 			wrappedEvents = new ArrayList<>();
 			variants = new ArrayList<>();
 			this.id = id;
@@ -495,7 +499,7 @@ public class AllSoundEvents {
 			return addVariant(Create.asResource(name));
 		}
 
-		public SoundEntryBuilder addVariant(ResourceLocation id) {
+		public SoundEntryBuilder addVariant(Identifier id) {
 			variants.add(id);
 			return this;
 		}
@@ -517,6 +521,10 @@ public class AllSoundEvents {
 			return playExisting(event::value, 1, 1);
 		}
 
+		public SoundEntryBuilder playExisting(Holder<SoundEvent> event, float volume, float pitch) {
+			return playExisting(event::value, volume, pitch);
+		}
+
 		public SoundEntry build() {
 			SoundEntry entry =
 				wrappedEvents.isEmpty() ? new CustomSoundEntry(id, variants, subtitle, category, attenuationDistance)
@@ -529,12 +537,12 @@ public class AllSoundEvents {
 
 	public static abstract class SoundEntry {
 
-		protected ResourceLocation id;
+		protected Identifier id;
 		protected String subtitle;
 		protected SoundSource category;
 		protected int attenuationDistance;
 
-		public SoundEntry(ResourceLocation id, String subtitle, SoundSource category, int attenuationDistance) {
+		public SoundEntry(Identifier id, String subtitle, SoundSource category, int attenuationDistance) {
 			this.id = id;
 			this.subtitle = subtitle;
 			this.category = category;
@@ -555,7 +563,7 @@ public class AllSoundEvents {
 			return id.getNamespace() + ".subtitle." + id.getPath();
 		}
 
-		public ResourceLocation getId() {
+		public Identifier getId() {
 			return id;
 		}
 
@@ -615,7 +623,7 @@ public class AllSoundEvents {
 		private List<ConfiguredSoundEvent> wrappedEvents;
 		private List<CompiledSoundEvent> compiledEvents;
 
-		public WrappedSoundEntry(ResourceLocation id, String subtitle,
+		public WrappedSoundEntry(Identifier id, String subtitle,
 			List<ConfiguredSoundEvent> wrappedEvents, SoundSource category, int attenuationDistance) {
 			super(id, subtitle, category, attenuationDistance);
 			this.wrappedEvents = wrappedEvents;
@@ -626,7 +634,7 @@ public class AllSoundEvents {
 		public void prepare() {
 			for (int i = 0; i < wrappedEvents.size(); i++) {
 				ConfiguredSoundEvent wrapped = wrappedEvents.get(i);
-				ResourceLocation location = getIdOf(i);
+				Identifier location = getIdOf(i);
 				DeferredHolder<SoundEvent, SoundEvent> event = DeferredHolder.create(Registries.SOUND_EVENT, location);
 				compiledEvents.add(new CompiledSoundEvent(event, wrapped.volume(), wrapped.pitch()));
 			}
@@ -635,7 +643,7 @@ public class AllSoundEvents {
 		@Override
 		public void register(RegisterEvent.RegisterHelper<SoundEvent> helper) {
 			for (CompiledSoundEvent compiledEvent : compiledEvents) {
-				ResourceLocation location = compiledEvent.event().getId();
+				Identifier location = compiledEvent.event().getId();
 				helper.register(location, SoundEvent.createVariableRangeEvent(location));
 			}
 		}
@@ -650,8 +658,8 @@ public class AllSoundEvents {
 			return compiledEvents.getFirst().event().get();
 		}
 
-		protected ResourceLocation getIdOf(int i) {
-			return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), i == 0 ? id.getPath() : id.getPath() + "_compounded_" + i);
+		protected Identifier getIdOf(int i) {
+			return Identifier.fromNamespaceAndPath(id.getNamespace(), i == 0 ? id.getPath() : id.getPath() + "_compounded_" + i);
 		}
 
 		@Override
@@ -663,7 +671,7 @@ public class AllSoundEvents {
 				JsonObject s = new JsonObject();
 				s.addProperty("name", event.event()
 					.get()
-					.getLocation()
+					.location()
 					.toString());
 				s.addProperty("type", "event");
 				if (attenuationDistance != 0)
@@ -699,10 +707,10 @@ public class AllSoundEvents {
 
 	private static class CustomSoundEntry extends SoundEntry {
 
-		protected List<ResourceLocation> variants;
+		protected List<Identifier> variants;
 		protected DeferredHolder<SoundEvent, SoundEvent> event;
 
-		public CustomSoundEntry(ResourceLocation id, List<ResourceLocation> variants, String subtitle,
+		public CustomSoundEntry(Identifier id, List<Identifier> variants, String subtitle,
 			SoundSource category, int attenuationDistance) {
 			super(id, subtitle, category, attenuationDistance);
 			this.variants = variants;
@@ -715,7 +723,7 @@ public class AllSoundEvents {
 
 		@Override
 		public void register(RegisterEvent.RegisterHelper<SoundEvent> helper) {
-			ResourceLocation location = event.getId();
+			Identifier location = event.getId();
 			helper.register(location, SoundEvent.createVariableRangeEvent(location));
 		}
 
@@ -741,7 +749,7 @@ public class AllSoundEvents {
 				s.addProperty("attenuation_distance", attenuationDistance);
 			list.add(s);
 
-			for (ResourceLocation variant : variants) {
+			for (Identifier variant : variants) {
 				s = new JsonObject();
 				s.addProperty("name", variant.toString());
 				s.addProperty("type", "file");

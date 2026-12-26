@@ -23,8 +23,8 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.FireworkRocketItem;
-import net.minecraft.world.item.FireworkStarItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.level.Level;
 
@@ -43,12 +43,15 @@ public record ColorAttribute(DyeColor color) implements ItemAttribute {
 
 		Set<DyeColor> colors = new HashSet<>();
 		if (stack.has(DataComponents.FIREWORKS)) {
-			if (stack.getItem() instanceof FireworkRocketItem || stack.getItem() instanceof FireworkStarItem) {
+			if (stack.getItem() instanceof FireworkRocketItem || stack.is(Items.FIREWORK_STAR)) {
 				List<FireworkExplosion> explosions = stack.get(DataComponents.FIREWORKS).explosions();
 				for (FireworkExplosion explosion : explosions) {
 					colors.addAll(getFireworkStarColors(explosion));
 				}
 			}
+		}
+		if (stack.has(DataComponents.FIREWORK_EXPLOSION)) {
+			colors.addAll(getFireworkStarColors(stack.get(DataComponents.FIREWORK_EXPLOSION)));
 		}
 
 		Arrays.stream(DyeColor.values()).filter(c -> RegisteredObjectsHelper.getKeyOrThrow(stack.getItem()).getPath().startsWith(c.getName() + "_")).forEach(colors::add);
@@ -58,9 +61,25 @@ public record ColorAttribute(DyeColor color) implements ItemAttribute {
 
 	private static Collection<DyeColor> getFireworkStarColors(FireworkExplosion explosion) {
 		Set<DyeColor> colors = new HashSet<>();
-		Arrays.stream(explosion.colors().toIntArray()).mapToObj(DyeColor::byFireworkColor).forEach(colors::add);
-		Arrays.stream(explosion.fadeColors().toIntArray()).mapToObj(DyeColor::byFireworkColor).forEach(colors::add);
+		for (int color : explosion.colors().toIntArray()) {
+			DyeColor dyeColor = byFireworkColor(color);
+			if (dyeColor != null)
+				colors.add(dyeColor);
+		}
+		for (int color : explosion.fadeColors().toIntArray()) {
+			DyeColor dyeColor = byFireworkColor(color);
+			if (dyeColor != null)
+				colors.add(dyeColor);
+		}
 		return colors;
+	}
+
+	private static DyeColor byFireworkColor(int fireworkColor) {
+		for (DyeColor color : DyeColor.values()) {
+			if (FireworkExplosion.defaultFireworkTint(color) == fireworkColor)
+				return color;
+		}
+		return null;
 	}
 
 	@Override

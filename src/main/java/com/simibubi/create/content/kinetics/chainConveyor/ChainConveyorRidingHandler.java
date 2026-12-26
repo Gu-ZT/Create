@@ -35,9 +35,10 @@ public class ChainConveyorRidingHandler {
 			flipped = clbe.getSpeed() < 0;
 
 		Component component = Component.translatable("mount.onboard", mc.options.keyShift.getTranslatedKeyMessage());
-		mc.gui.setOverlayMessage(component, false);
-		mc.getSoundManager()
-			.play(SimpleSoundInstance.forUI(SoundEvents.CHAIN_HIT, 1f, 0.5f));
+		if (mc.player != null)
+			mc.player.sendOverlayMessage(component);
+		SoundEvents.CHAIN.hitSound().ifPresent(sound -> mc.getSoundManager()
+			.play(SimpleSoundInstance.forUI(sound, 1f, 0.5f)));
 	}
 
 	public static void clientTick() {
@@ -110,9 +111,9 @@ public class ChainConveyorRidingHandler {
 			CatnipServices.NETWORK.sendToServer(new ServerboundChainConveyorRidingPacket(ridingChainConveyor, true));
 		ridingChainConveyor = null;
 		ridingConnection = null;
-		Minecraft.getInstance()
+		SoundEvents.CHAIN.hitSound().ifPresent(sound -> Minecraft.getInstance()
 			.getSoundManager()
-			.play(SimpleSoundInstance.forUI(SoundEvents.CHAIN_HIT, 0.75f, 0.35f));
+			.play(SimpleSoundInstance.forUI(sound, 0.75f, 0.35f)));
 	}
 
 	private static void updateTargetPosition(Minecraft mc, ChainConveyorBlockEntity clbe) {

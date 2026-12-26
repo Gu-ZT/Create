@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.google.common.collect.ImmutableList;
+import com.simibubi.create.AllKeys;
 import com.simibubi.create.content.logistics.filter.FilterScreenPacket.Option;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 import com.simibubi.create.foundation.gui.AllIcons;
@@ -16,7 +17,7 @@ import com.simibubi.create.foundation.item.TooltipHelper;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.createmod.catnip.lang.FontHelper.Palette;
 import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -63,7 +64,7 @@ public abstract class AbstractFilterScreen<F extends AbstractFilterMenu> extends
 	}
 
 	@Override
-	protected void renderBg(GuiGraphics graphics, float partialTicks, int mouseX, int mouseY) {
+	protected void renderBg(GuiGraphicsExtractor graphics, float partialTicks, int mouseX, int mouseY) {
 		int invX = getLeftOfCentered(PLAYER_INVENTORY.getWidth());
 		int invY = topPos + background.getHeight() + 4;
 		renderPlayerInventory(graphics, invX, invY);
@@ -72,7 +73,7 @@ public abstract class AbstractFilterScreen<F extends AbstractFilterMenu> extends
 		int y = topPos;
 
 		background.render(graphics, x, y);
-		graphics.drawString(font, title, x + (background.getWidth() - 8) / 2 - font.width(title) / 2, y + 4,
+		graphics.text(font, title, x + (background.getWidth() - 8) / 2 - font.width(title) / 2, y + 4,
 			getTitleColor(), false);
 
 		GuiGameElement.of(menu.contentHolder).<GuiGameElement
@@ -105,11 +106,11 @@ public abstract class AbstractFilterScreen<F extends AbstractFilterMenu> extends
 				button.setToolTip(button.getToolTip()
 					.get(0));
 				button.getToolTip()
-					.add(TooltipHelper.holdShift(Palette.YELLOW, hasShiftDown()));
+					.add(TooltipHelper.holdShift(Palette.YELLOW, AllKeys.shiftDown()));
 			}
 		}
 
-		if (hasShiftDown()) {
+		if (AllKeys.shiftDown()) {
 			List<MutableComponent> tooltipDescriptions = getTooltipDescriptions();
 			for (int i = 0; i < tooltipButtons.size(); i++)
 				fillToolTip(tooltipButtons.get(i), tooltipDescriptions.get(i));
@@ -132,7 +133,7 @@ public abstract class AbstractFilterScreen<F extends AbstractFilterMenu> extends
 	}
 
 	private void fillToolTip(IconButton button, Component tooltip) {
-		if (!button.isHoveredOrFocused())
+		if (!button.isHighlighted())
 			return;
 		List<Component> tip = button.getToolTip();
 		tip.addAll(TooltipHelper.cutTextComponent(tooltip, Palette.ALL_GRAY));

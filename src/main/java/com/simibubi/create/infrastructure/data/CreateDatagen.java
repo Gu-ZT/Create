@@ -9,7 +9,6 @@ import com.google.gson.JsonObject;
 import com.simibubi.create.AllKeys;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.Create;
-import com.simibubi.create.compat.curios.CuriosDataGenerator;
 import com.simibubi.create.foundation.advancement.AllAdvancements;
 import com.simibubi.create.foundation.data.CreateDatamapProvider;
 import com.simibubi.create.foundation.data.DamageTypeTagGen;
@@ -17,55 +16,54 @@ import com.simibubi.create.foundation.data.recipe.CreateMechanicalCraftingRecipe
 import com.simibubi.create.foundation.data.recipe.CreateRecipeProvider;
 import com.simibubi.create.foundation.data.recipe.CreateSequencedAssemblyRecipeGen;
 import com.simibubi.create.foundation.data.recipe.CreateStandardRecipeGen;
-import com.simibubi.create.foundation.ponder.CreatePonderPlugin;
 import com.simibubi.create.foundation.utility.FilesHelper;
-import com.tterrag.registrate.providers.ProviderType;
+import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 
 import net.createmod.ponder.foundation.PonderIndex;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.DataGenerator;
 import net.minecraft.data.PackOutput;
 
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
+import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
 public class CreateDatagen {
 	public static void gatherDataHighPriority(GatherDataEvent event) {
-		if (event.getMods().contains(Create.ID))
+		if (event.getModContainer().getModId().equals(Create.ID))
 			addExtraRegistrateData();
 	}
 
 	public static void gatherData(GatherDataEvent event) {
-		if (!event.getMods().contains(Create.ID))
+		if (!event.getModContainer().getModId().equals(Create.ID))
 			return;
 
 		DataGenerator generator = event.getGenerator();
-		PackOutput output = generator.getPackOutput();
-		CompletableFuture<HolderLookup.Provider> lookupProvider = event.getLookupProvider();
-		ExistingFileHelper existingFileHelper = event.getExistingFileHelper();
+		CompletableFuture<HolderLookup.Provider> lookupProvider = event.registries();
 
-		generator.addProvider(event.includeClient(), AllSoundEvents.provider(generator));
+		if (event instanceof GatherDataEvent.Client) {
+			event.addProvider(AllSoundEvents::provider);
+			event.addProvider(CreateWikiBlockInfoProvider::new);
+		}
 
-		GeneratedEntriesProvider generatedEntriesProvider = new GeneratedEntriesProvider(output, lookupProvider);
-		lookupProvider = generatedEntriesProvider.getRegistryProvider();
-		generator.addProvider(event.includeServer(), generatedEntriesProvider);
+		if (event instanceof GatherDataEvent.Server) {
+			DatapackBuiltinEntriesProvider generatedEntriesProvider = event.addProvider(
+				output -> GeneratedEntriesProvider.create(output, lookupProvider));
+			CompletableFuture<HolderLookup.Provider> registries = generatedEntriesProvider.getRegistryProvider();
 
-		generator.addProvider(event.includeServer(), new CreateRecipeSerializerTagsProvider(output, lookupProvider, existingFileHelper));
-		generator.addProvider(event.includeServer(), new CreateContraptionTypeTagsProvider(output, lookupProvider, existingFileHelper));
-		generator.addProvider(event.includeServer(), new CreateMountedItemStorageTypeTagsProvider(output, lookupProvider, existingFileHelper));
-		generator.addProvider(event.includeServer(), new DamageTypeTagGen(output, lookupProvider, existingFileHelper));
-		generator.addProvider(event.includeServer(), new AllAdvancements(output, lookupProvider));
-		generator.addProvider(event.includeServer(), new CreateStandardRecipeGen(output, lookupProvider));
-		generator.addProvider(event.includeServer(), new CreateMechanicalCraftingRecipeGen(output, lookupProvider));
-		generator.addProvider(event.includeServer(), new CreateSequencedAssemblyRecipeGen(output, lookupProvider));
-		generator.addProvider(event.includeServer(), new CreateDatamapProvider(output, lookupProvider));
-		generator.addProvider(event.includeServer(), new VanillaHatOffsetGenerator(output, lookupProvider));
-		generator.addProvider(event.includeServer(), new CuriosDataGenerator(output, lookupProvider, existingFileHelper));
-		generator.addProvider(event.includeServer(), new CreateEnchantmentTagsProvider(output, lookupProvider, existingFileHelper));
-		generator.addProvider(event.includeClient(), new CreateWikiBlockInfoProvider(output));
+			event.addProvider(output -> new CreateRecipeSerializerTagsProvider(output, registries));
+			event.addProvider(output -> new CreateContraptionTypeTagsProvider(output, registries));
+			event.addProvider(output -> new CreateMountedItemStorageTypeTagsProvider(output, registries));
+			event.addProvider(output -> new DamageTypeTagGen(output, registries));
+			event.addProvider(output -> new AllAdvancements(output, registries));
+			event.addProvider(output -> new CreateStandardRecipeGen(output, registries));
+			event.addProvider(output -> new CreateMechanicalCraftingRecipeGen(output, registries));
+			event.addProvider(output -> new CreateSequencedAssemblyRecipeGen(output, registries));
+			event.addProvider(output -> new CreateDatamapProvider(output, registries));
+			event.addProvider(output -> new VanillaHatOffsetGenerator(output, registries));
+			event.addProvider(output -> new CreateEnchantmentTagsProvider(output, registries));
 
-		if (event.includeServer()) {
-			CreateRecipeProvider.registerAllProcessing(generator, output, lookupProvider);
+			PackOutput packOutput = generator.getPackOutput();
+			CreateRecipeProvider.registerAllProcessing(generator, packOutput, registries);
 		}
 	}
 
@@ -100,9 +98,6 @@ public class CreateDatagen {
 	}
 
 	private static void providePonderLang(BiConsumer<String, String> consumer) {
-		// Register this since FMLClientSetupEvent does not run during datagen
-		PonderIndex.addPlugin(new CreatePonderPlugin());
-
 		PonderIndex.getLangAccess().provideLang(Create.ID, consumer);
 	}
 }

@@ -1,12 +1,10 @@
 package com.simibubi.create.content.trains.bogey;
 
-import org.jetbrains.annotations.NotNull;
-
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
 
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,7 +14,7 @@ public class BogeyBlockEntityRenderer<T extends AbstractBogeyBlockEntity> extend
 	}
 
 	@Override
-	protected void renderSafe(T be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderSafe(T be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 		BlockState blockState = be.getBlockState();
 		if (!(blockState.getBlock() instanceof AbstractBogeyBlock<?> bogey)) {
@@ -27,8 +25,8 @@ public class BogeyBlockEntityRenderer<T extends AbstractBogeyBlockEntity> extend
 		ms.pushPose();
 		ms.translate(.5f, .5f, .5f);
 		if (blockState.getValue(AbstractBogeyBlock.AXIS) == Direction.Axis.X)
-			ms.mulPose(Axis.YP.rotationDegrees(90));
-		be.getStyle().render(bogey.getSize(), partialTicks, ms, buffer, light, overlay, angle, be.getBogeyData(), false);
+			ms.rotate(Axis.YP.rotationDegrees(90));
+		be.getStyle().render(bogey.getSize(), partialTicks, ms, collector, light, overlay, angle, be.getBogeyData(), false);
 		ms.popPose();
 	}
 }

@@ -5,23 +5,21 @@ import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.api.registry.SimpleRegistry;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
-import com.simibubi.create.content.contraptions.render.ActorVisual;
 import com.simibubi.create.content.contraptions.render.ContraptionMatrices;
 import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
 import com.simibubi.create.infrastructure.config.AllConfigs;
-import com.tterrag.registrate.util.nullness.NonNullConsumer;
 
-import dev.engine_room.flywheel.api.visualization.VisualizationContext;
-import net.minecraft.client.renderer.MultiBufferSource;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
+
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
-
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
  * MovementBehaviors, also known as Actors, provide behavior to blocks mounted on contraptions.
@@ -30,9 +28,6 @@ import net.neoforged.neoforge.items.ItemHandlerHelper;
 public interface MovementBehaviour {
 	SimpleRegistry<Block, MovementBehaviour> REGISTRY = SimpleRegistry.create();
 
-	/**
-	 * Creates a consumer that will register a behavior to a block. Useful for Registrate.
-	 */
 	static <B extends Block> NonNullConsumer<? super B> movementBehaviour(MovementBehaviour behaviour) {
 		return b -> REGISTRY.register(b, behaviour);
 	}
@@ -67,11 +62,6 @@ public interface MovementBehaviour {
 		return false;
 	}
 
-	/**
-	 * @deprecated since 6.0.9 - use {@link MovementBehaviour#collectOrDropItem(MovementContext, ItemStack)} instead.
-	 * No behaviours altered, simply a rename to reflect that we do collect items when
-	 * applicable before considering dropping the remainder into the world.
-	 */
 	@ScheduledForRemoval(inVersion = "1.21.1+ Port")
 	@Deprecated(since = "6.0.9", forRemoval = true)
 	default void dropItem(MovementContext context, ItemStack stack) {
@@ -79,22 +69,29 @@ public interface MovementBehaviour {
 	}
 
 	default void collectOrDropItem(MovementContext context, ItemStack stack) {
-		ItemStack remainder;
-		if (AllConfigs.server().kinetics.moveItemsToStorage.get())
-			remainder = ItemHandlerHelper.insertItem(context.contraption.getStorage().getAllItems(), stack, false);
-		else
-			remainder = stack;
+		ItemStack remainder = stack;
+		if (AllConfigs.server().kinetics.moveItemsToStorage.get() && !stack.isEmpty()) {
+			ResourceHandler<ItemResource> allItems = context.contraption.getStorage().getAllItems();
+			if (allItems != null) {
+				try (Transaction tx = Transaction.openRoot()) {
+					int inserted = allItems.insert(ItemResource.of(stack), stack.getCount(), tx);
+					tx.commit();
+					remainder = inserted >= stack.getCount()
+						? ItemStack.EMPTY
+						: stack.copyWithCount(stack.getCount() - inserted);
+				}
+			}
+		}
 		if (remainder.isEmpty())
 			return;
 
-		// Actors might void items if their positions is undefined
 		Vec3 vec = context.position;
 		if (vec == null)
 			return;
 
 		ItemEntity itemEntity = new ItemEntity(context.world, vec.x, vec.y, vec.z, remainder);
 		itemEntity.setDeltaMovement(context.motion.add(0, 0.5f, 0)
-			.scale(context.world.random.nextFloat() * .3f));
+			.scale(context.world.getRandom().nextFloat() * .3f));
 		context.world.addFreshEntity(itemEntity);
 	}
 
@@ -112,14 +109,10 @@ public interface MovementBehaviour {
 		return false;
 	}
 
-	@OnlyIn(Dist.CLIENT)
-	default void renderInContraption(MovementContext context, VirtualRenderWorld renderWorld,
-		ContraptionMatrices matrices, MultiBufferSource buffer) {}
-
-	@OnlyIn(Dist.CLIENT)
-	@Nullable
-	default ActorVisual createVisual(VisualizationContext visualizationContext, VirtualRenderWorld simulationWorld,
-		MovementContext movementContext) {
-		return null;
-	}
+	default void renderInContraption(
+		MovementContext context,
+		VirtualRenderWorld renderWorld,
+		ContraptionMatrices matrices,
+		SubmitNodeCollector collector
+	) {}
 }

@@ -52,7 +52,7 @@ public class RotationPropagator {
 
 		final BlockPos diff = to.getBlockPos()
 			.subtract(from.getBlockPos());
-		final Direction direction = Direction.getNearest(diff.getX(), diff.getY(), diff.getZ());
+		final Direction direction = Direction.getApproximateNearest(diff.getX(), diff.getY(), diff.getZ());
 		final Level world = from.getLevel();
 
 		boolean alignedAxes = true;
@@ -204,7 +204,7 @@ public class RotationPropagator {
 	 * @param pos
 	 */
 	public static void handleAdded(Level worldIn, BlockPos pos, KineticBlockEntity addedTE) {
-		if (worldIn.isClientSide)
+		if (worldIn.isClientSide())
 			return;
 		if (!worldIn.isLoaded(pos))
 			return;
@@ -307,7 +307,7 @@ public class RotationPropagator {
 	 * @param removedBE
 	 */
 	public static void handleRemoved(Level worldIn, BlockPos pos, KineticBlockEntity removedBE) {
-		if (worldIn.isClientSide)
+		if (worldIn.isClientSide())
 			return;
 		if (removedBE == null)
 			return;

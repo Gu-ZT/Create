@@ -57,7 +57,7 @@ public class CarriageSounds {
 
 	public void tick(DimensionalCarriageEntity dce) {
 		Minecraft mc = Minecraft.getInstance();
-		Entity camEntity = mc.cameraEntity;
+		Entity camEntity = mc.getCameraEntity();
 		if (camEntity == null)
 			return;
 
@@ -147,8 +147,8 @@ public class CarriageSounds {
 
 		volume = Math.min(volume, distanceFactor.getValue() / 800);
 
-		float pitch = Mth.clamp(speedFactor.getValue() * 2 + .25f, .75f, 1.95f) - pitchModifier;
-//		float pitch2 = Mth.clamp(speedFactor.getValue() * 2, 0.75f, 1.25f) - pitchModifier;
+		float pitch = Math.clamp(speedFactor.getValue() * 2 + .25f, .75f, 1.95f) - pitchModifier;
+//		float pitch2 = Math.clamp(speedFactor.getValue() * 2, 0.75f, 1.25f) - pitchModifier;
 
 		minecartEsqueSound.setPitch(pitch * 1.5f);
 
@@ -207,8 +207,8 @@ public class CarriageSounds {
 
 		sharedHonkSound = playIfMissing(mc, sharedHonkSound, continuousSound.getMainEvent(), true);
 		sharedHonkSound.setLocation(soundLocation);
-		float fadeout = Mth.clamp((3 - train.honkTicks) / 3f, 0, 1);
-		float fadein = Mth.clamp((train.honkTicks - 17) / 3f, 0, 1);
+		float fadeout = Math.clamp((3 - train.honkTicks) / 3f, 0, 1);
+		float fadein = Math.clamp((train.honkTicks - 17) / 3f, 0, 1);
 		sharedHonkSound.setVolume(1 - fadeout - fadein);
 		sharedHonkSound.setPitch(honkPitch);
 
@@ -271,10 +271,10 @@ public class CarriageSounds {
 	}
 
 	static class LoopingSound extends AbstractTickableSoundInstance {
-		private static final SubtitleOverlay OVERLAY = ((GuiAccessor) Minecraft.getInstance().gui).create$getSubtitleOverlay();
+		private static final SubtitleOverlay OVERLAY = ((GuiAccessor) Minecraft.getInstance().gui.hud).create$getSubtitleOverlay();
 
 		private final boolean repeatSubtitle;
-		private final WeighedSoundEvents weighedSoundEvents = this.resolve(Minecraft.getInstance().getSoundManager());
+		private final WeighedSoundEvents weighedSoundEvents;
 		private byte subtitleTimer = 0;
 
 		protected LoopingSound(SoundEvent soundEvent, SoundSource source) {
@@ -288,6 +288,8 @@ public class CarriageSounds {
 			this.delay = 0;
 			this.volume = 0.0001f;
 			this.repeatSubtitle = repeatSubtitle;
+			this.resolveAndSelectSound(Minecraft.getInstance().getSoundManager());
+			this.weighedSoundEvents = this.getSoundEvent();
 		}
 
 		@Override
@@ -296,7 +298,8 @@ public class CarriageSounds {
 				subtitleTimer++;
 
 				if (subtitleTimer == 20) {
-					OVERLAY.onPlaySound(this, weighedSoundEvents, sound.getAttenuationDistance());
+					if (weighedSoundEvents != null && sound != null)
+						OVERLAY.onPlaySound(this, weighedSoundEvents, sound.getAttenuationDistance(), false);
 					subtitleTimer = 0;
 				}
 			}

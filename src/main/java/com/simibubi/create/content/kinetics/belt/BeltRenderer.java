@@ -4,7 +4,6 @@ import java.util.Random;
 import java.util.function.Supplier;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllPartialModels;
@@ -28,16 +27,16 @@ import net.createmod.catnip.levelWrappers.WrappedLevel;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.ponder.api.level.PonderLevel;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.AxisDirection;
 import net.minecraft.core.Vec3i;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -46,15 +45,12 @@ import net.minecraft.world.phys.Vec3;
 
 public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 
+	private final ItemStackRenderState itemRenderState = new ItemStackRenderState();
+
 	public BeltRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	public boolean shouldRenderOffScreen(BeltBlockEntity be) {
-		return be.isController();
-	}
-
-	@Override
-	protected void renderSafe(BeltBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderSafe(BeltBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 
 		if (!VisualizationManager.supportsVisualization(be.getLevel())) {
@@ -78,7 +74,7 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 
 			PoseStack localTransforms = new PoseStack();
 			var msr = TransformStack.of(localTransforms);
-			VertexConsumer vb = buffer.getBuffer(RenderType.solid());
+			RenderType solidLayer = RenderTypes.solidMovingBlock();
 			float renderTick = AnimationTickHolder.getRenderTime(be.getLevel());
 
 			msr.center()
@@ -128,7 +124,7 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 
 				beltBuffer
 					.transform(localTransforms)
-					.renderInto(ms, vb);
+					.submitInto(ms, collector, solidLayer);
 
 				// Diagonal belt do not have a separate bottom model
 				if (diagonal)
@@ -154,11 +150,11 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 				SuperByteBuffer superBuffer = CachedBuffers.partialDirectional(AllPartialModels.BELT_PULLEY,
 					blockState, dir, matrixStackSupplier);
 				KineticBlockEntityRenderer.standardKineticRotationTransform(superBuffer, be, light)
-					.renderInto(ms, vb);
+					.submitInto(ms, collector, solidLayer);
 			}
 		}
 
-		renderItems(be, partialTicks, ms, buffer, light, overlay);
+		renderItems(be, partialTicks, ms, collector, light, overlay);
 	}
 
 	public static SpriteShiftEntry getSpriteShiftEntry(DyeColor color, boolean diagonal, boolean bottom) {
@@ -192,7 +188,7 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 		}
 	}
 
-	protected void renderItems(BeltBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderItems(BeltBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		if (!be.isController())
 			return;
@@ -202,7 +198,7 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 		ms.pushPose();
 
 		Direction beltFacing = be.getBeltFacing();
-		Vec3i directionVec = beltFacing.getNormal();
+		Vec3i directionVec = beltFacing.getUnitVec3i();
 		Vec3 beltStartOffset = Vec3.atLowerCornerOf(directionVec)
 			.scale(-.5)
 			.add(.5, 15 / 16f, .5);
@@ -215,20 +211,19 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 
 		BeltInventory inventory = be.getInventory();
 		for (TransportedItemStack transported : inventory.getTransportedItems())
-			renderItem(be, partialTicks, ms, buffer, light, overlay, beltFacing, directionVec, slope, verticality,
+			renderItem(be, partialTicks, ms, collector, light, overlay, beltFacing, directionVec, slope, verticality,
 				slopeAlongX, onContraption, transported, beltStartOffset);
 		if (inventory.getLazyClientItem() != null)
-			renderItem(be, partialTicks, ms, buffer, light, overlay, beltFacing, directionVec, slope, verticality,
+			renderItem(be, partialTicks, ms, collector, light, overlay, beltFacing, directionVec, slope, verticality,
 				slopeAlongX, onContraption, inventory.getLazyClientItem(), beltStartOffset);
 
 		ms.popPose();
 	}
 
-	private void renderItem(BeltBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	private void renderItem(BeltBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay, Direction beltFacing, Vec3i directionVec, BeltSlope slope, int verticality, boolean slopeAlongX,
 		boolean onContraption, TransportedItemStack transported, Vec3 beltStartOffset) {
 		Minecraft mc = Minecraft.getInstance();
-		ItemRenderer itemRenderer = mc.getItemRenderer();
 		MutableBlockPos mutablePos = new MutableBlockPos();
 
 		float offset = Mth.lerp(partialTicks, transported.prevBeltPosition, transported.beltPosition);
@@ -248,7 +243,7 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 			.scale(offset);
 		if (verticalMovement != 0)
 			offsetVec = offsetVec.add(0, verticalMovement, 0);
-		boolean onSlope = slope != BeltSlope.HORIZONTAL && Mth.clamp(offset, .5f, be.beltLength - .5f) == offset;
+		boolean onSlope = slope != BeltSlope.HORIZONTAL && Math.clamp(offset, .5f, be.beltLength - .5f) == offset;
 		boolean tiltForward = (slope == BeltSlope.DOWNWARD
 			^ beltFacing.getAxisDirection() == AxisDirection.POSITIVE) == (beltFacing.getAxis() == Direction.Axis.Z);
 		float slopeAngle = onSlope ? tiltForward ? -45 : 45 : 0;
@@ -279,12 +274,12 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 		} else {
 			int segment = (int) Math.floor(offset);
 			mutablePos.set(be.getBlockPos()).move(directionVec.getX() * segment, verticality * segment, directionVec.getZ() * segment);
-			stackLight = LevelRenderer.getLightColor(be.getLevel(), mutablePos);
+			stackLight = LightCoordsUtil.getLightCoords(be.getLevel(), mutablePos);
 		}
 
 		boolean renderUpright = BeltHelper.isItemUpright(transported.stack);
-		BakedModel bakedModel = itemRenderer.getModel(transported.stack, be.getLevel(), null, 0);
-		boolean blockItem = bakedModel.isGui3d();
+		mc.getItemModelResolver().updateForTopItem(itemRenderState, transported.stack, ItemDisplayContext.FIXED, be.getLevel(), null, 0);
+		boolean blockItem = itemRenderState.usesBlockLight();
 
 		int count = 0;
 		if (be.getLevel() instanceof PonderLevel || mc.player.getEyePosition(1.0F).distanceTo(itemPos) < 16)
@@ -297,12 +292,12 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 		if (slopeShadowOnly)
 			ms.pushPose();
 		if (!renderUpright || slopeShadowOnly)
-			ms.mulPose((slopeAlongX ? Axis.ZP : Axis.XP).rotationDegrees(slopeAngle));
+			ms.rotate((slopeAlongX ? Axis.ZP : Axis.XP).rotationDegrees(slopeAngle));
 		if (onSlope)
 			ms.translate(0, slopeOffset, 0);
 		ms.pushPose();
 		ms.translate(0, -1 / 8f + 0.005f, 0);
-		ShadowRenderHelper.renderShadow(ms, buffer, .75f, .2f);
+		ShadowRenderHelper.renderShadow(ms, collector, .75f, .2f);
 		ms.popPose();
 		if (slopeShadowOnly) {
 			ms.popPose();
@@ -310,11 +305,11 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 		}
 
 		if (renderUpright) {
-			Vec3 cameraPosition = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+			Vec3 cameraPosition = Minecraft.getInstance().gameRenderer.mainCamera().position();
 			Vec3 vectorForOffset = BeltHelper.getVectorForOffset(be, offset);
 			Vec3 diff = vectorForOffset.subtract(cameraPosition);
 			float yRot = (float) (Mth.atan2(diff.x, diff.z) + Math.PI);
-			ms.mulPose(Axis.YP.rotation(yRot));
+			ms.rotate(Axis.YP.rotation(yRot));
 			ms.translate(0, 3 / 32d, 1 / 16f);
 		}
 
@@ -322,10 +317,10 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 			ms.pushPose();
 
 			boolean box = PackageItem.isPackage(transported.stack);
-			ms.mulPose(Axis.YP.rotationDegrees(transported.angle));
+			ms.rotate(Axis.YP.rotationDegrees(transported.angle));
 			if (!blockItem && !renderUpright) {
 				ms.translate(0, -.09375, 0);
-				ms.mulPose(Axis.XP.rotationDegrees(90));
+				ms.rotate(Axis.XP.rotationDegrees(90));
 			}
 
 			if (blockItem && !box)
@@ -338,12 +333,12 @@ public class BeltRenderer extends SafeBlockEntityRenderer<BeltBlockEntity> {
 				ms.scale(.5f, .5f, .5f);
 			}
 
-			itemRenderer.render(transported.stack, ItemDisplayContext.FIXED, false, ms, buffer, stackLight, overlay, bakedModel);
+			itemRenderState.submit(ms, collector, stackLight, overlay, 0);
 			ms.popPose();
 
 			if (!renderUpright) {
 				if (!blockItem)
-					ms.mulPose(Axis.YP.rotationDegrees(10));
+					ms.rotate(Axis.YP.rotationDegrees(10));
 				ms.translate(0, blockItem ? 1 / 64d : 1 / 16d, 0);
 			} else
 				ms.translate(0, 0, -1 / 16f);

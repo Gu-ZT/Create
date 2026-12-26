@@ -27,14 +27,11 @@ import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 public class WhistleBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
 
@@ -103,7 +100,7 @@ public class WhistleBlockEntity extends SmartBlockEntity implements IHaveGoggleI
 
 	@Override
 	protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
-		pitch = tag.getInt("Pitch");
+		pitch = tag.getIntOr("Pitch", 0);
 		super.read(tag, registries, clientPacket);
 	}
 
@@ -112,7 +109,8 @@ public class WhistleBlockEntity extends SmartBlockEntity implements IHaveGoggleI
 		String[] pitches = CreateLang.translateDirect("generic.notes")
 			.getString()
 			.split(";");
-		CreateLang.translate("generic.pitch", pitches[pitch % pitches.length]).forGoggles(tooltip);
+		tooltip.add(Component.literal("    ")
+			.append(CreateLang.translate("generic.pitch", pitches[pitch % pitches.length]).component()));
 		return true;
 	}
 
@@ -126,10 +124,8 @@ public class WhistleBlockEntity extends SmartBlockEntity implements IHaveGoggleI
 			.orElse(WhistleSize.MEDIUM);
 	}
 
-	@OnlyIn(Dist.CLIENT)
 	protected WhistleSoundInstance soundInstance;
 
-	@OnlyIn(Dist.CLIENT)
 	protected void tickAudio(WhistleSize size, boolean powered) {
 		if (!powered) {
 			if (soundInstance != null) {
@@ -141,8 +137,9 @@ public class WhistleBlockEntity extends SmartBlockEntity implements IHaveGoggleI
 
 		float f = (float) Math.pow(2, -pitch / 12.0);
 		boolean particle = level.getGameTime() % 8 == 0;
-		Vec3 eyePosition = Minecraft.getInstance().cameraEntity.getEyePosition();
-		float maxVolume = (float) Mth.clamp((64 - eyePosition.distanceTo(Vec3.atCenterOf(worldPosition))) / 64, 0, 1);
+		Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
+		Vec3 eyePosition = cameraEntity != null ? cameraEntity.getEyePosition() : Vec3.atCenterOf(worldPosition);
+		float maxVolume = (float) Math.clamp((64 - eyePosition.distanceTo(Vec3.atCenterOf(worldPosition))) / 64, 0, 1);
 
 		if (soundInstance == null || soundInstance.isStopped() || soundInstance.getOctave() != size) {
 			Minecraft.getInstance()
@@ -167,7 +164,7 @@ public class WhistleBlockEntity extends SmartBlockEntity implements IHaveGoggleI
 		Vec3 v = offset.scale(.45f)
 			.add(sizeOffset)
 			.add(Vec3.atCenterOf(worldPosition));
-		Vec3 m = offset.subtract(Vec3.atLowerCornerOf(facing.getNormal())
+		Vec3 m = offset.subtract(Vec3.atLowerCornerOf(facing.getUnitVec3i())
 			.scale(.75f));
 		level.addParticle(new SteamJetParticleData(1), v.x, v.y, v.z, m.x, m.y, m.z);
 	}

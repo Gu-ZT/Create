@@ -3,7 +3,6 @@ package com.simibubi.create.content.logistics.packager.repackager;
 import java.util.List;
 
 import com.simibubi.create.AllBlockEntityTypes;
-import com.simibubi.create.compat.Mods;
 import com.simibubi.create.content.logistics.BigItemStack;
 import com.simibubi.create.content.logistics.box.PackageItem;
 import com.simibubi.create.content.logistics.crate.BottomlessItemHandler;
@@ -13,7 +12,6 @@ import com.simibubi.create.content.logistics.packager.PackagingRequest;
 
 import com.simibubi.create.compat.computercraft.events.RepackageEvent;
 import com.simibubi.create.compat.computercraft.events.PackageEvent;
-import dan200.computercraft.api.peripheral.PeripheralCapability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -21,7 +19,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class RepackagerBlockEntity extends PackagerBlockEntity {
 
@@ -36,19 +36,26 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 		if (animationTicks > 0)
 			return false;
 
-		IItemHandler targetInv = targetInventory.getInventory();
+		ResourceHandler<ItemResource> targetInv = targetInventory.getInventory();
 		if (targetInv == null || targetInv instanceof PackagerItemHandler)
 			return false;
 
 		boolean targetIsCreativeCrate = targetInv instanceof BottomlessItemHandler;
 		boolean anySpace = false;
 
-		for (int slot = 0; slot < targetInv.getSlots(); slot++) {
-			ItemStack remainder = targetInv.insertItem(slot, box, simulate);
-			if (!remainder.isEmpty())
-				continue;
-			anySpace = true;
-			break;
+		ItemResource boxRes = ItemResource.of(box);
+		if (!boxRes.isEmpty()) {
+			try (Transaction tx = Transaction.openRoot()) {
+				for (int slot = 0; slot < targetInv.size(); slot++) {
+					int inserted = targetInv.insert(slot, boxRes, box.getCount(), tx);
+					if (inserted < box.getCount())
+						continue;
+					anySpace = true;
+					if (!simulate)
+						tx.commit();
+					break;
+				}
+			}
 		}
 
 		if (!targetIsCreativeCrate && !anySpace)
@@ -79,7 +86,7 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 		if (!queuedExitingPackages.isEmpty())
 			return;
 
-		IItemHandler targetInv = targetInventory.getInventory();
+		ResourceHandler<ItemResource> targetInv = targetInventory.getInventory();
 		if (targetInv == null || targetInv instanceof PackagerItemHandler)
 			return;
 
@@ -92,17 +99,27 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 			PackageItem.addAddress(heldBox, signBasedAddress);
 	}
 
-	protected void attemptToRepackage(IItemHandler targetInv) {
+	protected void attemptToRepackage(ResourceHandler<ItemResource> targetInv) {
 		repackageHelper.clear();
 		int completedOrderId = -1;
 
-		for (int slot = 0; slot < targetInv.getSlots(); slot++) {
-			ItemStack extracted = targetInv.extractItem(slot, 1, true);
-			if (extracted.isEmpty() || !PackageItem.isPackage(extracted))
+		for (int slot = 0; slot < targetInv.size(); slot++) {
+			ItemResource res = targetInv.getResource(slot);
+			if (res.isEmpty() || !(res.getItem() instanceof PackageItem))
 				continue;
+			ItemStack extracted;
+			try (Transaction simTx = Transaction.openRoot()) {
+				int amt = targetInv.extract(slot, res, 1, simTx);
+				if (amt <= 0)
+					continue;
+				extracted = res.toStack(amt);
+			}
 
 			if (!repackageHelper.isFragmented(extracted)) {
-				targetInv.extractItem(slot, 1, false);
+				try (Transaction tx = Transaction.openRoot()) {
+					if (targetInv.extract(slot, res, 1, tx) > 0)
+						tx.commit();
+				}
 				heldBox = extracted.copy();
 				animationInward = false;
 				animationTicks = CYCLE;
@@ -120,13 +137,23 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 
 		List<BigItemStack> boxesToExport = repackageHelper.repack(completedOrderId, level.getRandom());
 
-		for (int slot = 0; slot < targetInv.getSlots(); slot++) {
-			ItemStack extracted = targetInv.extractItem(slot, 1, true);
-			if (extracted.isEmpty() || !PackageItem.isPackage(extracted))
+		for (int slot = 0; slot < targetInv.size(); slot++) {
+			ItemResource res = targetInv.getResource(slot);
+			if (res.isEmpty() || !(res.getItem() instanceof PackageItem))
 				continue;
+			ItemStack extracted;
+			try (Transaction simTx = Transaction.openRoot()) {
+				int amt = targetInv.extract(slot, res, 1, simTx);
+				if (amt <= 0)
+					continue;
+				extracted = res.toStack(amt);
+			}
 			if (PackageItem.getOrderId(extracted) != completedOrderId)
 				continue;
-			targetInv.extractItem(slot, 1, false);
+			try (Transaction tx = Transaction.openRoot()) {
+				if (targetInv.extract(slot, res, 1, tx) > 0)
+					tx.commit();
+			}
 		}
 
 		if (boxesToExport.isEmpty())
@@ -143,18 +170,11 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-			Capabilities.ItemHandler.BLOCK,
+			Capabilities.Item.BLOCK,
 			AllBlockEntityTypes.REPACKAGER.get(),
 			(be, context) -> be.inventory
 		);
-
-		if (Mods.COMPUTERCRAFT.isLoaded()) {
-			event.registerBlockEntity(
-				PeripheralCapability.get(),
-				AllBlockEntityTypes.REPACKAGER.get(),
-				(be, context) -> be.computerBehaviour.getPeripheralCapability()
-			);
-		}
+		// CC:Tweaked peripheral capability gated off for Milestone 1 (cc_tweaked_enable=false)
 	}
 
 }

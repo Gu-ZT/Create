@@ -24,6 +24,7 @@ import com.simibubi.create.infrastructure.config.AllConfigs;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.animation.LerpedFloat.Chaser;
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.data.IntAttached;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.data.Pair;
@@ -35,25 +36,20 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
-import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ElytraItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.ClipContext.Block;
 import net.minecraft.world.level.ClipContext.Fluid;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -65,11 +61,10 @@ import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class EjectorBlockEntity extends KineticBlockEntity {
 
@@ -106,7 +101,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.ItemHandler.BLOCK,
+				Capabilities.Item.BLOCK,
 				AllBlockEntityTypes.WEIGHTED_EJECTOR.get(),
 				(be, context) -> be.depotBehaviour.itemHandler
 		);
@@ -142,7 +137,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 	}
 
 	protected boolean cannotLaunch() {
-		return state != State.CHARGED && !(level.isClientSide && state == State.LAUNCHING);
+		return state != State.CHARGED && !(level.isClientSide() && state == State.LAUNCHING);
 	}
 
 	public void activateDeferred() {
@@ -153,7 +148,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 			level.getEntitiesOfClass(Entity.class, new AABB(worldPosition).inflate(-1 / 16f, 0, -1 / 16f));
 
 		// Launch Items
-		boolean doLogic = !level.isClientSide || isVirtual();
+		boolean doLogic = !level.isClientSide() || isVirtual();
 		if (doLogic)
 			launchItems();
 
@@ -166,12 +161,12 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 				continue;
 			if (entity instanceof PackageEntity)
 				continue;
-			if (entity.getPistonPushReaction() == PushReaction.IGNORE)
+			if (entity.getPistonPushReaction() == PushReaction.IGNORE_ENTITY)
 				continue;
 
 			entity.setOnGround(false);
 
-			if (isPlayerEntity != level.isClientSide)
+			if (isPlayerEntity != level.isClientSide())
 				continue;
 
 			entity.setPos(worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5);
@@ -186,8 +181,8 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 				+ launcher.getVerticalDistance() * launcher.getVerticalDistance() >= 25 * 25)
 				CatnipServices.NETWORK.sendToServer(new EjectorAwardPacket(worldPosition));
 
-			if (!(playerEntity.getItemBySlot(EquipmentSlot.CHEST)
-				.getItem() instanceof ElytraItem))
+			if (!playerEntity.getItemBySlot(EquipmentSlot.CHEST)
+				.has(DataComponents.GLIDER))
 				continue;
 
 			playerEntity.setXRot(-35);
@@ -201,7 +196,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 		if (doLogic) {
 			lidProgress.chase(1, .8f, Chaser.EXP);
 			state = State.LAUNCHING;
-			if (!level.isClientSide) {
+			if (!level.isClientSide()) {
 				level.playSound(null, worldPosition, SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, .35f, 1f);
 				level.playSound(null, worldPosition, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, .1f, 1.4f);
 			}
@@ -209,7 +204,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 	}
 
 	public void deployElytra(Player playerEntity) {
-		EntityHack.setElytraFlying(playerEntity);
+		playerEntity.startFallFlying();
 	}
 
 	protected void launchItems() {
@@ -241,24 +236,29 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 					transportedItemStack.stack = remainder;
 			}
 
-			ItemStackHandler outputs = depotBehaviour.processingOutputBuffer;
-			for (int i = 0; i < outputs.getSlots(); i++) {
+			ItemStacksResourceHandler outputs = depotBehaviour.processingOutputBuffer;
+			for (int i = 0; i < outputs.size(); i++) {
+				int amt = outputs.getAmountAsInt(i);
+				if (amt <= 0)
+					continue;
 				ItemStack remainder =
-					directOutput.tryExportingToBeltFunnel(outputs.getStackInSlot(i), funnelFacing, false);
+					directOutput.tryExportingToBeltFunnel(outputs.getResource(i).toStack(amt), funnelFacing, false);
 				if (remainder != null)
-					outputs.setStackInSlot(i, remainder);
+					outputs.set(i, ItemResource.of(remainder), remainder.getCount());
 			}
 			return;
 		}
 
-		if (!level.isClientSide)
+		if (!level.isClientSide())
 			for (Direction d : Iterate.directions) {
-				BlockState blockState = level.getBlockState(worldPosition.relative(d));
+				BlockPos neighborPos = worldPosition.relative(d);
+				BlockState blockState = level.getBlockState(neighborPos);
 				if (!(blockState.getBlock() instanceof ObserverBlock))
 					continue;
 				if (blockState.getValue(ObserverBlock.FACING) != d.getOpposite())
 					continue;
-				blockState.updateShape(d.getOpposite(), blockState, level, worldPosition.relative(d), worldPosition);
+				blockState.updateShape(level, level, neighborPos, d.getOpposite(), worldPosition, getBlockState(),
+					level.getRandom());
 			}
 
 		if (depotBehaviour.heldItem != null) {
@@ -270,16 +270,18 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 			addToLaunchedItems(transportedItemStack.stack);
 		depotBehaviour.incoming.clear();
 
-		ItemStackHandler outputs = depotBehaviour.processingOutputBuffer;
-		for (int i = 0; i < outputs.getSlots(); i++) {
-			ItemStack extractItem = outputs.extractItem(i, Item.ABSOLUTE_MAX_STACK_SIZE, false);
-			if (!extractItem.isEmpty())
-				addToLaunchedItems(extractItem);
+		ItemStacksResourceHandler outputs = depotBehaviour.processingOutputBuffer;
+		for (int i = 0; i < outputs.size(); i++) {
+			int amt = outputs.getAmountAsInt(i);
+			if (amt > 0) {
+				addToLaunchedItems(outputs.getResource(i).toStack(amt));
+				outputs.set(i, ItemResource.EMPTY, 0);
+			}
 		}
 	}
 
 	protected boolean addToLaunchedItems(ItemStack stack) {
-		if ((!level.isClientSide || isVirtual()) && trackedItem == null && scanCooldown == 0) {
+		if ((!level.isClientSide() || isVirtual()) && trackedItem == null && scanCooldown == 0) {
 			scanCooldown = AllConfigs.server().kinetics.ejectorScanInterval.get();
 			trackedItem = stack;
 		}
@@ -298,7 +300,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 	public void tick() {
 		super.tick();
 
-		boolean doLogic = !level.isClientSide || isVirtual();
+		boolean doLogic = !level.isClientSide() || isVirtual();
 		State prevState = state;
 		float totalTime = Math.max(3, (float) launcher.getTotalFlyingTicks());
 
@@ -351,7 +353,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 					sendData();
 				}
 
-				float value = Mth.clamp(lidProgress.getValue() - getWindUpSpeed(), 0, 1);
+				float value = Math.clamp(lidProgress.getValue() - getWindUpSpeed(), 0, 1);
 				lidProgress.setValue(value);
 
 				int soundRate = (int) (1 / (getWindUpSpeed() * 5)) + 1;
@@ -394,7 +396,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 
 		Vec3 vec = rayTraceBlocks.getLocation();
 		earlyTarget = Pair.of(vec.add(Vec3.atLowerCornerOf(rayTraceBlocks.getDirection()
-			.getNormal())
+			.getUnitVec3i())
 			.scale(.25f)), rayTraceBlocks.getBlockPos());
 		earlyTargetTime = (float) (time + (source.distanceTo(vec) / source.distanceTo(target)));
 		sendData();
@@ -406,7 +408,7 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 			new AABB(worldPosition).inflate(-1 / 16f, 0, -1 / 16f))) {
 			if (!entity.isAlive())
 				continue;
-			if (entity.getPistonPushReaction() == PushReaction.IGNORE)
+			if (entity.getPistonPushReaction() == PushReaction.IGNORE_ENTITY)
 				continue;
 			if (!(entity instanceof Player))
 				entity.setPos(entity.getX(), entity.getY() + .125f, entity.getZ());
@@ -528,11 +530,12 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 		NBTHelper.writeEnum(compound, "State", state);
 		compound.put("Lid", lidProgress.writeNBT());
 		compound.put("LaunchedItems",
-			NBTHelper.writeCompoundList(launchedItems, ia -> ia.serializeNBT(s -> (CompoundTag) s.saveOptional(registries))));
+			NBTHelper.writeCompoundList(launchedItems, ia -> ia.serializeNBT(s ->
+				(CompoundTag) CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, s).orElseGet(CompoundTag::new))));
 
 		if (earlyTarget != null) {
 			compound.put("EarlyTarget", VecHelper.writeNBT(earlyTarget.getFirst()));
-			compound.put("EarlyTargetPos", NbtUtils.writeBlockPos(earlyTarget.getSecond()));
+			NBTHelper.writeBlockPos(compound, "EarlyTargetPos", earlyTarget.getSecond());
 			compound.putFloat("EarlyTargetTime", earlyTargetTime);
 		}
 	}
@@ -547,8 +550,8 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
-		int horizontalDistance = compound.getInt("HorizontalDistance");
-		int verticalDistance = compound.getInt("VerticalDistance");
+		int horizontalDistance = compound.getIntOr("HorizontalDistance", 0);
+		int verticalDistance = compound.getIntOr("VerticalDistance", 0);
 
 		if (launcher.getHorizontalDistance() != horizontalDistance
 			|| launcher.getVerticalDistance() != verticalDistance) {
@@ -556,22 +559,22 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 			launcher.clamp(AllConfigs.server().kinetics.maxEjectorDistance.get());
 		}
 
-		powered = compound.getBoolean("Powered");
+		powered = compound.getBooleanOr("Powered", false);
 		state = NBTHelper.readEnum(compound, "State", State.class);
-		lidProgress.readNBT(compound.getCompound("Lid"), false);
-		launchedItems = NBTHelper.readCompoundList(compound.getList("LaunchedItems", Tag.TAG_COMPOUND),
-			nbt -> IntAttached.read(nbt, t -> ItemStack.parseOptional(registries, t)));
+		lidProgress.readNBT(compound.getCompoundOrEmpty("Lid"), false);
+		launchedItems = NBTHelper.readCompoundList(compound.getListOrEmpty("LaunchedItems"),
+			nbt -> IntAttached.read(nbt, t -> CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, registries, t).orElse(ItemStack.EMPTY)));
 
 		earlyTarget = null;
 		earlyTargetTime = 0;
 		if (compound.contains("EarlyTarget")) {
-			earlyTarget = Pair.of(VecHelper.readNBT(compound.getList("EarlyTarget", Tag.TAG_DOUBLE)),
+			earlyTarget = Pair.of(VecHelper.readNBT(compound.getListOrEmpty("EarlyTarget")),
 					NBTHelper.readBlockPos(compound, "EarlyTargetPos"));
-			earlyTargetTime = compound.getFloat("EarlyTargetTime");
+			earlyTargetTime = compound.getFloatOr("EarlyTargetTime", 0f);
 		}
 
 		if (compound.contains("ForceAngle"))
-			lidProgress.startWithValue(compound.getFloat("ForceAngle"));
+			lidProgress.startWithValue(compound.getFloatOr("ForceAngle", 0f));
 	}
 
 	public void updateSignal() {
@@ -605,22 +608,8 @@ public class EjectorBlockEntity extends KineticBlockEntity {
 	}
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
 	public AABB getRenderBoundingBox() {
 		return AABB.INFINITE;
-	}
-
-	private static abstract class EntityHack extends Entity {
-
-		public EntityHack(EntityType<?> p_i48580_1_, Level p_i48580_2_) {
-			super(p_i48580_1_, p_i48580_2_);
-		}
-
-		public static void setElytraFlying(Entity e) {
-			SynchedEntityData data = e.getEntityData();
-			data.set(DATA_SHARED_FLAGS_ID, (byte) (data.get(DATA_SHARED_FLAGS_ID) | 1 << 7));
-		}
-
 	}
 
 	private class EjectorSlot extends ValueBoxTransform.Sided {

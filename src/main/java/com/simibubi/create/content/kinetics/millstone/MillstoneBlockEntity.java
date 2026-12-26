@@ -10,7 +10,6 @@ import com.simibubi.create.content.kinetics.belt.behaviour.DirectBeltInputBehavi
 import com.simibubi.create.foundation.advancement.AllAdvancements;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.item.ItemHelper;
-import com.simibubi.create.foundation.mixin.accessor.ItemStackHandlerAccessor;
 import com.simibubi.create.foundation.sound.SoundScapes;
 import com.simibubi.create.foundation.sound.SoundScapes.AmbienceGroup;
 
@@ -21,41 +20,45 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
-import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
+import net.neoforged.neoforge.transfer.CombinedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class MillstoneBlockEntity extends KineticBlockEntity implements Clearable {
-	public ItemStackHandler inputInv;
-	public ItemStackHandler outputInv;
-	public IItemHandler capability;
+	public ItemStacksResourceHandler inputInv;
+	public ItemStacksResourceHandler outputInv;
+	public ResourceHandler<ItemResource> capability;
 	public int timer;
 	private MillingRecipe lastRecipe;
 
 	public MillstoneBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
-		inputInv = new ItemStackHandler(1);
-		outputInv = new ItemStackHandler(9);
+		inputInv = new ItemStacksResourceHandler(1);
+		outputInv = new ItemStacksResourceHandler(9);
 		capability = new MillstoneInventoryHandler();
 	}
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.ItemHandler.BLOCK,
+				Capabilities.Item.BLOCK,
 				AllBlockEntityTypes.MILLSTONE.get(),
 				(be, context) -> be.capability
 		);
@@ -68,18 +71,22 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 		registerAwardables(behaviours, AllAdvancements.MILLSTONE);
 	}
 
+	private ItemStack getInputStack() {
+		ItemResource res = inputInv.getResource(0);
+		int amt = inputInv.getAmountAsInt(0);
+		return res.isEmpty() || amt <= 0 ? ItemStack.EMPTY : res.toStack(amt);
+	}
+
 	@Override
-	@OnlyIn(Dist.CLIENT)
 	public void tickAudio() {
 		super.tickAudio();
 
 		if (getSpeed() == 0)
 			return;
-		if (inputInv.getStackInSlot(0)
-			.isEmpty())
+		if (getInputStack().isEmpty())
 			return;
 
-		float pitch = Mth.clamp((Math.abs(getSpeed()) / 256f) + .45f, .85f, 1f);
+		float pitch = Math.clamp((Math.abs(getSpeed()) / 256f) + .45f, .85f, 1f);
 		SoundScapes.play(AmbienceGroup.MILLING, worldPosition, pitch);
 	}
 
@@ -89,15 +96,16 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 
 		if (getSpeed() == 0)
 			return;
-		for (int i = 0; i < outputInv.getSlots(); i++)
-			if (outputInv.getStackInSlot(i)
-				.getCount() == outputInv.getSlotLimit(i))
+		for (int i = 0; i < outputInv.size(); i++) {
+			ItemResource res = outputInv.getResource(i);
+			if (!res.isEmpty() && outputInv.getAmountAsInt(i) >= outputInv.getCapacityAsInt(i, res))
 				return;
+		}
 
 		if (timer > 0) {
 			timer -= getProcessingSpeed();
 
-			if (level.isClientSide) {
+			if (level.isClientSide()) {
 				spawnParticles();
 				return;
 			}
@@ -106,14 +114,14 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 			return;
 		}
 
-		if (inputInv.getStackInSlot(0)
-			.isEmpty())
+		ItemStack inputStack = getInputStack();
+		if (inputStack.isEmpty())
 			return;
 
-		RecipeWrapper inventoryIn = new RecipeWrapper(inputInv);
+		SingleRecipeInput inventoryIn = new SingleRecipeInput(inputStack);
 		if (lastRecipe == null || !lastRecipe.matches(inventoryIn, level)) {
 			Optional<RecipeHolder<MillingRecipe>> recipe = AllRecipeTypes.MILLING.find(inventoryIn, level);
-			if (!recipe.isPresent()) {
+			if (recipe.isEmpty()) {
 				timer = 100;
 				sendData();
 			} else {
@@ -136,8 +144,10 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 
 	@Override
 	public void clearContent() {
-		((ItemStackHandlerAccessor) inputInv).create$getStacks().clear();
-		((ItemStackHandlerAccessor) outputInv).create$getStacks().clear();
+		for (int i = 0; i < inputInv.size(); i++)
+			inputInv.set(i, ItemResource.EMPTY, 0);
+		for (int i = 0; i < outputInv.size(); i++)
+			outputInv.set(i, ItemResource.EMPTY, 0);
 	}
 
 	@Override
@@ -148,7 +158,8 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 	}
 
 	private void process() {
-		RecipeWrapper inventoryIn = new RecipeWrapper(inputInv);
+		ItemStack stackInSlot = getInputStack();
+		SingleRecipeInput inventoryIn = new SingleRecipeInput(stackInSlot);
 
 		if (lastRecipe == null || !lastRecipe.matches(inventoryIn, level)) {
 			Optional<RecipeHolder<MillingRecipe>> recipe = AllRecipeTypes.MILLING.find(inventoryIn, level);
@@ -157,14 +168,23 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 			lastRecipe = recipe.get().value();
 		}
 
-		ItemStack stackInSlot = inputInv.getStackInSlot(0);
-		ItemStack craftingRemainingItem = stackInSlot.getCraftingRemainingItem();
+		ItemStackTemplate remainderTemplate = stackInSlot.getItem().getCraftingRemainder();
+		ItemStack craftingRemainingItem = remainderTemplate != null ? remainderTemplate.create() : ItemStack.EMPTY;
 		stackInSlot.shrink(1);
-		inputInv.setStackInSlot(0, stackInSlot);
-		lastRecipe.rollResults(level.random)
-			.forEach(stack -> ItemHandlerHelper.insertItemStacked(outputInv, stack, false));
-		if (!craftingRemainingItem.isEmpty()) {
-			ItemHandlerHelper.insertItemStacked(outputInv, craftingRemainingItem, false);
+		if (stackInSlot.isEmpty())
+			inputInv.set(0, ItemResource.EMPTY, 0);
+		else
+			inputInv.set(0, ItemResource.of(stackInSlot), stackInSlot.getCount());
+
+		try (Transaction tx = Transaction.openRoot()) {
+			for (ItemStack stack : lastRecipe.rollResults(level.getRandom())) {
+				if (!stack.isEmpty())
+					ResourceHandlerUtil.insertStacking(outputInv, ItemResource.of(stack), stack.getCount(), tx);
+			}
+			if (!craftingRemainingItem.isEmpty()) {
+				ResourceHandlerUtil.insertStacking(outputInv, ItemResource.of(craftingRemainingItem), craftingRemainingItem.getCount(), tx);
+			}
+			tx.commit();
 		}
 		award(AllAdvancements.MILLSTONE);
 
@@ -173,45 +193,47 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 	}
 
 	public void spawnParticles() {
-		ItemStack stackInSlot = inputInv.getStackInSlot(0);
+		ItemStack stackInSlot = getInputStack();
 		if (stackInSlot.isEmpty())
 			return;
 
-		ItemParticleOption data = new ItemParticleOption(ParticleTypes.ITEM, stackInSlot);
-		float angle = level.random.nextFloat() * 360;
+		ItemParticleOption data = new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(stackInSlot));
+		float angle = level.getRandom().nextFloat() * 360;
 		Vec3 offset = new Vec3(0, 0, 0.5f);
 		offset = VecHelper.rotate(offset, angle, Axis.Y);
 		Vec3 target = VecHelper.rotate(offset, getSpeed() > 0 ? 25 : -25, Axis.Y);
 
 		Vec3 center = offset.add(VecHelper.getCenterOf(worldPosition));
-		target = VecHelper.offsetRandomly(target.subtract(offset), level.random, 1 / 128f);
+		target = VecHelper.offsetRandomly(target.subtract(offset), level.getRandom(), 1 / 128f);
 		level.addParticle(data, center.x, center.y, center.z, target.x, target.y, target.z);
 	}
 
 	@Override
 	public void write(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		compound.putInt("Timer", timer);
-		compound.put("InputInventory", inputInv.serializeNBT(registries));
-		compound.put("OutputInventory", outputInv.serializeNBT(registries));
+		TagValueOutput inOut = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+		inputInv.serialize(inOut);
+		compound.put("InputInventory", inOut.buildResult());
+		TagValueOutput outOut = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+		outputInv.serialize(outOut);
+		compound.put("OutputInventory", outOut.buildResult());
 		super.write(compound, registries, clientPacket);
 	}
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		timer = compound.getInt("Timer");
-		inputInv.deserializeNBT(registries, compound.getCompound("InputInventory"));
-		outputInv.deserializeNBT(registries, compound.getCompound("OutputInventory"));
+		timer = compound.getIntOr("Timer", 0);
+		inputInv.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registries, compound.getCompoundOrEmpty("InputInventory")));
+		outputInv.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registries, compound.getCompoundOrEmpty("OutputInventory")));
 		super.read(compound, registries, clientPacket);
 	}
 
 	public int getProcessingSpeed() {
-		return Mth.clamp((int) Math.abs(getSpeed() / 16f), 1, 512);
+		return Math.clamp((int) Math.abs(getSpeed() / 16f), 1, 512);
 	}
 
 	private boolean canProcess(ItemStack stack) {
-		ItemStackHandler tester = new ItemStackHandler(1);
-		tester.setStackInSlot(0, stack);
-		RecipeWrapper inventoryIn = new RecipeWrapper(tester);
+		SingleRecipeInput inventoryIn = new SingleRecipeInput(stack);
 
 		if (lastRecipe != null && lastRecipe.matches(inventoryIn, level))
 			return true;
@@ -219,33 +241,35 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 			.isPresent();
 	}
 
-	private class MillstoneInventoryHandler extends CombinedInvWrapper {
+	private class MillstoneInventoryHandler extends CombinedResourceHandler<ItemResource> {
 
 		public MillstoneInventoryHandler() {
 			super(inputInv, outputInv);
 		}
 
 		@Override
-		public boolean isItemValid(int slot, ItemStack stack) {
-			if (outputInv == getHandlerFromIndex(getIndexForSlot(slot)))
+		public boolean isValid(int slot, ItemResource resource) {
+			if (outputInv == getHandlerFromIndex(getHandlerIndex(slot)))
 				return false;
-			return canProcess(stack) && super.isItemValid(slot, stack);
+			if (resource.isEmpty())
+				return false;
+			return canProcess(resource.toStack()) && super.isValid(slot, resource);
 		}
 
 		@Override
-		public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-			if (outputInv == getHandlerFromIndex(getIndexForSlot(slot)))
-				return stack;
-			if (!isItemValid(slot, stack))
-				return stack;
-			return super.insertItem(slot, stack, simulate);
+		public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+			if (outputInv == getHandlerFromIndex(getHandlerIndex(slot)))
+				return 0;
+			if (!isValid(slot, resource))
+				return 0;
+			return super.insert(slot, resource, amount, transaction);
 		}
 
 		@Override
-		public ItemStack extractItem(int slot, int amount, boolean simulate) {
-			if (inputInv == getHandlerFromIndex(getIndexForSlot(slot)))
-				return ItemStack.EMPTY;
-			return super.extractItem(slot, amount, simulate);
+		public int extract(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+			if (inputInv == getHandlerFromIndex(getHandlerIndex(slot)))
+				return 0;
+			return super.extract(slot, resource, amount, transaction);
 		}
 
 	}

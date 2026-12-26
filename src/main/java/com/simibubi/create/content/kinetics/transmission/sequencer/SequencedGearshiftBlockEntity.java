@@ -11,7 +11,6 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.transmission.SplitShaftBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
-import dan200.computercraft.api.peripheral.PeripheralCapability;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,7 +58,7 @@ public class SequencedGearshiftBlockEntity extends SplitShaftBlockEntity {
 			if (nbt.isEmpty())
 				return null;
 			return new SequenceContext(NBTHelper.readEnum(nbt, "Mode", SequencerInstructions.class),
-				nbt.getDouble("Value"));
+				nbt.getDoubleOr("Value", 0.0));
 		}
 
 	}
@@ -75,13 +74,7 @@ public class SequencedGearshiftBlockEntity extends SplitShaftBlockEntity {
 	}
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-		if (Mods.COMPUTERCRAFT.isLoaded()) {
-			event.registerBlockEntity(
-					PeripheralCapability.get(),
-					AllBlockEntityTypes.SEQUENCED_GEARSHIFT.get(),
-					(be, context) -> be.computerBehaviour.getPeripheralCapability()
-			);
-		}
+		// CC:Tweaked compat gated for Milestone 1
 	}
 
 	@Override
@@ -96,7 +89,7 @@ public class SequencedGearshiftBlockEntity extends SplitShaftBlockEntity {
 
 		if (isIdle())
 			return;
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		if (currentInstructionDuration < 0)
 			return;
@@ -215,12 +208,12 @@ public class SequencedGearshiftBlockEntity extends SplitShaftBlockEntity {
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		currentInstruction = compound.getInt("InstructionIndex");
-		currentInstructionDuration = compound.getInt("InstructionDuration");
-		currentInstructionProgress = compound.getFloat("InstructionProgress");
-		poweredPreviously = compound.getBoolean("PrevPowered");
-		timer = compound.getInt("Timer");
-		instructions = Instruction.deserializeAll(compound.getList("Instructions", Tag.TAG_COMPOUND));
+		currentInstruction = compound.getIntOr("InstructionIndex", -1);
+		currentInstructionDuration = compound.getIntOr("InstructionDuration", -1);
+		currentInstructionProgress = compound.getFloatOr("InstructionProgress", 0f);
+		poweredPreviously = compound.getBooleanOr("PrevPowered", false);
+		timer = compound.getIntOr("Timer", 0);
+		instructions = Instruction.deserializeAll(compound.getListOrEmpty("Instructions"));
 		super.read(compound, registries, clientPacket);
 	}
 

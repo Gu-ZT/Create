@@ -8,17 +8,13 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
-import net.neoforged.neoforge.common.NeoForgeConfig;
-
 public class FixLightingCommand {
 	static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("fixLighting")
-			.requires(cs -> cs.hasPermission(0))
 			.executes(ctx -> {
-				NeoForgeConfig.CLIENT.experimentalForgeLightPipelineEnabled.set(true);
-				Minecraft.getInstance().levelRenderer.allChanged();
+				Minecraft.getInstance().levelRenderer.clearVisibleSections();
 
-				ctx.getSource().sendSuccess(() -> Component.literal("NeoForge's experimental block rendering pipeline is now enabled."), true);
+				ctx.getSource().sendSuccess(() -> Component.literal("Rebuilt visible chunk sections."), true);
 				return Command.SINGLE_SUCCESS;
 			});
 	}

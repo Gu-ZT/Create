@@ -1,94 +1,94 @@
 package com.simibubi.create.content.decoration.girder;
 
-import com.simibubi.create.foundation.data.AssetLookup;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelGenerator;
 
 import net.createmod.catnip.data.Iterate;
+import net.minecraft.client.data.models.BlockModelGenerators;
+import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
-
-import net.neoforged.neoforge.client.model.generators.MultiPartBlockStateBuilder;
 
 public class GirderBlockStateGenerator {
 
-	public static void blockStateWithShaft(DataGenContext<Block, GirderEncasedShaftBlock> c,
-		RegistrateBlockstateProvider p) {
-		MultiPartBlockStateBuilder builder = p.getMultipartBuilder(c.get());
-
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p))
-			.rotationY(0)
-			.addModel()
-			.condition(GirderEncasedShaftBlock.HORIZONTAL_AXIS, Axis.Z)
-			.end();
-
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p))
-			.rotationY(90)
-			.addModel()
-			.condition(GirderEncasedShaftBlock.HORIZONTAL_AXIS, Axis.X)
-			.end();
-
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p, "top"))
-			.addModel()
-			.condition(GirderEncasedShaftBlock.TOP, true)
-			.end();
-
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p, "bottom"))
-			.addModel()
-			.condition(GirderEncasedShaftBlock.BOTTOM, true)
-			.end();
-
+	private static Identifier partialModel(DataGenContext<Block, ?> c, RegistrumBlockModelGenerator p, String... suffix) {
+		StringBuilder path = new StringBuilder("block/").append(c.getName()).append("/block");
+		for (String suf : suffix)
+			if (!suf.isEmpty())
+				path.append('_').append(suf);
+		return p.modLoc(path.toString());
 	}
 
-	public static void blockState(DataGenContext<Block, GirderBlock> c, RegistrateBlockstateProvider p) {
-		MultiPartBlockStateBuilder builder = p.getMultipartBuilder(c.get());
+	public static void blockStateWithShaft(DataGenContext<Block, GirderEncasedShaftBlock> c,
+		RegistrumBlockModelGenerator p) {
+		MultiPartGenerator builder = MultiPartGenerator.multiPart(c.get());
+		Identifier baseModel = partialModel(c, p);
 
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p, "pole"))
-			.addModel()
-			.condition(GirderBlock.X, false)
-			.condition(GirderBlock.Z, false)
-			.end();
+		builder.with(
+			BlockModelGenerators.condition().term(GirderEncasedShaftBlock.HORIZONTAL_AXIS, Axis.Z),
+			BlockModelGenerators.plainVariant(baseModel)
+		);
 
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p, "x"))
-			.addModel()
-			.condition(GirderBlock.X, true)
-			.end();
+		builder.with(
+			BlockModelGenerators.condition().term(GirderEncasedShaftBlock.HORIZONTAL_AXIS, Axis.X),
+			BlockModelGenerators.plainVariant(baseModel).with(BlockModelGenerators.Y_ROT_90)
+		);
 
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p, "z"))
-			.addModel()
-			.condition(GirderBlock.Z, true)
-			.end();
+		builder.with(
+			BlockModelGenerators.condition().term(GirderEncasedShaftBlock.TOP, true),
+			BlockModelGenerators.plainVariant(partialModel(c, p, "top"))
+		);
 
-		for (boolean x : Iterate.trueAndFalse)
-			builder.part()
-				.modelFile(AssetLookup.partialBaseModel(c, p, "top"))
-				.addModel()
-				.condition(GirderBlock.TOP, true)
-				.condition(GirderBlock.X, x)
-				.condition(GirderBlock.Z, !x)
-				.end()
-				.part()
-				.modelFile(AssetLookup.partialBaseModel(c, p, "bottom"))
-				.addModel()
-				.condition(GirderBlock.BOTTOM, true)
-				.condition(GirderBlock.X, x)
-				.condition(GirderBlock.Z, !x)
-				.end();
+		builder.with(
+			BlockModelGenerators.condition().term(GirderEncasedShaftBlock.BOTTOM, true),
+			BlockModelGenerators.plainVariant(partialModel(c, p, "bottom"))
+		);
 
-		builder.part()
-			.modelFile(AssetLookup.partialBaseModel(c, p, "cross"))
-			.addModel()
-			.condition(GirderBlock.X, true)
-			.condition(GirderBlock.Z, true)
-			.end();
+		p.blockStateOutput.accept(builder);
+	}
 
+	public static void blockState(DataGenContext<Block, GirderBlock> c, RegistrumBlockModelGenerator p) {
+		MultiPartGenerator builder = MultiPartGenerator.multiPart(c.get());
+
+		builder.with(
+			BlockModelGenerators.condition().term(GirderBlock.X, false).term(GirderBlock.Z, false),
+			BlockModelGenerators.plainVariant(partialModel(c, p, "pole"))
+		);
+
+		builder.with(
+			BlockModelGenerators.condition().term(GirderBlock.X, true),
+			BlockModelGenerators.plainVariant(partialModel(c, p, "x"))
+		);
+
+		builder.with(
+			BlockModelGenerators.condition().term(GirderBlock.Z, true),
+			BlockModelGenerators.plainVariant(partialModel(c, p, "z"))
+		);
+
+		for (boolean x : Iterate.trueAndFalse) {
+			builder.with(
+				BlockModelGenerators.condition()
+					.term(GirderBlock.TOP, true)
+					.term(GirderBlock.X, x)
+					.term(GirderBlock.Z, !x),
+				BlockModelGenerators.plainVariant(partialModel(c, p, "top"))
+			);
+			builder.with(
+				BlockModelGenerators.condition()
+					.term(GirderBlock.BOTTOM, true)
+					.term(GirderBlock.X, x)
+					.term(GirderBlock.Z, !x),
+				BlockModelGenerators.plainVariant(partialModel(c, p, "bottom"))
+			);
+		}
+
+		builder.with(
+			BlockModelGenerators.condition().term(GirderBlock.X, true).term(GirderBlock.Z, true),
+			BlockModelGenerators.plainVariant(partialModel(c, p, "cross"))
+		);
+
+		p.blockStateOutput.accept(builder);
 	}
 
 }

@@ -22,19 +22,16 @@ import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
@@ -42,19 +39,19 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 	public SawRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(SawBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderSafe(SawBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
-		renderBlade(be, ms, buffer, light);
-		renderItems(be, partialTicks, ms, buffer, light, overlay);
-		FilteringRenderer.renderOnBlockEntity(be, partialTicks, ms, buffer, light, overlay);
+		renderBlade(be, ms, collector, light);
+		renderItems(be, partialTicks, ms, collector, light, overlay);
+		FilteringRenderer.renderOnBlockEntity(be, partialTicks, ms, collector, light, overlay);
 
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
 
-		renderShaft(be, ms, buffer, light, overlay);
+		renderShaft(be, ms, collector, light, overlay);
 	}
 
-	protected void renderBlade(SawBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light) {
+	protected void renderBlade(SawBlockEntity be, PoseStack ms, SubmitNodeCollector collector, int light) {
 		BlockState blockState = be.getBlockState();
 		PartialModel partial;
 		float speed = be.getSpeed();
@@ -87,15 +84,15 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 		}
 		superBuffer.color(0xFFFFFF)
 			.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 	}
 
-	protected void renderShaft(SawBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
+	protected void renderShaft(SawBlockEntity be, PoseStack ms, SubmitNodeCollector collector, int light, int overlay) {
 		KineticBlockEntityRenderer.renderRotatingBuffer(be, getRotatedModel(be), ms,
-			buffer.getBuffer(RenderType.solid()), light);
+			collector, RenderTypes.solidMovingBlock(), light);
 	}
 
-	protected void renderItems(SawBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderItems(SawBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 		if (be.getBlockState()
 			.getValue(SawBlock.FACING) != Direction.UP)
@@ -109,9 +106,9 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 		float duration = be.inventory.recipeDuration;
 		boolean moving = duration != 0;
 		float offset = moving ? (float) (be.inventory.remainingTime) / duration : 0;
-		float processingSpeed = Mth.clamp(Math.abs(be.getSpeed()) / 32, 1, 128);
+		float processingSpeed = Math.clamp(Math.abs(be.getSpeed()) / 32, 1, 128);
 		if (moving) {
-			offset = Mth.clamp(offset + ((-partialTicks + .5f) * processingSpeed) / duration, 0.125f, 1f);
+			offset = Math.clamp(offset + ((-partialTicks + .5f) * processingSpeed) / duration, 0.125f, 1f);
 			if (!be.inventory.appliedRecipe)
 				offset += 1;
 			offset /= 2;
@@ -130,7 +127,7 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 
 		ms.pushPose();
 		if (alongZ)
-			ms.mulPose(Axis.YP.rotationDegrees(90));
+			ms.rotate(Axis.YP.rotationDegrees(90));
 		ms.translate(outputs <= 1 ? .5 : .25, 0, offset);
 		ms.translate(alongZ ? -1 : 0, 0, 0);
 
@@ -140,10 +137,10 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 			if (stack.isEmpty())
 				continue;
 
-			ItemRenderer itemRenderer = Minecraft.getInstance()
-				.getItemRenderer();
-			BakedModel modelWithOverrides = itemRenderer.getModel(stack, be.getLevel(), null, 0);
-			boolean blockItem = modelWithOverrides.isGui3d();
+			ItemStackRenderState itemState = new ItemStackRenderState();
+			Minecraft.getInstance().getItemModelResolver()
+				.updateForTopItem(itemState, stack, ItemDisplayContext.FIXED, be.getLevel(), null, 0);
+			boolean blockItem = itemState.usesBlockLight();
 
 			ms.pushPose();
 			ms.translate(0, blockItem ? .925f : 13f / 16f, 0);
@@ -162,9 +159,9 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 				ms.scale(.5f, .5f, .5f);
 
 			if (!box)
-				ms.mulPose(Axis.XP.rotationDegrees(90));
+				ms.rotate(Axis.XP.rotationDegrees(90));
 
-			itemRenderer.render(stack, ItemDisplayContext.FIXED, false, ms, buffer, light, overlay, modelWithOverrides);
+			itemState.submit(ms, collector, light, overlay, 0);
 			renderedI++;
 
 			ms.popPose();
@@ -188,15 +185,15 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 	}
 
 	public static void renderInContraption(MovementContext context, VirtualRenderWorld renderWorld,
-		ContraptionMatrices matrices, MultiBufferSource buffer) {
+		ContraptionMatrices matrices, SubmitNodeCollector collector) {
 		BlockState state = context.state;
 		Direction facing = state.getValue(SawBlock.FACING);
 
 		Vec3 facingVec = Vec3.atLowerCornerOf(context.state.getValue(SawBlock.FACING)
-			.getNormal());
+			.getUnitVec3i());
 		facingVec = context.rotation.apply(facingVec);
 
-		Direction closestToFacing = Direction.getNearest(facingVec.x, facingVec.y, facingVec.z);
+		Direction closestToFacing = Direction.getApproximateNearest(facingVec.x, facingVec.y, facingVec.z);
 
 		boolean horizontal = closestToFacing.getAxis()
 			.isHorizontal();
@@ -228,9 +225,9 @@ public class SawRenderer extends SafeBlockEntityRenderer<SawBlockEntity> {
 		}
 
 		superBuffer.uncenter()
-			.light(LevelRenderer.getLightColor(renderWorld, context.localPos))
+			.light(LightCoordsUtil.getLightCoords(renderWorld, context.localPos))
 			.useLevelLight(context.world, matrices.getWorld())
-			.renderInto(matrices.getViewProjection(), buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(matrices.getViewProjection(), collector, RenderTypes.cutoutMovingBlock());
 	}
 
 }

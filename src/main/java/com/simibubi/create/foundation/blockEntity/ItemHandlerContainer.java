@@ -1,68 +1,63 @@
 package com.simibubi.create.foundation.blockEntity;
 
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class ItemHandlerContainer implements Container {
-	protected final IItemHandlerModifiable inv;
+	protected final ItemStacksResourceHandler inv;
 
-	public ItemHandlerContainer(IItemHandlerModifiable inv) {
+	public ItemHandlerContainer(ItemStacksResourceHandler inv) {
 		this.inv = inv;
 	}
 
-	/**
-	 * Returns the size of this inventory.
-	 */
 	@Override
 	public int getContainerSize() {
-		return inv.getSlots();
+		return inv.size();
 	}
 
-	/**
-	 * Returns the stack in this slot.  This stack should be a modifiable reference, not a copy of a stack in your inventory.
-	 */
 	@Override
 	public ItemStack getItem(int slot) {
-		return inv.getStackInSlot(slot);
+		ItemResource res = inv.getResource(slot);
+		int amount = inv.getAmountAsInt(slot);
+		return res.isEmpty() || amount <= 0 ? ItemStack.EMPTY : res.toStack(amount);
 	}
 
-	/**
-	 * Attempts to remove n items from the specified slot.  Returns the split stack that was removed.  Modifies the inventory.
-	 */
 	@Override
 	public ItemStack removeItem(int slot, int count) {
-		ItemStack stack = inv.getStackInSlot(slot);
-		return stack.isEmpty() ? ItemStack.EMPTY : stack.split(count);
+		ItemStack stack = getItem(slot);
+		if (stack.isEmpty())
+			return ItemStack.EMPTY;
+		ItemStack removed = stack.split(count);
+		setItem(slot, stack);
+		return removed;
 	}
 
-	/**
-	 * Sets the contents of this slot to the provided stack.
-	 */
 	@Override
 	public void setItem(int slot, ItemStack stack) {
-		inv.setStackInSlot(slot, stack);
+		if (stack.isEmpty()) {
+			inv.set(slot, ItemResource.EMPTY, 0);
+		} else {
+			inv.set(slot, ItemResource.of(stack), stack.getCount());
+		}
 	}
 
-	/**
-	 * Removes the stack contained in this slot from the underlying handler, and returns it.
-	 */
 	@Override
 	public ItemStack removeItemNoUpdate(int index) {
 		ItemStack s = getItem(index);
 		if (s.isEmpty())
 			return ItemStack.EMPTY;
-
 		setItem(index, ItemStack.EMPTY);
 		return s;
 	}
 
 	@Override
 	public boolean isEmpty() {
-		for (int i = 0; i < inv.getSlots(); i++) {
-			if (!inv.getStackInSlot(i).isEmpty())
+		for (int i = 0; i < inv.size(); i++) {
+			if (!inv.getResource(i).isEmpty() && inv.getAmountAsInt(i) > 0)
 				return false;
 		}
 		return true;
@@ -70,19 +65,18 @@ public class ItemHandlerContainer implements Container {
 
 	@Override
 	public boolean canPlaceItem(int slot, ItemStack stack) {
-		return inv.isItemValid(slot, stack);
+		return inv.isValid(slot, ItemResource.of(stack));
 	}
 
 	@Override
 	public void clearContent() {
-		for (int i = 0; i < inv.getSlots(); i++)
-			inv.setStackInSlot(i, ItemStack.EMPTY);
+		for (int i = 0; i < inv.size(); i++)
+			inv.set(i, ItemResource.EMPTY, 0);
 	}
 
-	//The following methods are never used by vanilla in crafting.  They are defunct as mods need not override them.
 	@Override
 	public int getMaxStackSize() {
-		return 0;
+		return 64;
 	}
 
 	@Override
@@ -95,10 +89,10 @@ public class ItemHandlerContainer implements Container {
 	}
 
 	@Override
-	public void startOpen(Player player) {
+	public void startOpen(ContainerUser user) {
 	}
 
 	@Override
-	public void stopOpen(Player player) {
+	public void stopOpen(ContainerUser user) {
 	}
 }

@@ -4,15 +4,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import com.simibubi.create.foundation.model.BakedQuadHelper;
 
+import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.VecHelper;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.util.Mth;
@@ -20,23 +24,28 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.neoforge.client.model.BakedModelWrapper;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.DelegateBlockStateModel;
+import net.neoforged.neoforge.model.data.ModelData;
 
-public class TrackModel extends BakedModelWrapper<BakedModel> {
+public class TrackModel extends DelegateBlockStateModel {
 
-	public TrackModel(BakedModel originalModel) {
+	public TrackModel(BlockStateModel originalModel) {
 		super(originalModel);
 	}
 
 	@Override
-	public @NotNull List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side,
-											 @NotNull RandomSource rand, @NotNull ModelData extraData, @Nullable RenderType renderType) {
-		List<BakedQuad> templateQuads = super.getQuads(state, side, rand, extraData, renderType);
-		if (templateQuads.isEmpty())
-			return templateQuads;
-		if (!extraData.has(TrackBlockEntityTilt.ASCENDING_PROPERTY))
-			return templateQuads;
+	public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource rand,
+		List<BlockStateModelPart> parts) {
+		List<BlockStateModelPart> originalParts = new ArrayList<>();
+		super.collectParts(level, pos, state, rand, originalParts);
+		if (originalParts.isEmpty())
+			return;
+
+		ModelData extraData = level.getModelData(pos);
+		if (!extraData.has(TrackBlockEntityTilt.ASCENDING_PROPERTY)) {
+			parts.addAll(originalParts);
+			return;
+		}
 
 		double angleIn = extraData.get(TrackBlockEntityTilt.ASCENDING_PROPERTY);
 		double angle = Math.abs(angleIn);
@@ -67,17 +76,27 @@ public class TrackModel extends BakedModelWrapper<BakedModel> {
 			return v;
 		};
 
-		int size = templateQuads.size();
-		List<BakedQuad> quads = new ArrayList<>();
-		for (BakedQuad templateQuad : templateQuads) {
-			BakedQuad quad = BakedQuadHelper.clone(templateQuad);
-			int[] vertexData = quad.getVertices();
-			for (int j = 0; j < 4; j++)
-				BakedQuadHelper.setXYZ(vertexData, j, transform.apply(BakedQuadHelper.getXYZ(vertexData, j)));
-			quads.add(quad);
+		for (BlockStateModelPart part : originalParts) {
+			QuadCollection.Builder builder = new QuadCollection.Builder();
+			for (Direction side : Iterate.directions) {
+				for (BakedQuad templateQuad : part.getQuads(side)) {
+					builder.addCulledFace(side, transformQuad(templateQuad, transform));
+				}
+			}
+			for (BakedQuad templateQuad : part.getQuads(null)) {
+				builder.addUnculledFace(transformQuad(templateQuad, transform));
+			}
+			parts.add(new SimpleModelWrapper(builder.build(), part.useAmbientOcclusion(), part.particleMaterial()));
 		}
+	}
 
-		return quads;
+	private static BakedQuad transformQuad(BakedQuad templateQuad, UnaryOperator<Vec3> transform) {
+		Vector3f[] positions = new Vector3f[4];
+		for (int j = 0; j < 4; j++) {
+			Vec3 v = transform.apply(BakedQuadHelper.getXYZ(templateQuad, j));
+			positions[j] = new Vector3f((float) v.x, (float) v.y, (float) v.z);
+		}
+		return BakedQuadHelper.withPositions(templateQuad, positions[0], positions[1], positions[2], positions[3]);
 	}
 
 }

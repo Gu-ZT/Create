@@ -14,6 +14,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
@@ -85,10 +86,9 @@ public class TrackObserver extends SingleBlockEntityEdgePoint {
 	@Override
 	public void read(CompoundTag nbt, HolderLookup.Provider registries, boolean migration, DimensionPalette dimensions) {
 		super.read(nbt, registries, migration, dimensions);
-		activated = nbt.getInt("Activated");
-		filter = FilterItemStack.of(registries, nbt.getCompound("Filter"));
-		if (nbt.contains("TrainId"))
-			currentTrain = nbt.getUUID("TrainId");
+		activated = nbt.getIntOr("Activated", 0);
+		filter = FilterItemStack.of(registries, nbt.getCompoundOrEmpty("Filter"));
+		nbt.read("TrainId", UUIDUtil.CODEC).ifPresent(id -> currentTrain = id);
 	}
 
 	@Override
@@ -102,7 +102,7 @@ public class TrackObserver extends SingleBlockEntityEdgePoint {
 		nbt.putInt("Activated", activated);
 		nbt.put("Filter", filter.serializeNBT(registries));
 		if (currentTrain != null)
-			nbt.putUUID("TrainId", currentTrain);
+			nbt.store("TrainId", UUIDUtil.CODEC, currentTrain);
 	}
 
 	@Override

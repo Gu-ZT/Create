@@ -1,24 +1,11 @@
 package com.simibubi.create.foundation.mixin.accessor;
 
-import java.util.List;
-
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.gen.Accessor;
-import org.spongepowered.asm.mixin.gen.Invoker;
 
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.crafting.BrewingRecipe;
 
-@Mixin(PotionBrewing.class)
+// MC 26.4.1: PotionBrewing was removed (brewing is now data-driven via BrewingRecipe).
+// Retained as a safe no-op placeholder pending removal from create.mixins.json.
+@Mixin(BrewingRecipe.class)
 public interface PotionBrewingAccessor {
-	@Accessor("potionMixes")
-	List<PotionBrewing.Mix<Potion>> create$getPotionMixes();
-
-	@Accessor("containerMixes")
-	List<PotionBrewing.Mix<Item>> create$getContainerMixes();
-
-	@Invoker("isContainer")
-	boolean create$isContainer(ItemStack stack);
 }

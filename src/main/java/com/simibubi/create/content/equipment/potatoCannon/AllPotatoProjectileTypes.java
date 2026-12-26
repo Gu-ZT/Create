@@ -16,8 +16,8 @@ import com.simibubi.create.content.equipment.potatoCannon.AllPotatoProjectileEnt
 import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.food.Foods;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Consumables;
 import net.minecraft.world.level.block.Blocks;
 
 public class AllPotatoProjectileTypes {
@@ -140,7 +140,7 @@ public class AllPotatoProjectileTypes {
 			.knockback(0.1f)
 			.renderTumbling()
 			.soundPitch(1.1f)
-			.onEntityHit(new PotionEffect(MobEffects.MOVEMENT_SLOWDOWN, 2, 160, true))
+			.onEntityHit(new PotionEffect(MobEffects.SLOWNESS, 2, 160, true))
 			.addItems(AllItems.HONEYED_APPLE.get())
 			.build());
 
@@ -162,7 +162,7 @@ public class AllPotatoProjectileTypes {
 			.knockback(0.05f)
 			.renderTumbling()
 			.soundPitch(1.1f)
-			.onEntityHit(new FoodEffects(Foods.ENCHANTED_GOLDEN_APPLE, false))
+			.onEntityHit(new FoodEffects(Consumables.ENCHANTED_GOLDEN_APPLE, false))
 			.addItems(Items.ENCHANTED_GOLDEN_APPLE)
 			.build());
 
@@ -267,7 +267,7 @@ public class AllPotatoProjectileTypes {
 			.velocity(1.1f)
 			.renderTowardMotion(140, 1)
 			.sticky()
-			.onEntityHit(new FoodEffects(Foods.PUFFERFISH, false))
+			.onEntityHit(new FoodEffects(Consumables.PUFFERFISH, false))
 			.soundPitch(1.1f)
 			.addItems(Items.PUFFERFISH)
 			.build());

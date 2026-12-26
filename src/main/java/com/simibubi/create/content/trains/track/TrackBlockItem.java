@@ -17,7 +17,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -26,7 +25,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -44,7 +43,7 @@ public class TrackBlockItem extends BlockItem {
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand usedHand) {
+	public InteractionResult use(Level level, Player player, InteractionHand usedHand) {
 		ItemStack stack = player.getItemInHand(usedHand);
 		if (player.isShiftKeyDown() && isFoil(stack)) {
 			return clearSelection(stack, level, player);
@@ -71,16 +70,16 @@ public class TrackBlockItem extends BlockItem {
 		if (!isFoil(stack)) {
 			if (state.getBlock() instanceof TrackBlock track && track.getTrackAxes(level, pos, state)
 				.size() > 1) {
-				if (!level.isClientSide)
-					player.displayClientMessage(CreateLang.translateDirect("track.junction_start")
-						.withStyle(ChatFormatting.RED), true);
+				if (!level.isClientSide())
+					player.sendOverlayMessage(CreateLang.translateDirect("track.junction_start")
+						.withStyle(ChatFormatting.RED));
 				return InteractionResult.SUCCESS;
 			}
 
 			if (level.getBlockEntity(pos) instanceof TrackBlockEntity tbe && tbe.isTilted()) {
-				if (!level.isClientSide)
-					player.displayClientMessage(CreateLang.translateDirect("track.turn_start")
-						.withStyle(ChatFormatting.RED), true);
+				if (!level.isClientSide())
+					player.sendOverlayMessage(CreateLang.translateDirect("track.turn_start")
+						.withStyle(ChatFormatting.RED));
 				return InteractionResult.SUCCESS;
 			}
 
@@ -90,7 +89,7 @@ public class TrackBlockItem extends BlockItem {
 			}
 			return super.useOn(pContext);
 		} else if (player.isShiftKeyDown()) {
-			return clearSelection(stack, level, player).getResult();
+			return clearSelection(stack, level, player);
 		}
 
 		boolean placing = !(state.getBlock() instanceof ITrackBlock);
@@ -109,14 +108,14 @@ public class TrackBlockItem extends BlockItem {
 		boolean hasGirder = AllBlocks.METAL_GIRDER.isIn(offhandItem);
 		PlacementInfo info = TrackPlacement.tryConnect(level, player, pos, state, stack, hasGirder, extend);
 
-		if (info.message != null && !level.isClientSide)
-			player.displayClientMessage(CreateLang.translateDirect(info.message), true);
+		if (info.message != null && !level.isClientSide())
+			player.sendOverlayMessage(CreateLang.translateDirect(info.message));
 		if (!info.valid) {
 			AllSoundEvents.DENY.playFrom(player, 1, 1);
 			return InteractionResult.FAIL;
 		}
 
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return InteractionResult.SUCCESS;
 
 		stack = player.getMainHandItem();
@@ -126,22 +125,24 @@ public class TrackBlockItem extends BlockItem {
 			player.setItemInHand(pContext.getHand(), stack);
 		}
 
-		SoundType soundtype = state.getSoundType();
-		if (soundtype != null)
-			level.playSound(null, pos, soundtype.getPlaceSound(), SoundSource.BLOCKS,
-				(soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
+		BlockSoundSet soundSet = state.getSounds(level);
+		BlockPos soundPos = pos;
+		if (soundSet != null)
+			soundSet.placeSound().ifPresent(sound ->
+				level.playSound(null, soundPos, sound.value(), SoundSource.BLOCKS,
+					(soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F));
 
 		return InteractionResult.SUCCESS;
 	}
 
-	public static InteractionResultHolder<ItemStack> clearSelection(ItemStack stack, Level level, Player player) {
-		if (level.isClientSide) {
+	public static InteractionResult clearSelection(ItemStack stack, Level level, Player player) {
+		if (level.isClientSide()) {
 			level.playSound(player, player.blockPosition(), SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.75f, 1.0f);
 		} else {
-			player.displayClientMessage(CreateLang.translateDirect("track.selection_cleared"), true);
+			player.sendOverlayMessage(CreateLang.translateDirect("track.selection_cleared"));
 			stack.remove(AllDataComponents.TRACK_CONNECTING_FROM);
 		}
-		return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+		return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
 	}
 
 	public BlockState getPlacementState(UseOnContext pContext) {
@@ -169,7 +170,7 @@ public class TrackBlockItem extends BlockItem {
 	@OnlyIn(Dist.CLIENT)
 	public static void sendExtenderPacket(PlayerInteractEvent.RightClickBlock event) {
 		ItemStack stack = event.getItemStack();
-		if (!event.getLevel().isClientSide)
+		if (!event.getLevel().isClientSide())
 			return;
 		if (!AllTags.AllBlockTags.TRACKS.matches(stack))
 			return;

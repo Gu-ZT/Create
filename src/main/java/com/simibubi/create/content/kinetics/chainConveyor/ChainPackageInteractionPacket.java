@@ -13,6 +13,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
@@ -70,7 +71,7 @@ public class ChainPackageInteractionPacket extends BlockEntityConfigurationPacke
 			if (player.getMainHandItem().isEmpty()) {
 				player.setItemInHand(InteractionHand.MAIN_HAND, best.item.copy());
 			} else {
-				player.getInventory().placeItemBackInInventory(best.item.copy());
+				player.getInventory().placeItemBackInInventory(best.item.copy(), Prediction.SERVER_ONLY);
 			}
 
 			list.remove(best);

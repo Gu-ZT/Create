@@ -8,15 +8,15 @@ import com.simibubi.create.content.fluids.transfer.GenericItemEmptying;
 import com.simibubi.create.content.logistics.box.PackageItem;
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttribute;
 
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.data.Pair;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class FilterItemStack {
 	private final ItemStack filterItemStack;
@@ -32,7 +32,7 @@ public class FilterItemStack {
 	}
 
 	public static FilterItemStack of(HolderLookup.Provider registries, CompoundTag tag) {
-		return of(ItemStack.parseOptional(registries, tag));
+		return of(CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, registries, tag).orElse(ItemStack.EMPTY));
 	}
 
 	public static FilterItemStack empty() {
@@ -44,7 +44,8 @@ public class FilterItemStack {
 	}
 
 	public CompoundTag serializeNBT(HolderLookup.Provider registries) {
-		return (CompoundTag) filterItemStack.saveOptional(registries);
+		return (CompoundTag) CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, filterItemStack)
+			.orElseGet(CompoundTag::new);
 	}
 
 	public ItemStack item() {
@@ -87,8 +88,7 @@ public class FilterItemStack {
 		if (filterFluidStack.isEmpty())
 			return false;
 		if (!matchNBT)
-			return filterFluidStack.getFluid()
-				.isSame(stack.getFluid());
+			return filterFluidStack.getFluid() == stack.getFluid();
 		return net.neoforged.neoforge.fluids.FluidStack.isSameFluidSameComponents(filterFluidStack, stack);
 	}
 
@@ -119,11 +119,11 @@ public class FilterItemStack {
 			super(filter);
 
 			containedItems = new ArrayList<>();
-			ItemStackHandler items = ((ListFilterItem) filter.getItem()).getFilterItemHandler(filter);
-			for (int i = 0; i < items.getSlots(); i++) {
-				ItemStack stackInSlot = items.getStackInSlot(i);
-				if (!stackInSlot.isEmpty())
-					containedItems.add(FilterItemStack.of(stackInSlot));
+			ItemStacksResourceHandler items = ((ListFilterItem) filter.getItem()).getFilterItemHandler(filter);
+			for (int i = 0; i < items.size(); i++) {
+				int amt = items.getAmountAsInt(i);
+				if (amt > 0)
+					containedItems.add(FilterItemStack.of(items.getResource(i).toStack(amt)));
 			}
 
 			shouldRespectNBT = filter.getOrDefault(AllDataComponents.FILTER_ITEMS_RESPECT_NBT, false);

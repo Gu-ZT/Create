@@ -11,6 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -66,13 +67,13 @@ public class ChainConveyorConnectionPacket extends BlockEntityConfigurationPacke
 				int chainCost = ChainConveyorBlockEntity.getChainCost(targetPos.subtract(pos));
 				while (chainCost > 0) {
 					player.getInventory()
-						.placeItemBackInInventory(new ItemStack(Items.CHAIN, Math.min(chainCost, 64)));
+						.placeItemBackInInventory(new ItemStack(Items.IRON_CHAIN, Math.min(chainCost, 64)), Prediction.SERVER_ONLY);
 					chainCost -= 64;
 				}
 			}
 			be.chainDestroyed(targetPos.subtract(be.getBlockPos()), false, true);
-			be.getLevel()
-				.playSound(null, player.blockPosition(), SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS);
+			SoundEvents.CHAIN.breakSound().ifPresent(sound -> be.getLevel()
+				.playSound(null, player.blockPosition(), sound.value(), SoundSource.BLOCKS));
 		}
 
 		if (connect) {

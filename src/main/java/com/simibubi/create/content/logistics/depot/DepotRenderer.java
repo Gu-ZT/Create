@@ -13,10 +13,9 @@ import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRender
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.math.VecHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -28,12 +27,12 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 	public DepotRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(DepotBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(DepotBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		renderItemsOf(be, partialTicks, ms, buffer, light, overlay, be.depotBehaviour);
+		renderItemsOf(be, partialTicks, ms, collector, light, overlay, be.depotBehaviour);
 	}
 
-	public static void renderItemsOf(SmartBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	public static void renderItemsOf(SmartBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay, DepotBehaviour depotBehaviour) {
 
 		TransportedItemStack transported = depotBehaviour.heldItem;
@@ -56,7 +55,7 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 			if (tis.insertedFrom.getAxis()
 				.isHorizontal()) {
 				Vec3 offsetVec = Vec3.atLowerCornerOf(tis.insertedFrom.getOpposite()
-					.getNormal())
+					.getUnitVec3i())
 					.scale(.5f - offset);
 				ms.translate(offsetVec.x, offsetVec.y, offsetVec.z);
 				boolean alongX = tis.insertedFrom.getClockWise()
@@ -69,7 +68,7 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 			ItemStack itemStack = tis.stack;
 			int angle = tis.angle;
 			Random r = new Random(0);
-			renderItem(ms, buffer, light, overlay, itemStack, angle, r, itemPosition, false);
+			renderItem(ms, collector, light, overlay, itemStack, angle, r, itemPosition, false);
 			ms.popPose();
 		}
 
@@ -77,8 +76,11 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 			depotBehaviour.incoming.remove(transported);
 
 		// Render output items
-		for (int i = 0; i < depotBehaviour.processingOutputBuffer.getSlots(); i++) {
-			ItemStack stack = depotBehaviour.processingOutputBuffer.getStackInSlot(i);
+		for (int i = 0; i < depotBehaviour.processingOutputBuffer.size(); i++) {
+			int amt = depotBehaviour.processingOutputBuffer.getAmountAsInt(i);
+			if (amt <= 0)
+				continue;
+			ItemStack stack = depotBehaviour.processingOutputBuffer.getResource(i).toStack(amt);
 			if (stack.isEmpty())
 				continue;
 			ms.pushPose();
@@ -91,7 +93,7 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 				msr.rotateYDegrees(-(360 / 8f * i));
 			Random r = new Random(i + 1);
 			int angle = (int) (360 * r.nextFloat());
-			renderItem(ms, buffer, light, overlay, stack, renderUpright ? angle + 90 : angle, r,
+			renderItem(ms, collector, light, overlay, stack, renderUpright ? angle + 90 : angle, r,
 				itemPosition, false);
 			ms.popPose();
 		}
@@ -99,24 +101,25 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 		ms.popPose();
 	}
 
-	public static void renderItem(PoseStack ms, MultiBufferSource buffer, int light, int overlay,
+	public static void renderItem(PoseStack ms, SubmitNodeCollector collector, int light, int overlay,
 								  ItemStack itemStack, int angle, Random r, Vec3 itemPosition, boolean alwaysUpright) {
-		ItemRenderer itemRenderer = Minecraft.getInstance()
-			.getItemRenderer();
 		var msr = TransformStack.of(ms);
 		int count = Mth.log2((itemStack.getCount())) / 2;
-		BakedModel bakedModel = itemRenderer.getModel(itemStack, null, null, 0);
-		boolean blockItem = bakedModel.isGui3d();
+		ItemStackRenderState renderState = new ItemStackRenderState();
+		Minecraft.getInstance()
+			.getItemModelResolver()
+			.updateForTopItem(renderState, itemStack, ItemDisplayContext.FIXED, null, null, 0);
+		boolean blockItem = renderState.usesBlockLight();
 		boolean renderUpright = BeltHelper.isItemUpright(itemStack) || alwaysUpright && !blockItem;
 
 		ms.pushPose();
 		msr.rotateYDegrees(angle);
 
 		if (renderUpright) {
-			Vec3 cameraPosition = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+			Vec3 cameraPosition = Minecraft.getInstance().gameRenderer.mainCamera().position();
 			Vec3 diff = itemPosition.subtract(cameraPosition);
 			float yRot = (float) (Mth.atan2(diff.x, diff.z) + Math.PI);
-			ms.mulPose(Axis.YP.rotation(yRot));
+			ms.rotate(Axis.YP.rotation(yRot));
 			ms.translate(0, 3 / 32d, -1 / 16f);
 		}
 
@@ -138,7 +141,7 @@ public class DepotRenderer extends SafeBlockEntityRenderer<DepotBlockEntity> {
 				ms.translate(0, -3 / 16f, 0);
 				msr.rotateXDegrees(90);
 			}
-			itemRenderer.render(itemStack, ItemDisplayContext.FIXED, false, ms, buffer, light, overlay, bakedModel);
+			renderState.submit(ms, collector, light, overlay, 0);
 			ms.popPose();
 
 			if (!renderUpright) {

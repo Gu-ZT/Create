@@ -2,29 +2,23 @@ package com.simibubi.create.foundation.fluid;
 
 import net.createmod.catnip.data.Iterate;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.EmptyFluidHandler;
+import net.neoforged.neoforge.transfer.CombinedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 /**
- * Combines multiple IFluidHandlers into one interface (See CombinedInvWrapper
- * for items)
+ * Combines multiple {@link ResourceHandler}{@code <FluidResource>} instances into one handler.
  */
-public class CombinedTankWrapper implements IFluidHandler {
+public class CombinedTankWrapper extends CombinedResourceHandler<FluidResource> {
 
-	protected final IFluidHandler[] itemHandler;
-	protected final int[] baseIndex;
-	protected final int tankCount;
+	protected final ResourceHandler<FluidResource>[] handlers;
 	protected boolean enforceVariety;
 
-	public CombinedTankWrapper(IFluidHandler... fluidHandlers) {
-		this.itemHandler = fluidHandlers;
-		this.baseIndex = new int[fluidHandlers.length];
-		int index = 0;
-		for (int i = 0; i < fluidHandlers.length; i++) {
-			index += fluidHandlers[i].getTanks();
-			baseIndex[i] = index;
-		}
-		this.tankCount = index;
+	@SafeVarargs
+	public CombinedTankWrapper(ResourceHandler<FluidResource>... fluidHandlers) {
+		super(fluidHandlers);
+		this.handlers = fluidHandlers;
 	}
 
 	public CombinedTankWrapper enforceVariety() {
@@ -32,128 +26,49 @@ public class CombinedTankWrapper implements IFluidHandler {
 		return this;
 	}
 
-	@Override
 	public int getTanks() {
-		return tankCount;
+		return size();
 	}
 
-	@Override
 	public FluidStack getFluidInTank(int tank) {
-		int index = getIndexForSlot(tank);
-		IFluidHandler handler = getHandlerFromIndex(index);
-		tank = getSlotFromIndex(tank, index);
-		return handler.getFluidInTank(tank);
+		FluidResource res = getResource(tank);
+		int amount = getAmountAsInt(tank);
+		return res.isEmpty() || amount <= 0 ? FluidStack.EMPTY : res.toStack(amount);
 	}
 
-	@Override
 	public int getTankCapacity(int tank) {
-		int index = getIndexForSlot(tank);
-		IFluidHandler handler = getHandlerFromIndex(index);
-		int localSlot = getSlotFromIndex(tank, index);
-		return handler.getTankCapacity(localSlot);
+		return getCapacityAsInt(tank, getResource(tank));
 	}
 
 	@Override
-	public boolean isFluidValid(int tank, FluidStack stack) {
-		int index = getIndexForSlot(tank);
-		IFluidHandler handler = getHandlerFromIndex(index);
-		int localSlot = getSlotFromIndex(tank, index);
-		return handler.isFluidValid(localSlot, stack);
-	}
-
-	@Override
-	public int fill(FluidStack resource, FluidAction action) {
-		if (resource.isEmpty())
+	public int insert(FluidResource resource, int amount, TransactionContext transaction) {
+		if (resource.isEmpty() || amount <= 0)
 			return 0;
 
+		int remaining = amount;
 		int filled = 0;
-		resource = resource.copy();
-
 		boolean fittingHandlerFound = false;
+
 		Outer: for (boolean searchPass : Iterate.trueAndFalse) {
-			for (IFluidHandler iFluidHandler : itemHandler) {
-
-				for (int i = 0; i < iFluidHandler.getTanks(); i++)
-					if (searchPass && FluidStack.isSameFluidSameComponents(iFluidHandler.getFluidInTank(i), resource))
+			for (ResourceHandler<FluidResource> handler : handlers) {
+				for (int i = 0; i < handler.size(); i++) {
+					if (searchPass && handler.getResource(i).equals(resource) && handler.getAmountAsInt(i) > 0)
 						fittingHandlerFound = true;
-
+				}
 				if (searchPass && !fittingHandlerFound)
 					continue;
 
-				int filledIntoCurrent = iFluidHandler.fill(resource, action);
-				resource.shrink(filledIntoCurrent);
-				filled += filledIntoCurrent;
+				int inserted = handler.insert(resource, remaining, transaction);
+				remaining -= inserted;
+				filled += inserted;
 
-				if (resource.isEmpty())
+				if (remaining <= 0)
 					break Outer;
-				if (fittingHandlerFound && (enforceVariety || filledIntoCurrent != 0))
+				if (fittingHandlerFound && (enforceVariety || inserted != 0))
 					break Outer;
 			}
 		}
 
 		return filled;
-	}
-
-	@Override
-	public FluidStack drain(FluidStack resource, FluidAction action) {
-		if (resource.isEmpty())
-			return resource;
-
-		FluidStack drained = FluidStack.EMPTY;
-		resource = resource.copy();
-
-		for (IFluidHandler iFluidHandler : itemHandler) {
-			FluidStack drainedFromCurrent = iFluidHandler.drain(resource, action);
-			int amount = drainedFromCurrent.getAmount();
-			resource.shrink(amount);
-
-			if (!drainedFromCurrent.isEmpty() && (drained.isEmpty() || FluidStack.isSameFluidSameComponents(drainedFromCurrent, drained)))
-				drained = new FluidStack(drainedFromCurrent.getFluidHolder(), amount + drained.getAmount(),
-					drainedFromCurrent.getComponentsPatch());
-			if (resource.isEmpty())
-				break;
-		}
-
-		return drained;
-	}
-
-	@Override
-	public FluidStack drain(int maxDrain, FluidAction action) {
-		FluidStack drained = FluidStack.EMPTY;
-
-		for (IFluidHandler iFluidHandler : itemHandler) {
-			FluidStack drainedFromCurrent = iFluidHandler.drain(maxDrain, action);
-			int amount = drainedFromCurrent.getAmount();
-			maxDrain -= amount;
-
-			if (!drainedFromCurrent.isEmpty() && (drained.isEmpty() || FluidStack.isSameFluidSameComponents(drainedFromCurrent, drained)))
-				drained = new FluidStack(drainedFromCurrent.getFluidHolder(), amount + drained.getAmount(),
-					drainedFromCurrent.getComponentsPatch());
-			if (maxDrain == 0)
-				break;
-		}
-
-		return drained;
-	}
-
-	protected int getIndexForSlot(int slot) {
-		if (slot < 0)
-			return -1;
-		for (int i = 0; i < baseIndex.length; i++)
-			if (slot - baseIndex[i] < 0)
-				return i;
-		return -1;
-	}
-
-	protected IFluidHandler getHandlerFromIndex(int index) {
-		if (index < 0 || index >= itemHandler.length)
-			return EmptyFluidHandler.INSTANCE;
-		return itemHandler[index];
-	}
-
-	protected int getSlotFromIndex(int slot, int index) {
-		if (index <= 0 || index >= baseIndex.length)
-			return slot;
-		return slot - baseIndex[index - 1];
 	}
 }

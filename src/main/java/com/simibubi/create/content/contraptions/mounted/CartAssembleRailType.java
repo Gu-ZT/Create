@@ -3,7 +3,7 @@ package com.simibubi.create.content.contraptions.mounted;
 import java.util.function.Supplier;
 
 import com.simibubi.create.AllBlocks;
-import com.tterrag.registrate.util.entry.BlockEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
 
 import net.createmod.catnip.lang.Lang;
 import net.minecraft.util.StringRepresentable;

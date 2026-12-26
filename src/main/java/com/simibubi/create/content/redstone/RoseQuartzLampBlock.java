@@ -27,6 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition.Builder;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.redstone.Orientation;
 
 public class RoseQuartzLampBlock extends Block implements IWrenchable {
 
@@ -59,9 +60,9 @@ public class RoseQuartzLampBlock extends Block implements IWrenchable {
     }
 
 	@Override
-	public void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pBlock, BlockPos pFromPos,
+	protected void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pBlock, Orientation pOrientation,
 		boolean pIsMoving) {
-		if (pLevel.isClientSide)
+		if (pLevel.isClientSide())
 			return;
 
 		boolean isPowered = pState.getValue(POWERED);
@@ -80,7 +81,7 @@ public class RoseQuartzLampBlock extends Block implements IWrenchable {
 		pLevel.setBlock(pPos, pState.setValue(POWERED, true)
 			.setValue(POWERING, true)
 			.setValue(ACTIVATE, true), Block.UPDATE_CLIENTS);
-		pLevel.updateNeighborsAt(pPos, this);
+		pLevel.updateNeighborsAt(pPos, this, pOrientation);
 		scheduleActivation(pLevel, pPos);
 	}
 
@@ -155,7 +156,7 @@ public class RoseQuartzLampBlock extends Block implements IWrenchable {
 				.setValue(POWERING, shouldBePowering), Block.UPDATE_CLIENTS);
 		}
 
-		pLevel.updateNeighborsAt(pPos, this);
+		pLevel.updateNeighborsAt(pPos, this, null);
 	}
 
 	@Override
@@ -170,7 +171,7 @@ public class RoseQuartzLampBlock extends Block implements IWrenchable {
 			return onWrenched;
 
 		forEachInCluster(context.getLevel(), context.getClickedPos(), (currentPos, currentState) -> context.getLevel()
-			.updateNeighborsAt(currentPos, this));
+			.updateNeighborsAt(currentPos, this, null));
 		return onWrenched;
 	}
 

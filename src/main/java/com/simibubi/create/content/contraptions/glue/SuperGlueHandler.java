@@ -97,10 +97,11 @@ public class SuperGlueHandler {
 		SuperGlueEntity entity = new SuperGlueEntity(world, SuperGlueEntity.span(gluePos, gluePos.relative(face)));
 		CustomData customData = itemstack.get(DataComponents.CUSTOM_DATA);
 		if (customData != null)
-			EntityType.updateCustomEntityTag(world, placer, entity, customData);
+			EntityType.updateCustomEntityTag(world, placer, entity,
+				net.minecraft.world.item.component.TypedEntityData.of(entity.getType(), customData.copyTag()));
 
 		if (SuperGlueEntity.isValidFace(world, gluePos, face)) {
-			if (!world.isClientSide) {
+			if (!world.isClientSide()) {
 				world.addFreshEntity(entity);
 				CatnipServices.NETWORK.sendToClientsTrackingEntity(entity,
 					new GlueEffectPacket(gluePos, face, true));

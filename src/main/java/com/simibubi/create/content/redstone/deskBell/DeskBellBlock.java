@@ -11,12 +11,16 @@ import com.simibubi.create.foundation.block.WrenchableDirectionalBlock;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -47,9 +51,9 @@ public class DeskBellBlock extends WrenchableDirectionalBlock
 	}
 
 	@Override
-	public BlockState updateShape(BlockState pState, Direction pDirection, BlockState pNeighborState,
-		LevelAccessor pLevel, BlockPos pPos, BlockPos pNeighborPos) {
-		updateWater(pLevel, pState, pPos);
+	protected BlockState updateShape(BlockState pState, LevelReader pLevel, ScheduledTickAccess pScheduledTickAccess,
+		BlockPos pPos, Direction pDirection, BlockPos pNeighborPos, BlockState pNeighborState, RandomSource pRandom) {
+		updateWater(pLevel, pScheduledTickAccess, pState, pPos);
 		return pState;
 	}
 
@@ -71,7 +75,7 @@ public class DeskBellBlock extends WrenchableDirectionalBlock
 	@Override
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
 		playSound(player, level, pos);
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return InteractionResult.SUCCESS;
 		level.setBlock(pos, state.setValue(POWERED, true), Block.UPDATE_ALL);
 		updateNeighbours(state, level, pos);
@@ -85,11 +89,10 @@ public class DeskBellBlock extends WrenchableDirectionalBlock
 	}
 
 	@Override
-	public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
-		if (!pIsMoving && !pState.is(pNewState.getBlock()))
-			if (pState.getValue(POWERED))
-				updateNeighbours(pState, pLevel, pPos);
-		IBE.onRemove(pState, pLevel, pPos, pNewState);
+	protected void affectNeighborsAfterRemoval(BlockState pState, ServerLevel pLevel, BlockPos pPos, boolean pIsMoving) {
+		if (!pIsMoving && pState.getValue(POWERED))
+			updateNeighbours(pState, pLevel, pPos);
+		super.affectNeighborsAfterRemoval(pState, pLevel, pPos, pIsMoving);
 	}
 
 	@Override
@@ -113,8 +116,8 @@ public class DeskBellBlock extends WrenchableDirectionalBlock
 	}
 
 	protected void updateNeighbours(BlockState pState, Level pLevel, BlockPos pPos) {
-		pLevel.updateNeighborsAt(pPos, this);
-		pLevel.updateNeighborsAt(pPos.relative(getConnectedDirection(pState).getOpposite()), this);
+		pLevel.updateNeighborsAt(pPos, this, null);
+		pLevel.updateNeighborsAt(pPos.relative(getConnectedDirection(pState).getOpposite()), this, null);
 	}
 
 	private Direction getConnectedDirection(BlockState pState) {

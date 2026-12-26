@@ -1,14 +1,14 @@
 package com.simibubi.create.foundation.utility.worldWrappers;
 
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelData;
 
 public class WrappedBlockAndTintGetter implements BlockAndTintGetter {
 	protected final BlockAndTintGetter wrapped;
@@ -38,13 +38,13 @@ public class WrappedBlockAndTintGetter implements BlockAndTintGetter {
 	}
 
 	@Override
-	public int getMinBuildHeight() {
-		return wrapped.getMinBuildHeight();
+	public int getMinY() {
+		return wrapped.getMinY();
 	}
 
 	@Override
-	public float getShade(Direction pDirection, boolean pShade) {
-		return wrapped.getShade(pDirection, pShade);
+	public CardinalLighting cardinalLighting() {
+		return wrapped.cardinalLighting();
 	}
 
 	@Override
@@ -56,10 +56,10 @@ public class WrappedBlockAndTintGetter implements BlockAndTintGetter {
 	public int getBlockTint(BlockPos pBlockPos, ColorResolver pColorResolver) {
 		return wrapped.getBlockTint(pBlockPos, pColorResolver);
 	}
-	
+
 	@Override
 	public ModelData getModelData(BlockPos pPos) {
 		return wrapped.getModelData(pPos);
 	}
-	
+
 }

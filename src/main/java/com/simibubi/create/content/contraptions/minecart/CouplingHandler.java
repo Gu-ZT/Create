@@ -20,7 +20,7 @@ import net.createmod.catnip.data.Iterate;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
@@ -175,7 +175,7 @@ public class CouplingHandler {
 	public static void status(Player player, String key) {
 		if (player == null)
 			return;
-		player.displayClientMessage(CreateLang.translateDirect("minecart_coupling." + key), true);
+		player.sendOverlayMessage(CreateLang.translateDirect("minecart_coupling." + key));
 	}
 
 }

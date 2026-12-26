@@ -1,7 +1,6 @@
 package com.simibubi.create.content.kinetics.mechanicalArm;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.content.kinetics.mechanicalArm.ArmBlockEntity.Phase;
@@ -14,11 +13,11 @@ import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -32,9 +31,9 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 	}
 
 	@Override
-	protected void renderSafe(ArmBlockEntity be, float pt, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderSafe(ArmBlockEntity be, float pt, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
-		super.renderSafe(be, pt, ms, buffer, light, overlay);
+		super.renderSafe(be, pt, ms, collector, light, overlay);
 
 		ItemStack item = be.heldItem;
 		boolean hasItem = !item.isEmpty();
@@ -43,13 +42,14 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 		if (usingFlywheel && !hasItem)
 			return;
 
-		ItemRenderer itemRenderer = Minecraft.getInstance()
-			.getItemRenderer();
+		ItemStackRenderState itemState = new ItemStackRenderState();
+		if (hasItem) {
+			Minecraft.getInstance().getItemModelResolver()
+				.updateForTopItem(itemState, item, ItemDisplayContext.FIXED, be.getLevel(), null, 0);
+		}
+		boolean isBlockItem = hasItem && (item.getItem() instanceof BlockItem) && itemState.usesBlockLight();
 
-		BakedModel bakedModel = itemRenderer.getModel(item, be.getLevel(), null, 0);
-		boolean isBlockItem = hasItem && (item.getItem() instanceof BlockItem) && bakedModel.isGui3d();
-
-		VertexConsumer builder = buffer.getBuffer(be.goggles ? RenderType.cutout() : RenderType.solid());
+		RenderType renderType = be.goggles ? RenderTypes.cutoutMovingBlock() : RenderTypes.solidMovingBlock();
 		BlockState blockState = be.getBlockState();
 
 		PoseStack msLocal = new PoseStack();
@@ -87,10 +87,10 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 		if (usingFlywheel)
 			doItemTransforms(msr, baseAngle, lowerArmAngle, upperArmAngle, headAngle);
 		else
-			renderArm(builder, ms, msLocal, msr, blockState, color, baseAngle, lowerArmAngle, upperArmAngle, headAngle,
+			renderArm(collector, renderType, ms, msLocal, msr, blockState, color, baseAngle, lowerArmAngle, upperArmAngle, headAngle,
 				be.goggles, inverted && be.goggles, hasItem, isBlockItem, light);
 
-		if (hasItem) {
+		if (hasItem && !itemState.isEmpty()) {
 			ms.pushPose();
 			float itemScale = isBlockItem ? .5f : .625f;
 			msr.rotateXDegrees(90);
@@ -102,13 +102,13 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 				.mul(msLocal.last()
 					.pose());
 
-			itemRenderer.render(item, ItemDisplayContext.FIXED, false, ms, buffer, light, overlay, bakedModel);
+			itemState.submit(ms, collector, light, overlay, 0);
 			ms.popPose();
 		}
 
 	}
 
-	private void renderArm(VertexConsumer builder, PoseStack ms, PoseStack msLocal, TransformStack msr,
+	private void renderArm(SubmitNodeCollector collector, RenderType renderType, PoseStack ms, PoseStack msLocal, TransformStack msr,
 		BlockState blockState, int color, float baseAngle, float lowerArmAngle, float upperArmAngle, float headAngle,
 		boolean goggles, boolean inverted, boolean hasItem, boolean isBlockItem, int light) {
 		SuperByteBuffer base = CachedBuffers.partial(AllPartialModels.ARM_BASE, blockState)
@@ -128,24 +128,24 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 
 		transformBase(msr, baseAngle);
 		base.transform(msLocal)
-			.renderInto(ms, builder);
+			.submitInto(ms, collector, renderType);
 
 		transformLowerArm(msr, lowerArmAngle);
 		lowerBody.color(color)
 			.transform(msLocal)
-			.renderInto(ms, builder);
+			.submitInto(ms, collector, renderType);
 
 		transformUpperArm(msr, upperArmAngle);
 		upperBody.color(color)
 			.transform(msLocal)
-			.renderInto(ms, builder);
+			.submitInto(ms, collector, renderType);
 
 		transformHead(msr, headAngle);
 
 		if (inverted)
 			msr.rotateZDegrees(180);
 		claw.transform(msLocal)
-			.renderInto(ms, builder);
+			.submitInto(ms, collector, renderType);
 
 		if (inverted)
 			msr.rotateZDegrees(180);
@@ -154,7 +154,7 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 			msLocal.pushPose();
 			transformClawHalf(msr, hasItem, isBlockItem, flip);
 			(flip > 0 ? lowerClawGrip : upperClawGrip).transform(msLocal)
-				.renderInto(ms, builder);
+				.submitInto(ms, collector, renderType);
 			msLocal.popPose();
 		}
 	}
@@ -193,7 +193,7 @@ public class ArmRenderer extends KineticBlockEntityRenderer<ArmBlockEntity> {
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(ArmBlockEntity be) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 

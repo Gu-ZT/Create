@@ -38,8 +38,9 @@ import net.minecraft.world.ticks.TickPriority;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clearable {
 	public int onWhenAbove;
@@ -78,15 +79,15 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		onWhenAbove = compound.getInt("OnAboveAmount");
-		offWhenBelow = compound.getInt("OffBelowAmount");
-		currentLevel = compound.getInt("CurrentAmount");
-		currentMinLevel = compound.getInt("CurrentMinAmount");
-		currentMaxLevel = compound.getInt("CurrentMaxAmount");
-		inStacks = compound.getBoolean("InStacks");
-		redstoneState = compound.getBoolean("Powered");
-		inverted = compound.getBoolean("Inverted");
-		poweredAfterDelay = compound.getBoolean("PoweredAfterDelay");
+		onWhenAbove = compound.getIntOr("OnAboveAmount", 128);
+		offWhenBelow = compound.getIntOr("OffBelowAmount", 64);
+		currentLevel = compound.getIntOr("CurrentAmount", -1);
+		currentMinLevel = compound.getIntOr("CurrentMinAmount", 0);
+		currentMaxLevel = compound.getIntOr("CurrentMaxAmount", 0);
+		inStacks = compound.getBooleanOr("InStacks", false);
+		redstoneState = compound.getBooleanOr("Powered", false);
+		inverted = compound.getBooleanOr("Inverted", false);
+		poweredAfterDelay = compound.getBooleanOr("PoweredAfterDelay", false);
 		super.read(compound, registries, clientPacket);
 	}
 
@@ -156,15 +157,17 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 			if (observedInventory.hasInventory()) {
 
 				// Item inventory
-				IItemHandler inv = observedInventory.getInventory();
+				ResourceHandler<ItemResource> inv = observedInventory.getInventory();
 				if (invVersionTracker.stillWaiting(inv)) {
 					currentLevel = prevLevel;
 					currentMaxLevel = prevMaxLevel;
 
 				} else {
 					invVersionTracker.awaitNewVersion(inv);
-					for (int slot = 0; slot < inv.getSlots(); slot++) {
-						ItemStack stackInSlot = inv.getStackInSlot(slot);
+					for (int slot = 0; slot < inv.size(); slot++) {
+						ItemResource res = inv.getResource(slot);
+						int count = inv.getAmountAsInt(slot);
+						ItemStack stackInSlot = res.isEmpty() || count <= 0 ? ItemStack.EMPTY : res.toStack(count);
 
 						int finalSlot = slot;
 						long space = COMPAT
@@ -172,9 +175,8 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 							.filter(compat -> compat.isFromThisMod(targetBlockEntity))
 							.map(compat -> compat.getSpaceInSlot(inv, finalSlot))
 							.findFirst()
-							.orElseGet(() -> (long) Math.min(stackInSlot.getOrDefault(DataComponents.MAX_STACK_SIZE, Item.DEFAULT_MAX_STACK_SIZE), inv.getSlotLimit(finalSlot)));
+							.orElseGet(() -> Math.min(stackInSlot.getOrDefault(DataComponents.MAX_STACK_SIZE, Item.DEFAULT_MAX_STACK_SIZE), inv.getCapacityAsLong(finalSlot, res)));
 
-						int count = stackInSlot.getCount();
 						if (space == 0)
 							continue;
 
@@ -187,11 +189,12 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 
 			if (observedTank.hasInventory()) {
 				// Fluid inventory
-				IFluidHandler tank = observedTank.getInventory();
-				for (int slot = 0; slot < tank.getTanks(); slot++) {
-					FluidStack stackInSlot = tank.getFluidInTank(slot);
-					int space = tank.getTankCapacity(slot);
-					int count = stackInSlot.getAmount();
+				ResourceHandler<FluidResource> tank = observedTank.getInventory();
+				for (int slot = 0; slot < tank.size(); slot++) {
+					FluidResource res = tank.getResource(slot);
+					int count = tank.getAmountAsInt(slot);
+					FluidStack stackInSlot = res.isEmpty() || count <= 0 ? FluidStack.EMPTY : res.toStack(count);
+					int space = tank.getCapacityAsInt(slot, res);
 					if (space == 0)
 						continue;
 
@@ -216,7 +219,7 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 			return;
 		}
 
-		currentLevel = Mth.clamp(currentLevel, currentMinLevel, currentMaxLevel);
+		currentLevel = Math.clamp(currentLevel, currentMinLevel, currentMaxLevel);
 		changed = currentLevel != prevLevel;
 
 		boolean previouslyPowered = redstoneState;
@@ -243,7 +246,7 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 	}
 
 	private boolean isSuitableInventory(BlockEntity be) {
-		return be != null && !(be instanceof StockTickerBlockEntity || level.getCapability(Capabilities.ItemHandler.BLOCK, be.getBlockPos(), null, be, null) instanceof ProcessingInventory);
+		return be != null && !(be instanceof StockTickerBlockEntity || level.getCapability(Capabilities.Item.BLOCK, be.getBlockPos(), null, be, null) instanceof ProcessingInventory);
 	}
 
 	private BlockPos getTargetPos() {
@@ -294,7 +297,7 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 	@Override
 	public void lazyTick() {
 		super.lazyTick();
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		updateCurrentLevel();
 	}
@@ -336,7 +339,7 @@ public class ThresholdSwitchBlockEntity extends SmartBlockEntity implements Clea
 
 	public void updatePowerAfterDelay() {
 		poweredAfterDelay = shouldBePowered();
-		level.blockUpdated(worldPosition, getBlockState().getBlock());
+		level.updateNeighborsAt(worldPosition, getBlockState().getBlock(), null);
 		sendData();
 	}
 

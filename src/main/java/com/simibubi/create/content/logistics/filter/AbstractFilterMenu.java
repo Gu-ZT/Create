@@ -1,13 +1,16 @@
 package com.simibubi.create.content.logistics.filter;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.foundation.gui.menu.HeldItemGhostItemMenu;
-import com.simibubi.create.foundation.item.ItemHelper;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 public abstract class AbstractFilterMenu extends HeldItemGhostItemMenu {
 
@@ -38,11 +41,18 @@ public abstract class AbstractFilterMenu extends HeldItemGhostItemMenu {
 
 	@Override
 	protected void saveData(ItemStack contentHolder) {
-		for (int i = 0; i < ghostInventory.getSlots(); i++) {
-			if (!ghostInventory.getStackInSlot(i).isEmpty()) {
-				contentHolder.set(AllDataComponents.FILTER_ITEMS, ItemHelper.containerContentsFromHandler(ghostInventory));
-				return;
-			}
+		List<ItemStack> stacks = new ArrayList<>(ghostInventory.size());
+		boolean anyNonEmpty = false;
+		for (int i = 0; i < ghostInventory.size(); i++) {
+			int amt = ghostInventory.getAmountAsInt(i);
+			ItemStack s = amt > 0 ? ghostInventory.getResource(i).toStack(amt) : ItemStack.EMPTY;
+			stacks.add(s);
+			if (!s.isEmpty())
+				anyNonEmpty = true;
+		}
+		if (anyNonEmpty) {
+			contentHolder.set(AllDataComponents.FILTER_ITEMS, ItemContainerContents.fromItems(stacks));
+			return;
 		}
 		contentHolder.remove(AllDataComponents.FILTER_ITEMS);
 	}

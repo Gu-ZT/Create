@@ -21,13 +21,13 @@ public interface IDisplayAssemblyExceptions {
 		if (!tooltip.isEmpty())
 			tooltip.add(CommonComponents.EMPTY);
 
-		CreateLang.translate("gui.assembly.exception").style(ChatFormatting.GOLD)
-			.forGoggles(tooltip);
+		tooltip.add(Component.literal("    ").append(CreateLang.translate("gui.assembly.exception").style(ChatFormatting.GOLD)
+			.component()));
 
 		String text = e.component.getString();
 		Arrays.stream(text.split("\n"))
 			.forEach(l -> TooltipHelper.cutStringTextComponent(l, Palette.GRAY_AND_WHITE)
-				.forEach(c -> CreateLang.builder().add(c).forGoggles(tooltip)));
+				.forEach(c -> tooltip.add(Component.literal("    ").append(CreateLang.builder().add(c).component()))));
 
 		return true;
 	}

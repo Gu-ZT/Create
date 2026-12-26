@@ -1,18 +1,20 @@
 package com.simibubi.create.infrastructure.command;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.simibubi.create.Create;
 import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
 
 public class KillTPSCommand {
 
 	public static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("killtps")
-			.requires(cs -> cs.hasPermission(2))
+			.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
 			.executes(ctx -> {
 				// killtps no arguments
 				ctx.getSource()
@@ -46,10 +48,10 @@ public class KillTPSCommand {
 					return 1;
 				})
 				.then(Commands.argument(CreateLang.translateDirect("command.killTPSCommand.argument.tickTime")
-						.getString(), IntegerArgumentType.integer(1))
+						.getString(), IntegerArgument.integer(1))
 					.executes(ctx -> {
 						// killtps start tickTime
-						int tickTime = IntegerArgumentType.getInteger(ctx,
+						int tickTime = IntegerArgument.getInteger(ctx,
 							CreateLang.translateDirect("command.killTPSCommand.argument.tickTime")
 								.getString());
 						Create.LAGGER.setTickTime(tickTime);

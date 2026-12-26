@@ -2,7 +2,6 @@ package com.simibubi.create.content.redstone;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.mojang.serialization.MapCodec;
 import com.simibubi.create.api.contraption.transformable.TransformableBlock;
 import com.simibubi.create.content.contraptions.StructureTransform;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
@@ -23,8 +22,6 @@ import org.jetbrains.annotations.NotNull;
 public class DirectedDirectionalBlock extends HorizontalDirectionalBlock implements IWrenchable, TransformableBlock {
 
 	public static final EnumProperty<AttachFace> TARGET = EnumProperty.create("target", AttachFace.class);
-
-	public static final MapCodec<DirectedDirectionalBlock> CODEC = simpleCodec(DirectedDirectionalBlock::new);
 
 	public DirectedDirectionalBlock(Properties pProperties) {
 		super(pProperties);
@@ -97,10 +94,5 @@ public class DirectedDirectionalBlock extends HorizontalDirectionalBlock impleme
 			return state.setValue(TARGET, newFacing == Direction.UP ? AttachFace.CEILING : AttachFace.FLOOR);
 		return state.setValue(TARGET, AttachFace.WALL)
 			.setValue(FACING, newFacing);
-	}
-
-	@Override
-	protected @NotNull MapCodec<? extends HorizontalDirectionalBlock> codec() {
-		return CODEC;
 	}
 }

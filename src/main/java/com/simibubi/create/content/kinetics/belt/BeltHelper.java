@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
 
 public class BeltHelper {
 
@@ -28,7 +29,7 @@ public class BeltHelper {
 		return uprightCache.computeIfAbsent(
 			stack.getItem(),
 			item -> {
-				boolean isFluidHandler = stack.getCapability(Capabilities.FluidHandler.ITEM) != null;
+				boolean isFluidHandler = ItemAccess.forStack(stack).getCapability(Capabilities.Fluid.ITEM) != null;
 				boolean useUpright = AllItemTags.UPRIGHT_ON_BELT.matches(stack);
 				boolean forceDisableUpright = !AllItemTags.NOT_UPRIGHT_ON_BELT.matches(stack);
 
@@ -72,12 +73,12 @@ public class BeltHelper {
 	public static BlockPos getPositionForOffset(BeltBlockEntity controller, int offset) {
 		BlockPos pos = controller.getBlockPos();
 		Vec3i vec = controller.getBeltFacing()
-			.getNormal();
+			.getUnitVec3i();
 		BeltSlope slope = controller.getBlockState()
 			.getValue(BeltBlock.SLOPE);
 		int verticality = slope == BeltSlope.DOWNWARD ? -1 : slope == BeltSlope.UPWARD ? 1 : 0;
 
-		return pos.offset(offset * vec.getX(), Mth.clamp(offset, 0, controller.beltLength - 1) * verticality,
+		return pos.offset(offset * vec.getX(), Math.clamp(offset, 0, controller.beltLength - 1) * verticality,
 			offset * vec.getZ());
 	}
 
@@ -91,7 +92,7 @@ public class BeltHelper {
 		verticalMovement = verticalMovement * (Math.min(offset, controller.beltLength - .5f) - .5f);
 		Vec3 vec = VecHelper.getCenterOf(controller.getBlockPos());
 		Vec3 horizontalMovement = Vec3.atLowerCornerOf(controller.getBeltFacing()
-			.getNormal())
+			.getUnitVec3i())
 			.scale(offset - .5f);
 
 		if (slope == BeltSlope.VERTICAL)
@@ -106,7 +107,7 @@ public class BeltHelper {
 		BeltSlope slope = state.getValue(BeltBlock.SLOPE);
 		int verticality = slope == BeltSlope.DOWNWARD ? -1 : slope == BeltSlope.UPWARD ? 1 : 0;
 		Vec3 horizontalMovement = Vec3.atLowerCornerOf(state.getValue(BeltBlock.HORIZONTAL_FACING)
-			.getNormal());
+			.getUnitVec3i());
 		if (slope == BeltSlope.VERTICAL)
 			return new Vec3(0, state.getValue(BeltBlock.HORIZONTAL_FACING)
 				.getAxisDirection()

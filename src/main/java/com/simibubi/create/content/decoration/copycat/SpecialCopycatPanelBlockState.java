@@ -1,16 +1,10 @@
 package com.simibubi.create.content.decoration.copycat;
 
 import com.simibubi.create.foundation.data.SpecialBlockStateGen;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
 
 import net.minecraft.core.Direction;
-import net.minecraft.core.Direction.Axis;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.generators.BlockModelProvider;
-import net.neoforged.neoforge.client.model.generators.ModelFile;
 
 public class SpecialCopycatPanelBlockState extends SpecialBlockStateGen {
 
@@ -32,15 +26,6 @@ public class SpecialCopycatPanelBlockState extends SpecialBlockStateGen {
 
 	private Direction facing(BlockState state) {
 		return state.getValue(DirectionalBlock.FACING);
-	}
-
-	@Override
-	public <T extends Block> ModelFile getModel(DataGenContext<Block, T> ctx, RegistrateBlockstateProvider prov,
-		BlockState state) {
-		BlockModelProvider models = prov.models();
-		return facing(state).getAxis() == Axis.Y
-			? models.getExistingFile(prov.modLoc("block/copycat_panel/" + name + "_vertical"))
-			: models.getExistingFile(prov.modLoc("block/copycat_panel/" + name));
 	}
 
 }

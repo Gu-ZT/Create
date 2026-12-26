@@ -1,16 +1,11 @@
 package com.simibubi.create.foundation.mixin.accessor;
 
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.gen.Invoker;
 
-import net.minecraft.client.model.AgeableListModel;
-import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.HumanoidModel;
 
-@Mixin(AgeableListModel.class)
+// MC 26.4.1: AgeableListModel was removed (replaced by RenderState/BabyModelTransform).
+// Retained as a safe no-op placeholder pending removal from create.mixins.json.
+@Mixin(HumanoidModel.class)
 public interface AgeableListModelAccessor {
-	@Invoker("headParts")
-	Iterable<ModelPart> create$callHeadParts();
-
-	@Invoker("bodyParts")
-	Iterable<ModelPart> create$callBodyParts();
 }

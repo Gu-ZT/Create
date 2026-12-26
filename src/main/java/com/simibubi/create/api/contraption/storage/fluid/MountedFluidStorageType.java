@@ -7,9 +7,9 @@ import com.mojang.serialization.MapCodec;
 import com.simibubi.create.api.registry.CreateBuiltInRegistries;
 import com.simibubi.create.api.registry.CreateRegistries;
 import com.simibubi.create.api.registry.SimpleRegistry;
-import com.tterrag.registrate.builders.BlockBuilder;
-import com.tterrag.registrate.util.entry.RegistryEntry;
-import com.tterrag.registrate.util.nullness.NonNullUnaryOperator;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockBuilder;
+import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullUnaryOperator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;

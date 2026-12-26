@@ -9,8 +9,8 @@ import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRender
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.platform.NeoForgeCatnipServices;
 import net.createmod.catnip.render.CachedBuffers;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
@@ -26,7 +26,7 @@ public class SpoutRenderer extends SafeBlockEntityRenderer<SpoutBlockEntity> {
 		{ AllPartialModels.SPOUT_TOP, AllPartialModels.SPOUT_MIDDLE, AllPartialModels.SPOUT_BOTTOM };
 
 	@Override
-	protected void renderSafe(SpoutBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(SpoutBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 
 		SmartFluidTankBehaviour tank = be.tank;
@@ -39,9 +39,7 @@ public class SpoutRenderer extends SafeBlockEntityRenderer<SpoutBlockEntity> {
 			.getValue(partialTicks);
 
 		if (!fluidStack.isEmpty() && level != 0) {
-			boolean top = fluidStack.getFluid()
-				.getFluidType()
-				.isLighterThanAir();
+			boolean top = false;
 
 			level = Math.max(level, 0.175f);
 			float min = 2.5f / 16f;
@@ -53,7 +51,7 @@ public class SpoutRenderer extends SafeBlockEntityRenderer<SpoutBlockEntity> {
 			else ms.translate(0, max - min, 0);
 
 			NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack, min, min - yOffset, min, max, min,
-				max, buffer, ms, light, false, true);
+				max, collector, ms, light, false, true);
 
 			ms.popPose();
 		}
@@ -61,14 +59,14 @@ public class SpoutRenderer extends SafeBlockEntityRenderer<SpoutBlockEntity> {
 		int processingTicks = be.processingTicks;
 		float processingPT = processingTicks - partialTicks;
 		float processingProgress = 1 - (processingPT - 5) / 10;
-		processingProgress = Mth.clamp(processingProgress, 0, 1);
+		processingProgress = Math.clamp(processingProgress, 0, 1);
 		float radius = 0;
 
 		if (!fluidStack.isEmpty() && processingTicks != -1) {
 			radius = (float) (Math.pow(((2 * processingProgress) - 1), 2) - 1);
 			AABB bb = new AABB(0.5, 0.0, 0.5, 0.5, -1.2, 0.5).inflate(radius / 32f);
 			NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack, (float) bb.minX, (float) bb.minY, (float) bb.minZ,
-				(float) bb.maxX, (float) bb.maxY, (float) bb.maxZ, buffer, ms, light, true, true);
+				(float) bb.maxX, (float) bb.maxY, (float) bb.maxZ, collector, ms, light, true, true);
 		}
 
 		float squeeze = radius;
@@ -83,7 +81,7 @@ public class SpoutRenderer extends SafeBlockEntityRenderer<SpoutBlockEntity> {
 		for (PartialModel bit : BITS) {
 			CachedBuffers.partial(bit, be.getBlockState())
 					.light(light)
-					.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+					.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 			ms.translate(0, -3 * squeeze / 32f, 0);
 		}
 		ms.popPose();

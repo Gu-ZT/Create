@@ -2,8 +2,6 @@ package com.simibubi.create.content.fluids.hosePulley;
 
 import java.util.function.Supplier;
 
-import org.jetbrains.annotations.Nullable;
-
 import com.simibubi.create.content.fluids.transfer.FluidDrainingBehaviour;
 import com.simibubi.create.content.fluids.transfer.FluidFillingBehaviour;
 import com.simibubi.create.foundation.fluid.FluidHelper;
@@ -11,88 +9,121 @@ import com.simibubi.create.foundation.fluid.SmartFluidTank;
 
 import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-public class HosePulleyFluidHandler implements IFluidHandler {
+public class HosePulleyFluidHandler implements ResourceHandler<FluidResource> {
+
+	private static void onCommit(TransactionContext transaction, Runnable action) {
+		new SnapshotJournal<Boolean>() {
+			@Override
+			protected Boolean createSnapshot() {
+				return Boolean.TRUE;
+			}
+
+			@Override
+			protected void revertToSnapshot(Boolean snapshot) {
+			}
+
+			@Override
+			protected void onRootCommit(Boolean originalState) {
+				action.run();
+			}
+		}.updateSnapshots(transaction);
+	}
 
 	// The dynamic interface
 
 	@Override
-	public int fill(FluidStack resource, FluidAction action) {
-		if (!internalTank.isEmpty() && !FluidStack.isSameFluidSameComponents(resource, internalTank.getFluid()))
+	public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+		if (index != 0 || resource.isEmpty() || amount <= 0)
 			return 0;
-		if (resource.isEmpty() || !FluidHelper.hasBlockState(resource.getFluid()))
+		if (!internalTank.isEmpty() && !internalTank.getResource(0).equals(resource))
+			return 0;
+		if (!FluidHelper.hasBlockState(resource.getFluid()))
 			return 0;
 
-		int diff = resource.getAmount();
+		int diff = amount;
 		int totalAmountAfterFill = diff + internalTank.getFluidAmount();
-		FluidStack remaining = resource.copy();
-		boolean deposited = false;
+		boolean canDeposit = predicate.get() && totalAmountAfterFill >= 1000
+			&& filler.tryDeposit(resource.getFluid(), rootPosGetter.get(), true);
 
-		if (predicate.get() && totalAmountAfterFill >= 1000) {
-			if (filler.tryDeposit(resource.getFluid(), rootPosGetter.get(), action.simulate())) {
-				drainer.counterpartActed();
-				remaining.shrink(1000);
-				diff -= 1000;
-				deposited = true;
+		if (canDeposit) {
+			diff -= 1000;
+			if (diff <= 0) {
+				int toDrain = -diff;
+				if (toDrain > 0)
+					internalTank.extract(0, resource, toDrain, transaction);
+				onCommit(transaction, () -> {
+					if (filler.tryDeposit(resource.getFluid(), rootPosGetter.get(), false))
+						drainer.counterpartActed();
+				});
+				return amount;
 			}
+			int inserted = internalTank.insert(0, resource, diff, transaction);
+			onCommit(transaction, () -> {
+				if (filler.tryDeposit(resource.getFluid(), rootPosGetter.get(), false))
+					drainer.counterpartActed();
+			});
+			return inserted + 1000;
 		}
 
-		if (action.simulate())
-			return diff <= 0 ? resource.getAmount() : internalTank.fill(remaining, action);
-		if (diff <= 0) {
-			internalTank.drain(-diff, FluidAction.EXECUTE);
-			return resource.getAmount();
+		return internalTank.insert(0, resource, amount, transaction);
+	}
+
+	@Override
+	public FluidResource getResource(int index) {
+		if (internalTank.isEmpty()) {
+			FluidStack drainable = drainer.getDrainableFluid(rootPosGetter.get());
+			return drainable.isEmpty() ? FluidResource.EMPTY : FluidResource.of(drainable);
 		}
-
-		return internalTank.fill(remaining, action) + (deposited ? 1000 : 0);
+		return internalTank.getResource(index);
 	}
 
 	@Override
-	public FluidStack getFluidInTank(int tank) {
-		if (internalTank.isEmpty())
-			return drainer.getDrainableFluid(rootPosGetter.get());
-		return internalTank.getFluidInTank(tank);
+	public long getAmountAsLong(int index) {
+		if (internalTank.isEmpty()) {
+			FluidStack drainable = drainer.getDrainableFluid(rootPosGetter.get());
+			return drainable.isEmpty() ? 0 : drainable.getAmount();
+		}
+		return internalTank.getAmountAsLong(index);
 	}
 
 	@Override
-	public FluidStack drain(FluidStack resource, FluidAction action) {
-		return drainInternal(resource.getAmount(), resource, action);
-	}
-
-	@Override
-	public FluidStack drain(int maxDrain, FluidAction action) {
-		return drainInternal(maxDrain, null, action);
-	}
-
-	private FluidStack drainInternal(int maxDrain, @Nullable FluidStack resource, FluidAction action) {
-		if (resource != null && !internalTank.isEmpty() && !FluidStack.isSameFluidSameComponents(resource, internalTank.getFluid()))
-			return FluidStack.EMPTY;
+	public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+		if (index != 0 || resource.isEmpty() || amount <= 0)
+			return 0;
+		if (!internalTank.isEmpty() && !internalTank.getResource(0).equals(resource))
+			return 0;
 		if (internalTank.getFluidAmount() >= 1000)
-			return internalTank.drain(maxDrain, action);
+			return internalTank.extract(0, resource, amount, transaction);
+
 		BlockPos pos = rootPosGetter.get();
 		FluidStack returned = drainer.getDrainableFluid(pos);
-		if (!predicate.get() || !drainer.pullNext(pos, action.simulate()))
-			return internalTank.drain(maxDrain, action);
+		if (!predicate.get() || !drainer.pullNext(pos, true))
+			return internalTank.extract(0, resource, amount, transaction);
 
-		filler.counterpartActed();
-		FluidStack leftover = returned.copy();
-		int available = 1000 + internalTank.getFluidAmount();
-		int drained;
+		if (returned.isEmpty() || !resource.matches(returned))
+			return internalTank.extract(0, resource, amount, transaction);
 
-		if (!internalTank.isEmpty() && !FluidStack.isSameFluidSameComponents(internalTank.getFluid(), returned)
-				|| returned.isEmpty())
-			return internalTank.drain(maxDrain, action);
+		int existing = internalTank.getFluidAmount();
+		int available = 1000 + existing;
+		int drained = Math.min(amount, available);
+		int leftover = available - drained;
 
-		if (resource != null && !FluidStack.isSameFluidSameComponents(returned, resource))
-			return FluidStack.EMPTY;
+		if (leftover > existing) {
+			internalTank.insert(0, resource, leftover - existing, transaction);
+		} else if (leftover < existing) {
+			internalTank.extract(0, resource, existing - leftover, transaction);
+		}
 
-		drained = Math.min(maxDrain, available);
-		returned.setAmount(drained);
-		leftover.setAmount(available - drained);
-		if (action.execute() && !leftover.isEmpty())
-			internalTank.setFluid(leftover);
-		return returned;
+		onCommit(transaction, () -> {
+			if (drainer.pullNext(pos, false))
+				filler.counterpartActed();
+		});
+		return drained;
 	}
 
 	//
@@ -113,18 +144,18 @@ public class HosePulleyFluidHandler implements IFluidHandler {
 	}
 
 	@Override
-	public int getTanks() {
-		return internalTank.getTanks();
+	public int size() {
+		return internalTank.size();
 	}
 
 	@Override
-	public int getTankCapacity(int tank) {
-		return internalTank.getTankCapacity(tank);
+	public long getCapacityAsLong(int index, FluidResource resource) {
+		return internalTank.getCapacityAsLong(index, resource);
 	}
 
 	@Override
-	public boolean isFluidValid(int tank, FluidStack stack) {
-		return internalTank.isFluidValid(tank, stack);
+	public boolean isValid(int index, FluidResource resource) {
+		return internalTank.isValid(index, resource);
 	}
 
 	public SmartFluidTank getInternalTank() {

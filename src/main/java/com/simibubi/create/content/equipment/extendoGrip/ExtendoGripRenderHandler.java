@@ -1,6 +1,5 @@
 package com.simibubi.create.content.equipment.extendoGrip;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.AllPartialModels;
@@ -9,10 +8,9 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -22,7 +20,6 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 
 @EventBusSubscriber(value = Dist.CLIENT)
@@ -34,7 +31,7 @@ public class ExtendoGripRenderHandler {
 
 	public static void tick() {
 		lastMainHandAnimation = mainHandAnimation;
-		mainHandAnimation *= Mth.clamp(mainHandAnimation, 0.8f, 0.99f);
+		mainHandAnimation *= Math.clamp(mainHandAnimation, 0.8f, 0.99f);
 
 		pose = AllPartialModels.DEPLOYER_HAND_PUNCHING;
 		if (!AllItems.EXTENDO_GRIP.isIn(getRenderedOffHandStack()))
@@ -44,11 +41,6 @@ public class ExtendoGripRenderHandler {
 			return;
 		if (!(main.getItem() instanceof BlockItem))
 			return;
-		if (!Minecraft.getInstance()
-			.getItemRenderer()
-			.getModel(main, null, null, 0)
-			.isGui3d())
-			return;
 		pose = AllPartialModels.DEPLOYER_HAND_HOLDING;
 	}
 
@@ -57,6 +49,8 @@ public class ExtendoGripRenderHandler {
 		ItemStack heldItem = event.getItemStack();
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
+		if (player == null)
+			return;
 		boolean rightHand = event.getHand() == InteractionHand.MAIN_HAND ^ player.getMainArm() == HumanoidArm.LEFT;
 
 		ItemStack offhandItem = getRenderedOffHandStack();
@@ -66,8 +60,6 @@ public class ExtendoGripRenderHandler {
 
 		PoseStack ms = event.getPoseStack();
 		var msr = TransformStack.of(ms);
-		AbstractClientPlayer abstractclientplayerentity = mc.player;
-		RenderSystem.setShaderTexture(0, abstractclientplayerentity.getSkin().texture());
 
 		float flip = rightHand ? 1.0F : -1.0F;
 		float swingProgress = event.getSwingProgress();
@@ -80,56 +72,34 @@ public class ExtendoGripRenderHandler {
 			if (1 - swingProgress > mainHandAnimation && swingProgress > 0)
 				mainHandAnimation = 0.95f;
 			float animation = Mth.lerp(AnimationTickHolder.getPartialTicks(),
-											  ExtendoGripRenderHandler.lastMainHandAnimation,
-											  ExtendoGripRenderHandler.mainHandAnimation);
+				ExtendoGripRenderHandler.lastMainHandAnimation,
+				ExtendoGripRenderHandler.mainHandAnimation);
 			animation = animation * animation * animation;
 
 			ms.translate(flip * (0.64000005F - .1f), -0.4F + equipProgress * -0.6F, -0.71999997F + .3f);
 
-			ms.pushPose();
-			msr.rotateYDegrees(flip * 75.0F);
-			ms.translate(flip * -1.0F, 3.6F, 3.5F);
-			msr.rotateZDegrees(flip * 120)
-				.rotateXDegrees(200)
-				.rotateYDegrees(flip * -135.0F);
-			ms.translate(flip * 5.6F, 0.0F, 0.0F);
-			msr.rotateYDegrees(flip * 40.0F);
-			ms.translate(flip * 0.05f, -0.3f, -0.3f);
-
-			PlayerRenderer playerrenderer = (PlayerRenderer) mc.getEntityRenderDispatcher()
-				.getRenderer(player);
-			if (rightHand)
-				playerrenderer.renderRightHand(event.getPoseStack(), event.getMultiBufferSource(),
-					event.getPackedLight(), player);
-			else
-				playerrenderer.renderLeftHand(event.getPoseStack(), event.getMultiBufferSource(),
-					event.getPackedLight(), player);
-			ms.popPose();
-
-			// Render gun
+			// Render extendo grip & held item
 			ms.pushPose();
 			ms.translate(flip * -0.1f, 0, -0.3f);
-			ItemInHandRenderer firstPersonRenderer = mc.getEntityRenderDispatcher().getItemInHandRenderer();
 			ItemDisplayContext transform =
 				rightHand ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
-			firstPersonRenderer.renderItem(mc.player, notInOffhand ? heldItem : offhandItem, transform, !rightHand,
-				event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
 
-			if (!notInOffhand) {
-				ClientHooks.handleCameraTransforms(ms, mc.getItemRenderer()
-					.getModel(offhandItem, null, null, 0), transform, !rightHand);
+			ItemStackRenderState gripState = new ItemStackRenderState();
+			mc.getItemModelResolver().updateForLiving(gripState, notInOffhand ? heldItem : offhandItem, transform, player);
+			gripState.submit(ms, event.getSubmitNodeCollector(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, 0);
+
+			if (!notInOffhand && !heldItem.isEmpty()) {
 				ms.translate(flip * -.05f, .15f, -1.2f);
 				ms.translate(0, 0, -animation * 2.25f);
-				if (blockItem && mc.getItemRenderer()
-					.getModel(heldItem, null, null, 0)
-					.isGui3d()) {
+				if (blockItem) {
 					msr.rotateYDegrees(flip * 45);
 					ms.translate(flip * 0.15f, -0.15f, -.05f);
 					ms.scale(1.25f, 1.25f, 1.25f);
 				}
 
-				firstPersonRenderer.renderItem(mc.player, heldItem, transform, !rightHand, event.getPoseStack(),
-					event.getMultiBufferSource(), event.getPackedLight());
+				ItemStackRenderState heldState = new ItemStackRenderState();
+				mc.getItemModelResolver().updateForLiving(heldState, heldItem, transform, player);
+				heldState.submit(ms, event.getSubmitNodeCollector(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, 0);
 			}
 
 			ms.popPose();
@@ -139,11 +109,13 @@ public class ExtendoGripRenderHandler {
 	}
 
 	private static ItemStack getRenderedMainHandStack() {
-		return Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().mainHandItem;
+		LocalPlayer player = Minecraft.getInstance().player;
+		return player != null ? player.getMainHandItem() : ItemStack.EMPTY;
 	}
 
 	private static ItemStack getRenderedOffHandStack() {
-		return Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().offHandItem;
+		LocalPlayer player = Minecraft.getInstance().player;
+		return player != null ? player.getOffhandItem() : ItemStack.EMPTY;
 	}
 
 }

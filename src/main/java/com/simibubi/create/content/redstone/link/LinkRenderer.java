@@ -19,7 +19,7 @@ import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.outliner.Outliner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -78,12 +78,12 @@ public class LinkRenderer {
 	}
 
 	public static void renderOnBlockEntity(SmartBlockEntity be, float partialTicks, PoseStack ms,
-										   MultiBufferSource buffer, int light, int overlay) {
+										   SubmitNodeCollector collector, int light, int overlay) {
 
 		if (be == null || be.isRemoved())
 			return;
 
-		Entity cameraEntity = Minecraft.getInstance().cameraEntity;
+		Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
 		float max = AllConfigs.client().filterItemRenderDistance.getF();
 		if (!be.isVirtual() && cameraEntity != null && cameraEntity.position()
 			.distanceToSqr(VecHelper.getCenterOf(be.getBlockPos())) > (max * max))
@@ -99,7 +99,7 @@ public class LinkRenderer {
 
 			ms.pushPose();
 			transform.transform(be.getLevel(), be.getBlockPos(), be.getBlockState(), ms);
-			ValueBoxRenderer.renderItemIntoValueBox(stack, ms, buffer, light, overlay);
+			ValueBoxRenderer.renderItemIntoValueBox(stack, ms, collector, light, overlay);
 			ms.popPose();
 		}
 

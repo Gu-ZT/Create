@@ -1,7 +1,6 @@
 package com.simibubi.create.content.kinetics.clock;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.content.kinetics.clock.CuckooClockBlockEntity.Animation;
@@ -10,9 +9,10 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.math.AngleHelper;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,16 +24,16 @@ public class CuckooClockRenderer extends KineticBlockEntityRenderer<CuckooClockB
 	}
 
 	@Override
-	protected void renderSafe(CuckooClockBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(CuckooClockBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 		if (!(be instanceof CuckooClockBlockEntity))
 			return;
 
 		BlockState blockState = be.getBlockState();
 		Direction direction = blockState.getValue(CuckooClockBlock.HORIZONTAL_FACING);
 
-		VertexConsumer vb = buffer.getBuffer(RenderType.solid());
+		RenderType solidLayer = RenderTypes.solidMovingBlock();
 
 		// Render Hands
 		SuperByteBuffer hourHand = CachedBuffers.partial(AllPartialModels.CUCKOO_HOUR_HAND, blockState);
@@ -41,9 +41,9 @@ public class CuckooClockRenderer extends KineticBlockEntityRenderer<CuckooClockB
 		float hourAngle = be.hourHand.getValue(partialTicks);
 		float minuteAngle = be.minuteHand.getValue(partialTicks);
 		rotateHand(hourHand, hourAngle, direction).light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solidLayer);
 		rotateHand(minuteHand, minuteAngle, direction).light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, solidLayer);
 
 		// Doors
 		SuperByteBuffer leftDoor = CachedBuffers.partial(AllPartialModels.CUCKOO_LEFT_DOOR, blockState);
@@ -69,9 +69,9 @@ public class CuckooClockRenderer extends KineticBlockEntityRenderer<CuckooClockB
 		}
 
 		rotateDoor(leftDoor, angle, true, direction).light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solidLayer);
 		rotateDoor(rightDoor, angle, false, direction).light(light)
-			.renderInto(ms, vb);
+			.submitInto(ms, collector, solidLayer);
 
 		// Figure
 		if (be.animationType != Animation.NONE) {
@@ -82,7 +82,7 @@ public class CuckooClockRenderer extends KineticBlockEntityRenderer<CuckooClockB
 			figure.rotateCentered(AngleHelper.rad(AngleHelper.horizontalAngle(direction.getCounterClockWise())), Direction.UP);
 			figure.translate(offset, 0, 0);
 			figure.light(light)
-					.renderInto(ms, vb);
+					.submitInto(ms, collector, solidLayer);
 		}
 
 	}

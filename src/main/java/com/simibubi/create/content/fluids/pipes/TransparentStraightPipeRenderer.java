@@ -9,7 +9,7 @@ import com.simibubi.create.foundation.fluid.FluidRenderer;
 
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.animation.LerpedFloat;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -20,7 +20,7 @@ public class TransparentStraightPipeRenderer extends SafeBlockEntityRenderer<Str
 	}
 
 	@Override
-	protected void renderSafe(StraightPipeBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(StraightPipeBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		FluidTransportBehaviour pipe = be.getBehaviour(FluidTransportBehaviour.TYPE);
 		if (pipe == null)
@@ -58,7 +58,7 @@ public class TransparentStraightPipeRenderer extends SafeBlockEntityRenderer<Str
 				}
 			}
 
-			FluidRenderer.renderFluidStream(fluidStack, side, 3 / 16f, value, inbound, buffer, ms, light);
+			FluidRenderer.renderFluidStream(fluidStack, side, 3 / 16f, value, inbound, collector, ms, light);
 		}
 
 	}

@@ -19,6 +19,9 @@ import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.jetbrains.annotations.Nullable;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.simibubi.create.Create;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
@@ -59,29 +62,41 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.component.CookingFuel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.Level.ExplosionInteraction;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class Train {
 	public static final StreamCodec<RegistryFriendlyByteBuf, Train> STREAM_CODEC = CatnipLargerStreamCodecs.composite(
@@ -243,24 +258,24 @@ public class Train {
 				if (shouldActivate)
 					break;
 
-				IItemHandlerModifiable inv = carriage.storage.getAllItems();
+				ResourceHandler<ItemResource> inv = carriage.storage.getAllItems();
 				if (inv != null) {
-					for (int slot = 0; slot < inv.getSlots(); slot++) {
+					for (int slot = 0; slot < inv.size(); slot++) {
 						if (shouldActivate)
 							break;
-						ItemStack extractItem = inv.extractItem(slot, 1, true);
+						ItemStack extractItem = ItemUtil.getStack(inv, slot);
 						if (extractItem.isEmpty())
 							continue;
 						shouldActivate |= filter.test(level, extractItem);
 					}
 				}
 
-				IFluidHandler tank = carriage.storage.getFluids();
+				ResourceHandler<FluidResource> tank = carriage.storage.getFluids();
 				if (tank != null) {
-					for (int slot = 0; slot < tank.getTanks(); slot++) {
+					for (int slot = 0; slot < tank.size(); slot++) {
 						if (shouldActivate)
 							break;
-						FluidStack drain = tank.drain(1, FluidAction.SIMULATE);
+						FluidStack drain = FluidUtil.getStack(tank, slot);
 						if (drain.isEmpty())
 							continue;
 						shouldActivate |= filter.test(level, drain);
@@ -384,7 +399,7 @@ public class Train {
 		}
 
 		if (!stalled && speedBeforeStall != null) {
-			speed = Mth.clamp(speedBeforeStall, -1, 1);
+			speed = Math.clamp(speedBeforeStall, -1, 1);
 			speedBeforeStall = null;
 		}
 
@@ -733,7 +748,7 @@ public class Train {
 		navigation.cancelNavigation();
 		if (derailed)
 			return;
-		speed = -Mth.clamp(speed, -.5, .5);
+		speed = -Math.clamp(speed, -.5, .5);
 		derailed = true;
 		graph = null;
 		status.crash();
@@ -1117,25 +1132,44 @@ public class Train {
 		boolean iterateFromBack = speed < 0;
 		int carriageCount = carriages.size();
 
+		MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+		LootContext fuelLootContext = server != null
+			? new LootContext.Builder(new LootParams.Builder(server.overworld()).create(LootContextParamSets.EMPTY))
+				.create(Optional.empty())
+			: null;
+
 		for (int index = 0; index < carriageCount; index++) {
 			int i = iterateFromBack ? carriageCount - 1 - index : index;
 			Carriage carriage = carriages.get(i);
-			IItemHandlerModifiable fuelItems = carriage.storage.getFuelItems();
+			ResourceHandler<ItemResource> fuelItems = carriage.storage.getFuelItems();
 			if (fuelItems == null)
 				continue;
 
-			for (int slot = 0; slot < fuelItems.getSlots(); slot++) {
-				ItemStack stack = fuelItems.extractItem(slot, 1, true);
-				int burnTime = stack.getBurnTime(null);
+			for (int slot = 0; slot < fuelItems.size(); slot++) {
+				ItemResource resource = fuelItems.getResource(slot);
+				if (resource.isEmpty() || fuelItems.getAmountAsInt(slot) <= 0)
+					continue;
+				ItemStack stack = resource.toStack(1);
+				int burnTime = fuelLootContext != null
+					? ResolvableInt.getFromItem(stack, DataComponents.COOKING_FUEL, CookingFuel::burnTime, fuelLootContext, 0)
+					: 0;
 				if (burnTime <= 0)
 					continue;
 
-				stack = fuelItems.extractItem(slot, 1, false);
-				fuelTicks += burnTime * stack.getCount();
-				ItemStack containerItem = stack.getCraftingRemainingItem();
-				if (!containerItem.isEmpty())
-					ItemHandlerHelper.insertItemStacked(fuelItems, containerItem, false);
-				return;
+				try (Transaction tx = Transaction.openRoot()) {
+					int extracted = fuelItems.extract(slot, resource, 1, tx);
+					if (extracted <= 0)
+						continue;
+					fuelTicks += burnTime * extracted;
+					ItemStackTemplate remainder = stack.getItem().getCraftingRemainder();
+					if (remainder != null) {
+						ItemStack containerItem = remainder.create();
+						if (!containerItem.isEmpty())
+							ResourceHandlerUtil.insertStacking(fuelItems, ItemResource.of(containerItem), containerItem.getCount(), tx);
+					}
+					tx.commit();
+					return;
+				}
 			}
 		}
 	}
@@ -1157,13 +1191,13 @@ public class Train {
 
 	public CompoundTag write(DimensionPalette dimensions, HolderLookup.Provider registries) {
 		CompoundTag tag = new CompoundTag();
-		tag.putUUID("Id", id);
+		tag.store("Id", UUIDUtil.CODEC, id);
 		if (owner != null)
-			tag.putUUID("Owner", owner);
+			tag.store("Owner", UUIDUtil.CODEC, owner);
 		if (graph != null)
-			tag.putUUID("Graph", graph.id);
+			tag.store("Graph", UUIDUtil.CODEC, graph.id);
 		tag.put("Carriages", NBTHelper.writeCompoundList(carriages, c -> c.write(dimensions, registries)));
-		tag.putIntArray("CarriageSpacing", carriageSpacing);
+		tag.putIntArray("CarriageSpacing", carriageSpacing.stream().mapToInt(Integer::intValue).toArray());
 		tag.putBoolean("DoubleEnded", doubleEnded);
 		tag.putDouble("Speed", speed);
 		tag.putDouble("Throttle", throttle);
@@ -1173,27 +1207,27 @@ public class Train {
 		tag.putDouble("TargetSpeed", targetSpeed);
 		tag.putString("IconType", icon.id.toString());
 		tag.putInt("MapColorIndex", mapColorIndex);
-		tag.putString("Name", Component.Serializer.toJson(name, registries));
+		tag.putString("Name", encodeComponent(name, registries));
 		if (currentStation != null)
-			tag.putUUID("Station", currentStation);
+			tag.store("Station", UUIDUtil.CODEC, currentStation);
 		tag.putBoolean("Backwards", currentlyBackwards);
 		tag.putBoolean("Derailed", derailed);
 		tag.putBoolean("UpdateSignals", updateSignalBlocks);
 		tag.put("SignalBlocks", NBTHelper.writeCompoundList(occupiedSignalBlocks.entrySet(), e -> {
 			CompoundTag compoundTag = new CompoundTag();
-			compoundTag.putUUID("Id", e.getKey());
+			compoundTag.store("Id", UUIDUtil.CODEC, e.getKey());
 			if (e.getValue() != null)
-				compoundTag.putUUID("Boundary", e.getValue());
+				compoundTag.store("Boundary", UUIDUtil.CODEC, e.getValue());
 			return compoundTag;
 		}));
 		tag.put("ReservedSignalBlocks", NBTHelper.writeCompoundList(reservedSignalBlocks, uid -> {
 			CompoundTag compoundTag = new CompoundTag();
-			compoundTag.putUUID("Id", uid);
+			compoundTag.store("Id", UUIDUtil.CODEC, uid);
 			return compoundTag;
 		}));
 		tag.put("OccupiedObservers", NBTHelper.writeCompoundList(occupiedObservers, uid -> {
 			CompoundTag compoundTag = new CompoundTag();
-			compoundTag.putUUID("Id", uid);
+			compoundTag.store("Id", UUIDUtil.CODEC, uid);
 			return compoundTag;
 		}));
 		tag.put("MigratingPoints", NBTHelper.writeCompoundList(migratingPoints, tm -> tm.write(dimensions)));
@@ -1204,46 +1238,66 @@ public class Train {
 		return tag;
 	}
 
+	private static String encodeComponent(Component component, HolderLookup.Provider registries) {
+		return ComponentSerialization.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), component)
+			.result()
+			.map(JsonElement::toString)
+			.orElse("");
+	}
+
+	private static Component decodeComponent(String json, HolderLookup.Provider registries) {
+		if (json == null || json.isEmpty())
+			return CommonComponents.EMPTY;
+		try {
+			return ComponentSerialization.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(json))
+				.result()
+				.orElse(CommonComponents.EMPTY);
+		} catch (Exception e) {
+			return Component.literal(json);
+		}
+	}
+
 	public static Train read(CompoundTag tag, HolderLookup.Provider registries, Map<UUID, TrackGraph> trackNetworks, DimensionPalette dimensions) {
-		UUID id = tag.getUUID("Id");
-		UUID owner = tag.contains("Owner") ? tag.getUUID("Owner") : null;
-		UUID graphId = tag.contains("Graph") ? tag.getUUID("Graph") : null;
+		UUID id = tag.read("Id", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
+		UUID owner = tag.read("Owner", UUIDUtil.CODEC).orElse(null);
+		UUID graphId = tag.read("Graph", UUIDUtil.CODEC).orElse(null);
 		TrackGraph graph = graphId == null ? null : trackNetworks.get(graphId);
 		List<Carriage> carriages = new ArrayList<>();
-		NBTHelper.iterateCompoundList(tag.getList("Carriages", Tag.TAG_COMPOUND),
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("Carriages"),
 			c -> carriages.add(Carriage.read(c, registries, graph, dimensions)));
 		List<Integer> carriageSpacing = new ArrayList<>();
-		for (int i : tag.getIntArray("CarriageSpacing"))
+		for (int i : tag.getIntArray("CarriageSpacing").orElse(new int[0]))
 			carriageSpacing.add(i);
-		boolean doubleEnded = tag.getBoolean("DoubleEnded");
-		int mapColorIndex = tag.getInt("MapColorIndex");
+		boolean doubleEnded = tag.getBooleanOr("DoubleEnded", false);
+		int mapColorIndex = tag.getIntOr("MapColorIndex", 0);
 
 		Train train = new Train(id, owner, graph, carriages, carriageSpacing, doubleEnded, mapColorIndex);
 
-		train.speed = tag.getDouble("Speed");
-		train.throttle = tag.getDouble("Throttle");
+		train.speed = tag.getDoubleOr("Speed", 0d);
+		train.throttle = tag.getDoubleOr("Throttle", 1d);
 		if (tag.contains("SpeedBeforeStall"))
-			train.speedBeforeStall = tag.getDouble("SpeedBeforeStall");
-		train.targetSpeed = tag.getDouble("TargetSpeed");
-		train.icon = TrainIconType.byId(ResourceLocation.parse(tag.getString("IconType")));
-		train.name = Component.Serializer.fromJson(tag.getString("Name"), registries);
-		train.currentStation = tag.contains("Station") ? tag.getUUID("Station") : null;
-		train.currentlyBackwards = tag.getBoolean("Backwards");
-		train.derailed = tag.getBoolean("Derailed");
-		train.updateSignalBlocks = tag.getBoolean("UpdateSignals");
-		train.fuelTicks = tag.getInt("Fuel");
+			train.speedBeforeStall = tag.getDoubleOr("SpeedBeforeStall", 0d);
+		train.targetSpeed = tag.getDoubleOr("TargetSpeed", 0d);
+		train.icon = TrainIconType.byId(Identifier.parse(tag.getStringOr("IconType", "")));
+		train.name = decodeComponent(tag.getStringOr("Name", ""), registries);
+		train.currentStation = tag.read("Station", UUIDUtil.CODEC).orElse(null);
+		train.currentlyBackwards = tag.getBooleanOr("Backwards", false);
+		train.derailed = tag.getBooleanOr("Derailed", false);
+		train.updateSignalBlocks = tag.getBooleanOr("UpdateSignals", false);
+		train.fuelTicks = tag.getIntOr("Fuel", 0);
 
-		NBTHelper.iterateCompoundList(tag.getList("SignalBlocks", Tag.TAG_COMPOUND), c -> train.occupiedSignalBlocks
-			.put(c.getUUID("Id"), c.contains("Boundary") ? c.getUUID("Boundary") : null));
-		NBTHelper.iterateCompoundList(tag.getList("ReservedSignalBlocks", Tag.TAG_COMPOUND),
-			c -> train.reservedSignalBlocks.add(c.getUUID("Id")));
-		NBTHelper.iterateCompoundList(tag.getList("OccupiedObservers", Tag.TAG_COMPOUND),
-			c -> train.occupiedObservers.add(c.getUUID("Id")));
-		NBTHelper.iterateCompoundList(tag.getList("MigratingPoints", Tag.TAG_COMPOUND),
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("SignalBlocks"), c ->
+			c.read("Id", UUIDUtil.CODEC).ifPresent(sigId ->
+				train.occupiedSignalBlocks.put(sigId, c.read("Boundary", UUIDUtil.CODEC).orElse(null))));
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("ReservedSignalBlocks"),
+			c -> c.read("Id", UUIDUtil.CODEC).ifPresent(train.reservedSignalBlocks::add));
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("OccupiedObservers"),
+			c -> c.read("Id", UUIDUtil.CODEC).ifPresent(train.occupiedObservers::add));
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("MigratingPoints"),
 			c -> train.migratingPoints.add(TrainMigration.read(c, dimensions)));
 
-		train.runtime.read(registries, tag.getCompound("Runtime"));
-		train.navigation.read(tag.getCompound("Navigation"), graph, dimensions);
+		train.runtime.read(registries, tag.getCompoundOrEmpty("Runtime"));
+		train.navigation.read(tag.getCompoundOrEmpty("Navigation"), graph, dimensions);
 
 		if (train.getCurrentStation() != null)
 			train.getCurrentStation()

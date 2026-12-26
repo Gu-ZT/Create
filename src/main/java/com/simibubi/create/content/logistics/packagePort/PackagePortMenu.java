@@ -17,7 +17,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 public class PackagePortMenu extends MenuBase<PackagePortBlockEntity> {
 
@@ -95,7 +95,9 @@ public class PackagePortMenu extends MenuBase<PackagePortBlockEntity> {
 
 		for (int row = 0; row < 2; row++)
 			for (int col = 0; col < 9; col++)
-				addSlot(new SlotItemHandler(inventory, row * 9 + col, x + col * 18, y + row * 18));
+				addSlot(new ResourceHandlerSlot(inventory,
+					(idx, res, amt) -> inventory.setStackInSlot(idx, amt <= 0 || res.isEmpty() ? ItemStack.EMPTY : res.toStack(amt)),
+					row * 9 + col, x + col * 18, y + row * 18, Slot.Section.CONTAINER));
 
 		addPlayerSlots(38, 108);
 	}
@@ -106,7 +108,7 @@ public class PackagePortMenu extends MenuBase<PackagePortBlockEntity> {
 	@Override
 	public void removed(Player playerIn) {
 		super.removed(playerIn);
-		if (!playerIn.level().isClientSide)
+		if (!playerIn.level().isClientSide())
 			BlockEntityBehaviour.get(contentHolder, AnimatedContainerBehaviour.TYPE)
 				.stopOpen(playerIn);
 	}

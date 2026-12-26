@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import com.simibubi.create.foundation.render.BlockEntityRenderHelper;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
@@ -15,25 +16,30 @@ import net.createmod.catnip.render.ShadedBlockSbbBuilder;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
-import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockModelLighter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
-import net.neoforged.neoforge.client.model.data.ModelData;
-
 public class SchematicRenderer {
 
 	private static final ThreadLocal<ThreadLocalObjects> THREAD_LOCAL_OBJECTS = ThreadLocal.withInitial(ThreadLocalObjects::new);
+	private static final BlockModelLighter LIGHTER = new BlockModelLighter();
 
-	private final Map<RenderType, SuperByteBuffer> bufferCache = new LinkedHashMap<>(getLayerCount());
+	private final Map<RenderType, SuperByteBuffer> bufferCache = new LinkedHashMap<>(ChunkSectionLayer.values().length);
 	private boolean changed;
 	protected final SchematicLevel schematic;
 	private final BlockPos anchor;
@@ -77,67 +83,88 @@ public class SchematicRenderer {
 	protected void redraw() {
 		bufferCache.clear();
 
-		for (RenderType layer : RenderType.chunkBufferLayers()) {
+		for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
 			SuperByteBuffer buffer = drawLayer(layer);
 			if (!buffer.isEmpty())
-				bufferCache.put(layer, buffer);
+				bufferCache.put(toRenderType(layer), buffer);
 		}
 	}
 
-	protected SuperByteBuffer drawLayer(RenderType layer) {
-		BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
-		ModelBlockRenderer renderer = dispatcher.getModelRenderer();
+	private static RenderType toRenderType(ChunkSectionLayer layer) {
+		return switch (layer) {
+			case SOLID -> RenderTypes.solidMovingBlock();
+			case CUTOUT -> RenderTypes.cutoutMovingBlock();
+			case TRANSLUCENT -> RenderTypes.translucentMovingBlock();
+		};
+	}
+
+	protected SuperByteBuffer drawLayer(ChunkSectionLayer layer) {
+		var modelSet = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
 		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
 
 		PoseStack poseStack = objects.poseStack;
 		RandomSource random = objects.random;
 		BlockPos.MutableBlockPos mutableBlockPos = objects.mutableBlockPos;
+		List<BlockStateModelPart> parts = objects.parts;
+		QuadInstance quadInstance = objects.quadInstance;
 		SchematicLevel renderWorld = schematic;
 		BoundingBox bounds = renderWorld.getBounds();
 
 		ShadedBlockSbbBuilder sbbBuilder = objects.sbbBuilder;
 		sbbBuilder.begin();
 
+		quadInstance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+		quadInstance.setLightCoords(LightCoordsUtil.FULL_BRIGHT);
+		quadInstance.setColor(0xFFFFFFFF);
+
 		renderWorld.renderMode = true;
-		ModelBlockRenderer.enableCaching();
 		for (BlockPos localPos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(), bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
 			BlockPos pos = mutableBlockPos.setWithOffset(localPos, anchor);
 			BlockState state = renderWorld.getBlockState(pos);
 
 			if (state.getRenderShape() == RenderShape.MODEL) {
-				BakedModel model = dispatcher.getBlockModel(state);
-				BlockEntity blockEntity = renderWorld.getBlockEntity(localPos);
-				ModelData modelData = blockEntity != null ? blockEntity.getModelData() : ModelData.EMPTY;
-				modelData = model.getModelData(renderWorld, pos, state, modelData);
+				BlockStateModel model = modelSet.get(state);
 				long seed = state.getSeed(pos);
 				random.setSeed(seed);
-				if (model.getRenderTypes(state, random, modelData).contains(layer)) {
-					poseStack.pushPose();
-					poseStack.translate(localPos.getX(), localPos.getY(), localPos.getZ());
+				parts.clear();
+				model.collectParts(random, parts);
 
-					renderer.tesselateBlock(renderWorld, model, state, pos, poseStack, sbbBuilder, true,
-						random, seed, OverlayTexture.NO_OVERLAY, modelData, layer);
+				poseStack.pushPose();
+				poseStack.translate(localPos.getX(), localPos.getY(), localPos.getZ());
+				PoseStack.Pose pose = poseStack.last();
 
-					poseStack.popPose();
+				for (BlockStateModelPart part : parts) {
+					for (Direction dir : Direction.values()) {
+						for (BakedQuad quad : part.getQuads(dir)) {
+							if (quad.materialInfo().layer() != layer)
+								continue;
+							LIGHTER.prepareQuadFlat(BlockAndTintGetter.EMPTY, state, pos, 0, quad, quadInstance);
+							sbbBuilder.putBakedQuad(pose, quad, quadInstance);
+						}
+					}
+					for (BakedQuad quad : part.getQuads(null)) {
+						if (quad.materialInfo().layer() != layer)
+							continue;
+						LIGHTER.prepareQuadFlat(BlockAndTintGetter.EMPTY, state, pos, 0, quad, quadInstance);
+						sbbBuilder.putBakedQuad(pose, quad, quadInstance);
+					}
 				}
+
+				poseStack.popPose();
 			}
 		}
-		ModelBlockRenderer.clearCache();
 		renderWorld.renderMode = false;
 
 		return sbbBuilder.end();
 	}
 
-	private static int getLayerCount() {
-		return RenderType.chunkBufferLayers()
-			.size();
-	}
-
 	private static class ThreadLocalObjects {
 		public final PoseStack poseStack = new PoseStack();
-		public final RandomSource random = RandomSource.createNewThreadLocalInstance();
+		public final RandomSource random = RandomSource.createThreadLocalInstance();
 		public final BlockPos.MutableBlockPos mutableBlockPos = new BlockPos.MutableBlockPos();
 		public final ShadedBlockSbbBuilder sbbBuilder = ShadedBlockSbbBuilder.create();
+		public final List<BlockStateModelPart> parts = new ArrayList<>();
+		public final QuadInstance quadInstance = new QuadInstance();
 	}
 
 }

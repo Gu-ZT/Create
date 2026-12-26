@@ -5,8 +5,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.UUID;
 
-import org.lwjgl.glfw.GLFW;
-
+import com.mojang.blaze3d.platform.InputConstants;
 import com.simibubi.create.AllKeys;
 import com.simibubi.create.Create;
 import com.simibubi.create.content.trains.signal.SignalBoundary;
@@ -26,7 +25,7 @@ public class TrackGraphVisualizer {
 
 	public static void visualiseSignalEdgeGroups(TrackGraph graph) {
 		Minecraft mc = Minecraft.getInstance();
-		Entity cameraEntity = mc.cameraEntity;
+		Entity cameraEntity = mc.getCameraEntity();
 		if (cameraEntity == null)
 			return;
 		AABB box = graph.getBounds(mc.level).box;
@@ -213,7 +212,7 @@ public class TrackGraphVisualizer {
 
 	public static void debugViewGraph(TrackGraph graph, boolean extended) {
 		Minecraft mc = Minecraft.getInstance();
-		Entity cameraEntity = mc.cameraEntity;
+		Entity cameraEntity = mc.getCameraEntity();
 		if (cameraEntity == null)
 			return;
 		AABB box = graph.getBounds(mc.level).box;
@@ -259,7 +258,7 @@ public class TrackGraphVisualizer {
 						.lineWidth(1 / 4f);
 					continue;
 				}
-				if (other.hashCode() > hashCode && !AllKeys.isKeyDown(GLFW.GLFW_KEY_LEFT_CONTROL))
+				if (other.hashCode() > hashCode && !AllKeys.isKeyDown(InputConstants.KEY_LCONTROL))
 					continue;
 
 				yOffset = new Vec3(0, (other.hashCode() > hashCode ? 6 : 4) / 16f, 0);

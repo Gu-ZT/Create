@@ -7,14 +7,13 @@ import java.util.stream.Stream;
 
 import com.simibubi.create.foundation.data.recipe.CommonMetal;
 import com.simibubi.create.foundation.data.recipe.Mods;
-import com.tterrag.registrate.builders.BlockBuilder;
-import com.tterrag.registrate.builders.ItemBuilder;
-import com.tterrag.registrate.providers.RegistrateTagsProvider;
-import com.tterrag.registrate.util.nullness.NonNullFunction;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.ItemBuilder;
+import dev.anvilcraft.lib.v2.registrum.providers.RegistrumTagsProvider;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 
 import net.minecraft.core.Holder;
-import net.minecraft.data.tags.TagsProvider;
-import net.minecraft.data.tags.TagsProvider.TagAppender;
+import net.minecraft.data.tags.TagAppender;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagBuilder;
@@ -61,23 +60,25 @@ public class TagGen {
 		};
 	}
 
-	public static <T extends TagAppender<?>> T addOptional(T appender, Mods mod, String id) {
-		appender.addOptional(mod.asResource(id));
+	public static <R, T extends TagAppender<R>> T addOptional(T appender, Mods mod, String id,
+		ResourceKey<? extends net.minecraft.core.Registry<R>> registry) {
+		appender.addOptional(ResourceKey.create(registry, mod.asResource(id)));
 		return appender;
 	}
 
-	public static <T extends TagAppender<?>> T addOptional(T appender, Mods mod, List<String> ids) {
+	public static <R, T extends TagAppender<R>> T addOptional(T appender, Mods mod, List<String> ids,
+		ResourceKey<? extends net.minecraft.core.Registry<R>> registry) {
 		for (String id : ids) {
-			appender.addOptional(mod.asResource(id));
+			appender.addOptional(ResourceKey.create(registry, mod.asResource(id)));
 		}
 		return appender;
 	}
 
 	public static class CreateTagsProvider<T> {
-		private final RegistrateTagsProvider<T> provider;
+		private final RegistrumTagsProvider<T> provider;
 		private final Function<T, ResourceKey<T>> keyExtractor;
 
-		public CreateTagsProvider(RegistrateTagsProvider<T> provider, Function<T, Holder.Reference<T>> refExtractor) {
+		public CreateTagsProvider(RegistrumTagsProvider<T> provider, Function<T, Holder.Reference<T>> refExtractor) {
 			this.provider = provider;
 			this.keyExtractor = refExtractor.andThen(Holder.Reference::key);
 		}
@@ -88,21 +89,26 @@ public class TagGen {
 		}
 
 		public TagBuilder getOrCreateRawBuilder(TagKey<T> tag) {
-			return provider.addTag(tag).getInternalBuilder();
+			return provider.rawBuilder(tag);
 		}
 	}
 
-	public static class CreateTagAppender<T> extends TagsProvider.TagAppender<T> {
-
+	public static class CreateTagAppender<T> {
+		private final TagAppender<T> delegate;
 		private final Function<T, ResourceKey<T>> keyExtractor;
 
 		public CreateTagAppender(TagBuilder pBuilder, Function<T, ResourceKey<T>> pKeyExtractor) {
-			super(pBuilder);
+			this.delegate = TagAppender.forBuilder(pBuilder);
 			this.keyExtractor = pKeyExtractor;
 		}
 
+		public CreateTagAppender<T> add(ResourceKey<T> key) {
+			this.delegate.add(key);
+			return this;
+		}
+
 		public CreateTagAppender<T> add(T entry) {
-			this.add(this.keyExtractor.apply(entry));
+			this.delegate.add(this.keyExtractor.apply(entry));
 			return this;
 		}
 
@@ -110,9 +116,18 @@ public class TagGen {
 		public final CreateTagAppender<T> add(T... entries) {
 			Stream.<T>of(entries)
 				.map(this.keyExtractor)
-				.forEach(this::add);
+				.forEach(this.delegate::add);
 			return this;
 		}
 
+		public CreateTagAppender<T> addTag(TagKey<T> tag) {
+			this.delegate.addTag(tag);
+			return this;
+		}
+
+		public CreateTagAppender<T> addOptionalTag(TagKey<T> tag) {
+			this.delegate.addOptionalTag(tag);
+			return this;
+		}
 	}
 }

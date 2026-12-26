@@ -26,9 +26,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -139,9 +139,9 @@ public class FactoryPanelBlockEntity extends SmartBlockEntity {
 			lastShape = null;
 
 			if (activePanels() > 1) {
-				SoundType soundType = getBlockState().getSoundType();
-				level.playSound(null, worldPosition, soundType.getPlaceSound(), SoundSource.BLOCKS,
-					(soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
+				BlockSoundSet sounds = getBlockState().getSounds(level);
+				sounds.placeSound().ifPresent(s -> level.playSound(null, worldPosition, s.value(), SoundSource.BLOCKS,
+					(sounds.volume() + 1.0F) / 2.0F, sounds.pitch() * 0.8F));
 			}
 
 			return true;
@@ -157,9 +157,9 @@ public class FactoryPanelBlockEntity extends SmartBlockEntity {
 			lastShape = null;
 
 			if (activePanels() > 0) {
-				SoundType soundType = getBlockState().getSoundType();
-				level.playSound(null, worldPosition, soundType.getBreakSound(), SoundSource.BLOCKS,
-					(soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
+				BlockSoundSet sounds = getBlockState().getSounds(level);
+				sounds.breakSound().ifPresent(s -> level.playSound(null, worldPosition, s.value(), SoundSource.BLOCKS,
+					(sounds.volume() + 1.0F) / 2.0F, sounds.pitch() * 0.8F));
 			}
 
 			return true;
@@ -198,7 +198,7 @@ public class FactoryPanelBlockEntity extends SmartBlockEntity {
 	@Override
 	protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(tag, registries, clientPacket);
-		restocker = tag.getBoolean("Restocker");
+		restocker = tag.getBooleanOr("Restocker", false);
 		if (clientPacket && tag.contains("Redraw")) {
 			lastShape = null;
 			level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 16);

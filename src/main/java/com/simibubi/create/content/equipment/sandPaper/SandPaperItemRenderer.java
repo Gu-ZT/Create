@@ -10,8 +10,8 @@ import com.simibubi.create.foundation.item.render.PartialItemModelRenderer;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -20,9 +20,8 @@ public class SandPaperItemRenderer extends CustomRenderedItemModelRenderer {
 
 	@Override
 	protected void render(ItemStack stack, CustomRenderedItemModel model, PartialItemModelRenderer renderer,
-		ItemDisplayContext transformType, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
+		ItemDisplayContext transformType, PoseStack ms, SubmitNodeCollector collector, int light, int overlay) {
 		Minecraft mc = Minecraft.getInstance();
-		ItemRenderer itemRenderer = mc.getItemRenderer();
 		LocalPlayer player = mc.player;
 		float partialTicks = AnimationTickHolder.getPartialTicks();
 
@@ -33,7 +32,7 @@ public class SandPaperItemRenderer extends CustomRenderedItemModelRenderer {
 
 		ms.pushPose();
 
-		if (stack.has(AllDataComponents.SAND_PAPER_POLISHING)) {
+		if (stack.has(AllDataComponents.SAND_PAPER_POLISHING) && player != null) {
 			ms.pushPose();
 
 			if (transformType == ItemDisplayContext.GUI) {
@@ -41,7 +40,7 @@ public class SandPaperItemRenderer extends CustomRenderedItemModelRenderer {
 				ms.scale(.75f, .75f, .75f);
 			} else {
 				int modifier = leftHand ? -1 : 1;
-				ms.mulPose(Axis.YP.rotationDegrees(modifier * 40));
+				ms.rotate(Axis.YP.rotationDegrees(modifier * 40));
 			}
 
 			// Reverse bobbing
@@ -57,24 +56,28 @@ public class SandPaperItemRenderer extends CustomRenderedItemModelRenderer {
 			}
 
 			ItemStack toPolish = stack.get(AllDataComponents.SAND_PAPER_POLISHING).item();
-			//noinspection DataFlowIssue - We call .has, toPolish won't be null
-			itemRenderer.renderStatic(toPolish, ItemDisplayContext.GUI, light, overlay, ms, buffer, player.level(), 0);
+			if (!toPolish.isEmpty()) {
+				ItemStackRenderState itemState = new ItemStackRenderState();
+				mc.getItemModelResolver().updateForLiving(itemState, toPolish, ItemDisplayContext.GUI, player);
+				itemState.submit(ms, collector, light, overlay, 0);
+			}
 
 			ms.popPose();
 		}
 
-		if (firstPerson) {
+		if (firstPerson && player != null) {
 			int itemInUseCount = player.getUseItemRemainingTicks();
 			if (itemInUseCount > 0) {
 				int modifier = leftHand ? -1 : 1;
 				ms.translate(modifier * .5f, 0, -.25f);
-				ms.mulPose(Axis.ZP.rotationDegrees(modifier * 40));
-				ms.mulPose(Axis.XP.rotationDegrees(modifier * 10));
-				ms.mulPose(Axis.YP.rotationDegrees(modifier * 90));
+				ms.rotate(Axis.ZP.rotationDegrees(modifier * 40));
+				ms.rotate(Axis.XP.rotationDegrees(modifier * 10));
+				ms.rotate(Axis.YP.rotationDegrees(modifier * 90));
 			}
 		}
 
-		itemRenderer.render(stack, ItemDisplayContext.NONE, false, ms, buffer, light, overlay, model.getOriginalModel());
+		if (model != null)
+			renderer.render(model.getOriginalModel(), light);
 
 		ms.popPose();
 	}

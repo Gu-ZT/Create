@@ -19,9 +19,10 @@ import net.createmod.catnip.math.BBHelper;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.TagValueInput;
 
 public class SchematicPrinter {
 
@@ -70,24 +72,25 @@ public class SchematicPrinter {
 			}
 		}
 
-		printingEntityIndex = compound.getInt("EntityProgress");
-		printStage = PrintStage.valueOf(compound.getString("PrintStage"));
-		compound.getList("DeferredBlocks", 10).stream()
+		printingEntityIndex = compound.getIntOr("EntityProgress", 0);
+		String stageStr = compound.getStringOr("PrintStage", "");
+		printStage = stageStr.isEmpty() ? PrintStage.BLOCKS : PrintStage.valueOf(stageStr);
+		compound.getListOrEmpty("DeferredBlocks").stream()
 			.map(p -> NBTHelper.readBlockPos((CompoundTag) p, "Pos"))
 			.collect(Collectors.toCollection(() -> deferredBlocks));
 	}
 
 	public void write(CompoundTag compound) {
 		if (currentPos != null)
-			compound.put("CurrentPos", NbtUtils.writeBlockPos(currentPos));
+			NBTHelper.writeBlockPos(compound, "CurrentPos", currentPos);
 		if (schematicAnchor != null)
-			compound.put("Anchor", NbtUtils.writeBlockPos(schematicAnchor));
+			NBTHelper.writeBlockPos(compound, "Anchor", schematicAnchor);
 		compound.putInt("EntityProgress", printingEntityIndex);
 		compound.putString("PrintStage", printStage.name());
 		ListTag tagDeferredBlocks = new ListTag();
 		for (BlockPos p : deferredBlocks) {
 			CompoundTag tag = new CompoundTag();
-			tag.put("Pos", NbtUtils.writeBlockPos(p));
+			NBTHelper.writeBlockPos(tag, "Pos", p);
 			tagDeferredBlocks.add(tag);
 		}
 		compound.put("DeferredBlocks", tagDeferredBlocks);
@@ -114,7 +117,8 @@ public class SchematicPrinter {
 			return;
 		}
 
-		BlockPos extraBounds = StructureTemplate.calculateRelativePosition(settings, new BlockPos(activeTemplate.getSize())
+		Vec3i size = activeTemplate.getSize();
+		BlockPos extraBounds = StructureTemplate.calculateRelativePosition(settings, new BlockPos(size.getX(), size.getY(), size.getZ())
 			.offset(-1, -1, -1));
 		blockReader.setBounds(BBHelper.encapsulate(blockReader.getBounds(), extraBounds));
 
@@ -255,7 +259,7 @@ public class SchematicPrinter {
 			blockEntity = ((EntityBlock) blockState.getBlock()).newBlockEntity(target, blockState);
 			CompoundTag data = BlockHelper.prepareBlockEntityData(blockReader, blockState, blockReader.getBlockEntity(target));
 			if (blockEntity != null && data != null)
-				blockEntity.loadWithComponents(data, blockReader.registryAccess());
+				blockEntity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, blockReader.registryAccess(), data));
 		}
 		return ItemRequirement.of(blockState, blockEntity);
 	}

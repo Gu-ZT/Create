@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 
 import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlock.HeatLevel;
+import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipeParams;
 import com.simibubi.create.content.processing.recipe.StandardProcessingRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
@@ -17,7 +18,6 @@ import com.simibubi.create.foundation.blockEntity.behaviour.fluid.SmartFluidTank
 import com.simibubi.create.foundation.recipe.IRecipeTypeInfo;
 
 import net.createmod.catnip.data.Iterate;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -30,19 +30,38 @@ import net.minecraft.world.level.Level;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
+
+	public static List<Ingredient> getRecipeIngredients(Recipe<?> recipe) {
+		if (recipe instanceof ProcessingRecipe<?, ?> pr)
+			return pr.getIngredients();
+		return recipe.placementInfo().ingredients();
+	}
+
+	public static int getIngredientCount(Recipe<?> recipe) {
+		return getRecipeIngredients(recipe).size();
+	}
+
+	public static ItemStack getRecipeResult(Recipe<?> recipe) {
+		if (recipe instanceof ProcessingRecipe<?, ?> pr)
+			return pr.getResultItem();
+		if (recipe instanceof CraftingRecipe cr)
+			return cr.assemble(CraftingInput.EMPTY);
+		return ItemStack.EMPTY;
+	}
 
 	public static boolean match(BasinBlockEntity basin, Recipe<?> recipe) {
 		FilteringBehaviour filter = basin.getFilter();
 		if (filter == null)
 			return false;
 
-		boolean filterTest = filter.test(recipe.getResultItem(basin.getLevel()
-			.registryAccess()));
+		boolean filterTest = filter.test(getRecipeResult(recipe));
 		if (recipe instanceof BasinRecipe basinRecipe) {
 			if (basinRecipe.getRollableResults()
 				.isEmpty()
@@ -64,8 +83,8 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 
 	private static boolean apply(BasinBlockEntity basin, Recipe<?> recipe, boolean test) {
 		boolean isBasinRecipe = recipe instanceof BasinRecipe;
-		IItemHandler availableItems = basin.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, basin.getBlockPos(), null);
-		IFluidHandler availableFluids = basin.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, basin.getBlockPos(), null);
+		ResourceHandler<ItemResource> availableItems = basin.getLevel().getCapability(Capabilities.Item.BLOCK, basin.getBlockPos(), null);
+		ResourceHandler<FluidResource> availableFluids = basin.getLevel().getCapability(Capabilities.Fluid.BLOCK, basin.getBlockPos(), null);
 
 		if (availableItems == null || availableFluids == null)
 			return false;
@@ -78,7 +97,7 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 		List<ItemStack> recipeOutputItems = new ArrayList<>();
 		List<FluidStack> recipeOutputFluids = new ArrayList<>();
 
-		List<Ingredient> ingredients = new LinkedList<>(recipe.getIngredients());
+		List<Ingredient> ingredients = new LinkedList<>(getRecipeIngredients(recipe));
 		List<SizedFluidIngredient> fluidIngredients =
 			isBasinRecipe ? ((BasinRecipe) recipe).getFluidIngredients() : Collections.emptyList();
 
@@ -87,108 +106,113 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 			if (!simulate && test)
 				return true;
 
-			int[] extractedItemsFromSlot = new int[availableItems.getSlots()];
-			int[] extractedFluidsFromTank = new int[availableFluids.getTanks()];
-
-			Ingredients:
-			for (Ingredient ingredient : ingredients) {
-				for (int slot = 0; slot < availableItems.getSlots(); slot++) {
-					if (simulate && availableItems.getStackInSlot(slot)
-						.getCount() <= extractedItemsFromSlot[slot])
-						continue;
-					ItemStack extracted = availableItems.extractItem(slot, 1, true);
-					if (!ingredient.test(extracted))
-						continue;
-					if (!simulate)
-						availableItems.extractItem(slot, 1, false);
-					extractedItemsFromSlot[slot]++;
-					continue Ingredients;
-				}
-
-				// something wasn't found
-				return false;
-			}
-
+			int[] extractedItemsFromSlot = new int[availableItems.size()];
 			boolean fluidsAffected = false;
-			FluidIngredients:
-			for (SizedFluidIngredient fluidIngredient : fluidIngredients) {
-				int amountRequired = fluidIngredient.amount();
 
-				for (int tank = 0; tank < availableFluids.getTanks(); tank++) {
-					FluidStack fluidStack = availableFluids.getFluidInTank(tank);
-					if (simulate && fluidStack.getAmount() <= extractedFluidsFromTank[tank])
-						continue;
-					if (!fluidIngredient.test(fluidStack))
-						continue;
-					int drainedAmount = Math.min(amountRequired, fluidStack.getAmount());
-					if (!simulate) {
-						fluidStack.shrink(drainedAmount);
-						fluidsAffected = true;
+			try (Transaction tx = Transaction.openRoot()) {
+				Ingredients:
+				for (Ingredient ingredient : ingredients) {
+					for (int slot = 0; slot < availableItems.size(); slot++) {
+						ItemResource res = availableItems.getResource(slot);
+						int amt = availableItems.getAmountAsInt(slot);
+						if (res.isEmpty() || amt <= 0)
+							continue;
+						ItemStack candidate = res.toStack(1);
+						if (!ingredient.test(candidate))
+							continue;
+						int extracted = availableItems.extract(slot, res, 1, tx);
+						if (extracted <= 0)
+							continue;
+						extractedItemsFromSlot[slot]++;
+						continue Ingredients;
 					}
-					amountRequired -= drainedAmount;
-					if (amountRequired != 0)
-						continue;
-					extractedFluidsFromTank[tank] += drainedAmount;
-					continue FluidIngredients;
+
+					// something wasn't found
+					return false;
 				}
 
-				// something wasn't found
-				return false;
+				FluidIngredients:
+				for (SizedFluidIngredient fluidIngredient : fluidIngredients) {
+					int amountRequired = fluidIngredient.amount();
+
+					for (int tank = 0; tank < availableFluids.size(); tank++) {
+						FluidResource res = availableFluids.getResource(tank);
+						int tankAmount = availableFluids.getAmountAsInt(tank);
+						if (res.isEmpty() || tankAmount <= 0)
+							continue;
+						FluidStack fluidStack = res.toStack(tankAmount);
+						if (!fluidIngredient.test(fluidStack))
+							continue;
+						int drainedAmount = availableFluids.extract(tank, res, Math.min(amountRequired, tankAmount), tx);
+						if (drainedAmount <= 0)
+							continue;
+						fluidsAffected = true;
+						amountRequired -= drainedAmount;
+						if (amountRequired != 0)
+							continue;
+						continue FluidIngredients;
+					}
+
+					// something wasn't found
+					return false;
+				}
+
+				if (simulate) {
+					CraftingInput remainderInput = getCraftingInput(availableItems, extractedItemsFromSlot);
+
+					if (recipe instanceof BasinRecipe basinRecipe) {
+						recipeOutputItems.addAll(basinRecipe.rollResults(basin.getLevel().getRandom()));
+
+						for (FluidStack fluidStack : basinRecipe.getFluidResults())
+							if (!fluidStack.isEmpty())
+								recipeOutputFluids.add(fluidStack);
+						for (ItemStack stack : CraftingRecipe.defaultCraftingReminder(remainderInput))
+							if (!stack.isEmpty())
+								recipeOutputItems.add(stack);
+
+					} else {
+						ItemStack resultItem = getRecipeResult(recipe);
+						if (!resultItem.isEmpty())
+							recipeOutputItems.add(resultItem);
+
+						if (recipe instanceof CraftingRecipe craftingRecipe) {
+							for (ItemStack stack : craftingRecipe.getRemainingItems(remainderInput))
+								if (!stack.isEmpty())
+									recipeOutputItems.add(stack);
+						}
+					}
+				}
+
+				if (!basin.acceptOutputs(recipeOutputItems, recipeOutputFluids, simulate))
+					return false;
+
+				if (!simulate)
+					tx.commit();
 			}
 
-			if (fluidsAffected) {
+			if (!simulate && fluidsAffected) {
 				basin.getBehaviour(SmartFluidTankBehaviour.INPUT)
 					.forEach(TankSegment::onFluidStackChanged);
 				basin.getBehaviour(SmartFluidTankBehaviour.OUTPUT)
 					.forEach(TankSegment::onFluidStackChanged);
 			}
-
-			if (simulate) {
-				CraftingInput remainderInput = getCraftingInput(availableItems, extractedItemsFromSlot);
-
-				if (recipe instanceof BasinRecipe basinRecipe) {
-					recipeOutputItems.addAll(basinRecipe.rollResults(basin.getLevel().random));
-
-					for (FluidStack fluidStack : basinRecipe.getFluidResults())
-						if (!fluidStack.isEmpty())
-							recipeOutputFluids.add(fluidStack);
-					for (ItemStack stack : basinRecipe.getRemainingItems(remainderInput))
-						if (!stack.isEmpty())
-							recipeOutputItems.add(stack);
-
-				} else {
-					recipeOutputItems.add(recipe.getResultItem(basin.getLevel()
-						.registryAccess()));
-
-					if (recipe instanceof CraftingRecipe craftingRecipe) {
-						for (ItemStack stack : craftingRecipe.getRemainingItems(remainderInput))
-							if (!stack.isEmpty())
-								recipeOutputItems.add(stack);
-					}
-				}
-			}
-
-			if (!basin.acceptOutputs(recipeOutputItems, recipeOutputFluids, simulate))
-				return false;
 		}
 
 		return true;
 	}
 
-	private static CraftingInput getCraftingInput(IItemHandler itemHandler, int[] extractedItemsFromSlot) {
+	private static CraftingInput getCraftingInput(ResourceHandler<ItemResource> itemHandler, int[] extractedItemsFromSlot) {
 		NonNullList<ItemStack> inv = NonNullList.create();
 
-		for (int slot = 0; slot < itemHandler.getSlots(); slot++) {
-			ItemStack stack = itemHandler.getStackInSlot(slot);
-
-			if (stack.isEmpty())
+		for (int slot = 0; slot < itemHandler.size(); slot++) {
+			if (extractedItemsFromSlot[slot] <= 0)
+				continue;
+			ItemResource res = itemHandler.getResource(slot);
+			if (res.isEmpty())
 				continue;
 
 			for (int i = 0; i < extractedItemsFromSlot[slot]; i++) {
-				ItemStack stackCopy = stack.copy();
-				stackCopy.setCount(1);
-
-				inv.add(stackCopy);
+				inv.add(res.toStack(1));
 			}
 		}
 
@@ -196,9 +220,11 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 	}
 
 	public static RecipeHolder<BasinRecipe> convertShapeless(RecipeHolder<?> recipe) {
+		NonNullList<Ingredient> list = NonNullList.create();
+		list.addAll(getRecipeIngredients(recipe.value()));
 		BasinRecipe basinRecipe =
-			new Builder<>(BasinRecipe::new, recipe.id()).withItemIngredients(recipe.value().getIngredients())
-				.withSingleItemOutput(recipe.value().getResultItem(Minecraft.getInstance().level.registryAccess()))
+			new Builder<>(BasinRecipe::new, recipe.id().identifier()).withItemIngredients(list)
+				.withSingleItemOutput(getRecipeResult(recipe.value()))
 				.build();
 		return new RecipeHolder<>(recipe.id(), basinRecipe);
 	}

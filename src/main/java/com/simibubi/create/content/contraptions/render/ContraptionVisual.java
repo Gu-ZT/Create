@@ -41,7 +41,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -88,7 +88,7 @@ public class ContraptionVisual<E extends AbstractContraptionEntity> extends Abst
 
 		RenderedBlocks blocks = clientContraption.getRenderedBlocks();
 		// Must wrap the render level so that the differences between the contraption's actual structure and the rendered blocks are accounted for in e.g. ambient occlusion.
-		BlockAndTintGetter modelWorld = new WrappedBlockAndTintGetter(renderLevel) {
+		BlockAndLightGetter modelWorld = new WrappedBlockAndTintGetter(renderLevel) {
 			@Override
 			public BlockState getBlockState(BlockPos pos) {
 				return blocks.lookup().apply(pos);

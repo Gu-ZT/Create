@@ -11,17 +11,21 @@ import com.simibubi.create.foundation.ICapabilityProvider;
 import com.simibubi.create.foundation.advancement.AdvancementBehaviour;
 import com.simibubi.create.foundation.advancement.AllAdvancements;
 import com.simibubi.create.foundation.fluid.FluidHelper;
+import com.simibubi.create.foundation.fluid.SmartFluidTank;
 import com.simibubi.create.foundation.mixin.accessor.FlowingFluidAccessor;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.math.BlockFace;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -34,8 +38,10 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class OpenEndedPipe extends FlowSource {
 
@@ -47,7 +53,8 @@ public class OpenEndedPipe extends FlowSource {
 	private BlockPos outputPos;
 	private boolean wasPulling;
 
-	private final ICapabilityProvider<IFluidHandler> fluidHandlerProvider = ICapabilityProvider.of(() -> fluidHandler);
+	private final ICapabilityProvider<ResourceHandler<FluidResource>> fluidHandlerProvider =
+		ICapabilityProvider.of(() -> fluidHandler);
 
 	public OpenEndedPipe(BlockFace face) {
 		super(face);
@@ -82,7 +89,7 @@ public class OpenEndedPipe extends FlowSource {
 
 	@Override
 	@Nullable
-	public ICapabilityProvider<IFluidHandler> provideHandler() {
+	public ICapabilityProvider<ResourceHandler<FluidResource>> provideHandler() {
 		return fluidHandlerProvider;
 	}
 
@@ -95,16 +102,17 @@ public class OpenEndedPipe extends FlowSource {
 		CompoundTag compound = new CompoundTag();
 		fluidHandler.writeToNBT(registries, compound);
 		compound.putBoolean("Pulling", wasPulling);
-		compound.put("Location", location.serializeNBT());
+		compound.put("Location", CatnipCodecUtils.encode(BlockFace.CODEC, location).orElseGet(CompoundTag::new));
 		return compound;
 	}
 
 	public static OpenEndedPipe fromNBT(CompoundTag compound, HolderLookup.Provider registries, BlockPos blockEntityPos) {
-		BlockFace fromNBT = BlockFace.fromNBT(compound.getCompound("Location"));
+		BlockFace fromNBT = CatnipCodecUtils.decode(BlockFace.CODEC, compound.getCompoundOrEmpty("Location"))
+			.orElseGet(() -> new BlockFace(blockEntityPos, Direction.UP));
 		OpenEndedPipe oep = new OpenEndedPipe(new BlockFace(blockEntityPos, fromNBT.getFace()));
 
 		oep.fluidHandler.readFromNBT(registries, compound);
-		oep.wasPulling = compound.getBoolean("Pulling");
+		oep.wasPulling = compound.getBooleanOr("Pulling", false);
 		return oep;
 	}
 
@@ -149,8 +157,8 @@ public class OpenEndedPipe extends FlowSource {
 
 			var newFluidState = newState.getFluidState();
 
-			if (newFluidState.getType() instanceof FlowingFluidAccessor flowing) {
-				var potentiallyFilled = flowing.create$getNewLiquid(world, outputPos, newState);
+			if (world instanceof ServerLevel serverLevel && newFluidState.getType() instanceof FlowingFluidAccessor flowing) {
+				var potentiallyFilled = flowing.create$getNewLiquid(serverLevel, outputPos, newState);
 
 				// Check if we'd immediately become the same fluid again.
 				if (potentiallyFilled.equals(fluidState)) {
@@ -199,13 +207,13 @@ public class OpenEndedPipe extends FlowSource {
 		if (!AllConfigs.server().fluids.pipesPlaceFluidSourceBlocks.get())
 			return true;
 
-		if (world.dimensionType()
-			.ultraWarm() && FluidHelper.isTag(fluid, FluidTags.WATER)) {
+		if (world.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, outputPos)
+			&& FluidHelper.isTag(fluid, FluidTags.WATER)) {
 			int i = outputPos.getX();
 			int j = outputPos.getY();
 			int k = outputPos.getZ();
 			world.playSound(null, i, j, k, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F,
-				2.6F + (world.random.nextFloat() - world.random.nextFloat()) * 0.8F);
+				2.6F + (world.getRandom().nextFloat() - world.getRandom().nextFloat()) * 0.8F);
 			return true;
 		}
 
@@ -221,101 +229,114 @@ public class OpenEndedPipe extends FlowSource {
 		return true;
 	}
 
-	private class OpenEndFluidHandler extends FluidTank {
+	private class OpenEndFluidHandler extends SmartFluidTank {
 
 		public OpenEndFluidHandler() {
-			super(1000);
+			super(1000, null);
+		}
+
+		private static void onCommit(TransactionContext transaction, Runnable action) {
+			new SnapshotJournal<Boolean>() {
+				@Override
+				protected Boolean createSnapshot() {
+					return Boolean.TRUE;
+				}
+
+				@Override
+				protected void revertToSnapshot(Boolean snapshot) {
+				}
+
+				@Override
+				protected void onRootCommit(Boolean originalState) {
+					action.run();
+				}
+			}.updateSnapshots(transaction);
 		}
 
 		@Override
-		public int fill(FluidStack resource, FluidAction action) {
+		public FluidResource getResource(int index) {
+			FluidResource res = super.getResource(index);
+			if (!res.isEmpty() || index != 0)
+				return res;
+			FluidStack worldFluid = removeFluidFromSpace(true);
+			return worldFluid.isEmpty() ? FluidResource.EMPTY : FluidResource.of(worldFluid);
+		}
+
+		@Override
+		public long getAmountAsLong(int index) {
+			long amount = super.getAmountAsLong(index);
+			if (amount > 0 || index != 0)
+				return amount;
+			FluidStack worldFluid = removeFluidFromSpace(true);
+			return worldFluid.isEmpty() ? 0 : worldFluid.getAmount();
+		}
+
+		@Override
+		public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
 			// Never allow being filled when a source is attached
-			if (world == null)
+			if (index != 0 || world == null || !world.isLoaded(outputPos) || resource.isEmpty() || amount <= 0)
 				return 0;
-			if (!world.isLoaded(outputPos))
-				return 0;
-			if (resource.isEmpty())
-				return 0;
-			if (!provideFluidToSpace(resource, true))
+			FluidStack resourceStack = resource.toStack(amount);
+			if (!provideFluidToSpace(resourceStack, true))
 				return 0;
 
-			FluidStack containedFluidStack = getFluid();
-			boolean hasBlockState = FluidHelper.hasBlockState(containedFluidStack.getFluid());
+			FluidResource currentRes = super.getResource(0);
+			int currentAmt = super.getAmountAsInt(0);
+			boolean hasBlockState = FluidHelper.hasBlockState(currentRes.isEmpty() ? Fluids.EMPTY : currentRes.getFluid());
 
-			if (!containedFluidStack.isEmpty() && !FluidStack.isSameFluidSameComponents(containedFluidStack, resource))
-				setFluid(FluidStack.EMPTY);
-			if (wasPulling)
-				wasPulling = false;
+			if (!currentRes.isEmpty() && !currentRes.equals(resource))
+				super.extract(0, currentRes, currentAmt, transaction);
 
 			OpenPipeEffectHandler effectHandler = OpenPipeEffectHandler.REGISTRY.get(resource.getFluid());
-			if (effectHandler != null && !hasBlockState)
-				resource = FluidHelper.copyStackWithAmount(resource, 1);
+			int insertAmount = (effectHandler != null && !hasBlockState) ? 1 : amount;
 
-			int fill = super.fill(resource, action);
-			if (action.simulate())
-				return fill;
-
-			if (effectHandler != null && !resource.isEmpty()) {
-				// resource should be copied before giving it to the handler.
-				// if hasBlockState is false, it was already copied above.
-				FluidStack exposed = hasBlockState ? resource.copy() : resource;
-				effectHandler.apply(world, aoe, exposed);
+			int fill = super.insert(0, resource, insertAmount, transaction);
+			if (fill > 0) {
+				FluidStack exposed = resource.toStack(fill);
+				onCommit(transaction, () -> {
+					if (wasPulling)
+						wasPulling = false;
+					if (effectHandler != null && !exposed.isEmpty())
+						effectHandler.apply(world, aoe, exposed.copy());
+					FluidStack contained = getFluid();
+					if (getFluidAmount() == 1000 || !FluidHelper.hasBlockState(contained.getFluid()))
+						if (provideFluidToSpace(contained, false))
+							setFluid(FluidStack.EMPTY);
+				});
 			}
-
-			if (getFluidAmount() == 1000 || !hasBlockState)
-				if (provideFluidToSpace(containedFluidStack, false))
-					setFluid(FluidStack.EMPTY);
 			return fill;
 		}
 
 		@Override
-		public FluidStack drain(FluidStack resource, FluidAction action) {
-			return drainInner(resource.getAmount(), resource, action);
-		}
+		public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			if (index != 0 || world == null || !world.isLoaded(outputPos) || resource.isEmpty() || amount <= 0)
+				return 0;
+			int cappedAmount = Math.min(amount, 1000);
 
-		@Override
-		public FluidStack drain(int maxDrain, FluidAction action) {
-			return drainInner(maxDrain, null, action);
-		}
-
-		private FluidStack drainInner(int amount, @Nullable FluidStack filter, FluidAction action) {
-			FluidStack empty = FluidStack.EMPTY;
-			boolean filterPresent = filter != null;
-
-			if (world == null)
-				return empty;
-			if (!world.isLoaded(outputPos))
-				return empty;
-			if (amount == 0)
-				return empty;
-			if (amount > 1000) {
-				amount = 1000;
-				if (filterPresent)
-					filter = FluidHelper.copyStackWithAmount(filter, amount);
-			}
-
-			if (!wasPulling)
-				wasPulling = true;
-
-			FluidStack drainedFromInternal = filterPresent ? super.drain(filter, action) : super.drain(amount, action);
-			if (!drainedFromInternal.isEmpty())
+			int drainedFromInternal = super.extract(0, resource, cappedAmount, transaction);
+			if (drainedFromInternal > 0) {
+				onCommit(transaction, () -> {
+					if (!wasPulling)
+						wasPulling = true;
+				});
 				return drainedFromInternal;
-
-			FluidStack drainedFromWorld = removeFluidFromSpace(action.simulate());
-			if (drainedFromWorld.isEmpty())
-				return FluidStack.EMPTY;
-			if (filterPresent && !FluidStack.isSameFluidSameComponents(drainedFromWorld, filter))
-				return FluidStack.EMPTY;
-
-			int remainder = drainedFromWorld.getAmount() - amount;
-			drainedFromWorld.setAmount(amount);
-
-			if (!action.simulate() && remainder > 0) {
-				if (!getFluid().isEmpty() && !FluidStack.isSameFluidSameComponents(getFluid(), drainedFromWorld))
-					setFluid(FluidStack.EMPTY);
-				super.fill(FluidHelper.copyStackWithAmount(drainedFromWorld, remainder), FluidAction.EXECUTE);
 			}
-			return drainedFromWorld;
+
+			FluidStack drainedFromWorld = removeFluidFromSpace(true);
+			if (drainedFromWorld.isEmpty() || !resource.matches(drainedFromWorld))
+				return 0;
+
+			int extracted = Math.min(cappedAmount, drainedFromWorld.getAmount());
+			int remainder = drainedFromWorld.getAmount() - extracted;
+
+			onCommit(transaction, () -> {
+				if (!wasPulling)
+					wasPulling = true;
+				FluidStack actual = removeFluidFromSpace(false);
+				if (!actual.isEmpty() && remainder > 0)
+					setFluid(FluidHelper.copyStackWithAmount(actual, remainder));
+			});
+			return extracted;
 		}
 
 	}

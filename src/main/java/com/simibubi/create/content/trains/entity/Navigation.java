@@ -132,7 +132,7 @@ public class Navigation {
 				signalScout.position = leadingPoint.position;
 
 				double brakingDistanceNoFlicker = brakingDistance + 3 - (brakingDistance % 3);
-				double scanDistance = Mth.clamp(brakingDistanceNoFlicker, preDepartureLookAhead, distanceToDestination);
+				double scanDistance = Math.clamp(brakingDistanceNoFlicker, preDepartureLookAhead, distanceToDestination);
 
 				MutableDouble crossSignalDistanceTracker = new MutableDouble(-1);
 				MutableObject<Pair<UUID, Boolean>> trackingCrossSignal = new MutableObject<>(null);
@@ -610,7 +610,7 @@ public class Navigation {
 
 		double distanceToNode2 = forward ? initialEdge.getLength() - startingPoint.position : startingPoint.position;
 
-		int signalWeight = Mth.clamp(ticksWaitingForSignal * 2, Train.Penalties.RED_SIGNAL, 200);
+		int signalWeight = Math.clamp(ticksWaitingForSignal * 2, Train.Penalties.RED_SIGNAL, 200);
 
 		// Apply penalties to initial edge
 		int initialPenalty = 0;
@@ -850,7 +850,7 @@ public class Navigation {
 
 		removeBrokenPathEntries();
 
-		tag.putUUID("Destination", destination.id);
+		tag.store("Destination", net.minecraft.core.UUIDUtil.CODEC, destination.id);
 		tag.putDouble("DistanceToDestination", distanceToDestination);
 		tag.putDouble("DistanceStartedAt", distanceStartedAt);
 		tag.putBoolean("BehindTrain", destinationBehindTrain);
@@ -863,7 +863,7 @@ public class Navigation {
 		}));
 		if (waitingForSignal == null)
 			return tag;
-		tag.putUUID("BlockingSignal", waitingForSignal.getFirst());
+		tag.store("BlockingSignal", net.minecraft.core.UUIDUtil.CODEC, waitingForSignal.getFirst());
 		tag.putBoolean("BlockingSignalSide", waitingForSignal.getSecond());
 		tag.putDouble("DistanceToSignal", distanceToSignal);
 		tag.putInt("TicksWaitingForSignal", ticksWaitingForSignal);
@@ -871,32 +871,34 @@ public class Navigation {
 	}
 
 	public void read(CompoundTag tag, TrackGraph graph, DimensionPalette dimensions) {
-		destination = graph != null && tag.contains("Destination")
-			? graph.getPoint(EdgePointType.STATION, tag.getUUID("Destination"))
+		UUID destId = tag.read("Destination", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+		destination = graph != null && destId != null
+			? graph.getPoint(EdgePointType.STATION, destId)
 			: null;
 
 		if (destination == null)
 			return;
 
-		distanceToDestination = tag.getDouble("DistanceToDestination");
-		distanceStartedAt = tag.getDouble("DistanceStartedAt");
-		destinationBehindTrain = tag.getBoolean("BehindTrain");
-		announceArrival = tag.getBoolean("AnnounceArrival");
+		distanceToDestination = tag.getDoubleOr("DistanceToDestination", 0d);
+		distanceStartedAt = tag.getDoubleOr("DistanceStartedAt", 0d);
+		destinationBehindTrain = tag.getBooleanOr("BehindTrain", false);
+		announceArrival = tag.getBooleanOr("AnnounceArrival", false);
 		currentPath.clear();
-		NBTHelper.iterateCompoundList(tag.getList("Path", Tag.TAG_COMPOUND),
+		NBTHelper.iterateCompoundList(tag.getListOrEmpty("Path"),
 			c -> currentPath.add(Couple
-				.deserializeEach(c.getList("Nodes", Tag.TAG_COMPOUND), c2 -> TrackNodeLocation.read(c2, dimensions))
+				.deserializeEach(c.getListOrEmpty("Nodes"), c2 -> TrackNodeLocation.read(c2, dimensions))
 				.map(graph::locateNode)));
 
 		removeBrokenPathEntries();
 
-		waitingForSignal = tag.contains("BlockingSignal")
-			? Pair.of(tag.getUUID("BlockingSignal"), tag.getBoolean("BlockingSignalSide"))
+		UUID blockingId = tag.read("BlockingSignal", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+		waitingForSignal = blockingId != null
+			? Pair.of(blockingId, tag.getBooleanOr("BlockingSignalSide", false))
 			: null;
 		if (waitingForSignal == null)
 			return;
-		distanceToSignal = tag.getDouble("DistanceToSignal");
-		ticksWaitingForSignal = tag.getInt("TicksWaitingForSignal");
+		distanceToSignal = tag.getDoubleOr("DistanceToSignal", 0d);
+		ticksWaitingForSignal = tag.getIntOr("TicksWaitingForSignal", 0);
 	}
 
 	private void removeBrokenPathEntries() {

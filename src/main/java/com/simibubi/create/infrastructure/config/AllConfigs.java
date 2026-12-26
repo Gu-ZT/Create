@@ -9,11 +9,15 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import com.simibubi.create.api.stress.BlockStressValues;
 
+import dev.anvilcraft.lib.v2.config.ConfigScreenStyle;
+import dev.anvilcraft.lib.v2.config.client.ConfigScreens;
+import dev.anvilcraft.lib.v2.util.DistExecutor;
+
 import net.createmod.catnip.config.ConfigBase;
 
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
@@ -57,13 +61,16 @@ public class AllConfigs {
 		return config;
 	}
 
-	public static void register(ModLoadingContext context, ModContainer container) {
+	public static void register(ModContainer container) {
 		client = register(CClient::new, ModConfig.Type.CLIENT);
-		common = register(CCommon::new, ModConfig.Type.COMMON);
-		server = register(CServer::new, ModConfig.Type.SERVER);
+		common = register(CCommon::new, ModConfig.Type.LOCAL);
+		server = register(CServer::new, ModConfig.Type.SYNCED);
 
 		for (Entry<ModConfig.Type, ConfigBase> pair : CONFIGS.entrySet())
 			container.registerConfig(pair.getKey(), pair.getValue().specification);
+
+		DistExecutor.run(Dist.CLIENT, () -> () ->
+			ConfigScreens.register(container, spec -> ConfigScreenStyle.SIDEBAR));
 
 		CStress stress = server().kinetics.stressValues;
 		BlockStressValues.IMPACTS.registerProvider(stress::getImpact);

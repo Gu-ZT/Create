@@ -6,22 +6,20 @@ import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.createmod.catnip.theme.Color;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.LayeredDraw;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.client.gui.HudLayer;
 
-public class TrackPlacementOverlay implements LayeredDraw.Layer {
+public class TrackPlacementOverlay implements HudLayer {
 	public static final TrackPlacementOverlay INSTANCE = new TrackPlacementOverlay();
 
 	@Override
-	public void render(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+	public void render(GuiGraphicsExtractor guiGraphics) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui || mc.gameMode.getPlayerMode() == GameType.SPECTATOR)
+		if (mc.gui.hud.isHidden() || mc.gameMode.getPlayerMode() == GameType.SPECTATOR)
 			return;
 		if (TrackPlacement.hoveringPos == null)
 			return;
@@ -30,7 +28,7 @@ public class TrackPlacementOverlay implements LayeredDraw.Layer {
 		if (TrackPlacement.extraTipWarmup < 4)
 			return;
 
-		if (((GuiAccessor) mc.gui).create$getToolHighlightTimer() > 0)
+		if (((GuiAccessor) mc.gui.hud).create$getToolHighlightTimer() > 0)
 			return;
 
 		boolean active = mc.options.keySprint.isDown();
@@ -40,8 +38,8 @@ public class TrackPlacementOverlay implements LayeredDraw.Layer {
 		Window window = mc.getWindow();
 		int x = (window.getGuiScaledWidth() - mc.font.width(text)) / 2;
 		int y = window.getGuiScaledHeight() - 61;
-		Color color = new Color(0x4ADB4A).setAlpha(Mth.clamp((TrackPlacement.extraTipWarmup - 4) / 3f, 0.1f, 1));
-		guiGraphics.drawString(mc.font, text, x, y, color.getRGB(), false);
+		Color color = new Color(0x4ADB4A).setAlpha(Math.clamp((TrackPlacement.extraTipWarmup - 4) / 3f, 0.1f, 1));
+		guiGraphics.text(mc.font, text, x, y, color.getRGB(), false);
 
 	}
 

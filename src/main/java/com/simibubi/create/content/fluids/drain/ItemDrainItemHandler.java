@@ -2,15 +2,16 @@ package com.simibubi.create.content.fluids.drain;
 
 import com.simibubi.create.content.fluids.transfer.GenericItemEmptying;
 import com.simibubi.create.content.kinetics.belt.transport.TransportedItemStack;
-import com.simibubi.create.foundation.item.ItemHelper;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-import net.neoforged.neoforge.items.IItemHandler;
-
-public class ItemDrainItemHandler implements IItemHandler {
+public class ItemDrainItemHandler implements ResourceHandler<ItemResource> {
 
 	private ItemDrainBlockEntity blockEntity;
 	private Direction side;
@@ -20,63 +21,99 @@ public class ItemDrainItemHandler implements IItemHandler {
 		this.side = side;
 	}
 
+	private static void onCommit(TransactionContext transaction, Runnable action) {
+		new SnapshotJournal<Boolean>() {
+			@Override
+			protected Boolean createSnapshot() {
+				return Boolean.TRUE;
+			}
+
+			@Override
+			protected void revertToSnapshot(Boolean snapshot) {
+			}
+
+			@Override
+			protected void onRootCommit(Boolean originalState) {
+				action.run();
+			}
+		}.updateSnapshots(transaction);
+	}
+
 	@Override
-	public int getSlots() {
+	public int size() {
 		return 1;
 	}
 
 	@Override
-	public ItemStack getStackInSlot(int slot) {
-		return blockEntity.getHeldItemStack();
+	public ItemResource getResource(int index) {
+		ItemStack stack = blockEntity.getHeldItemStack();
+		return stack.isEmpty() ? ItemResource.EMPTY : ItemResource.of(stack);
 	}
 
 	@Override
-	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-		if (!blockEntity.getHeldItemStack()
-			.isEmpty())
-			return stack;
+	public long getAmountAsLong(int index) {
+		return blockEntity.getHeldItemStack().getCount();
+	}
 
-		ItemStack returned = ItemStack.EMPTY;
-		if (stack.getCount() > 1 && GenericItemEmptying.canItemBeEmptied(blockEntity.getLevel(), stack)) {
-			returned = stack.copyWithCount(stack.getCount() - 1);
-			stack = stack.copyWithCount(1);
-		} else
-			returned = ItemHelper.limitCountToMaxStackSize(stack, simulate);
-		if (!simulate) {
-			TransportedItemStack heldItem = new TransportedItemStack(stack);
+	@Override
+	public long getCapacityAsLong(int index, ItemResource resource) {
+		return resource.isEmpty() ? Item.ABSOLUTE_MAX_STACK_SIZE : resource.getMaxStackSize();
+	}
+
+	@Override
+	public boolean isValid(int index, ItemResource resource) {
+		return true;
+	}
+
+	@Override
+	public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		if (index != 0 || resource.isEmpty() || amount <= 0)
+			return 0;
+		if (!blockEntity.getHeldItemStack().isEmpty())
+			return 0;
+
+		ItemStack fullStack = resource.toStack(amount);
+		int accepted;
+		if (amount > 1 && GenericItemEmptying.canItemBeEmptied(blockEntity.getLevel(), fullStack)) {
+			accepted = 1;
+		} else {
+			accepted = Math.min(amount, resource.getMaxStackSize());
+		}
+
+		ItemStack toInsert = resource.toStack(accepted);
+		onCommit(transaction, () -> {
+			TransportedItemStack heldItem = new TransportedItemStack(toInsert);
 			heldItem.prevBeltPosition = 0;
 			blockEntity.setHeldItem(heldItem, side.getOpposite());
 			blockEntity.notifyUpdate();
-		}
+		});
 
-		return returned;
+		return accepted;
 	}
 
 	@Override
-	public ItemStack extractItem(int slot, int amount, boolean simulate) {
+	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+		if (index != 0 || resource.isEmpty() || amount <= 0)
+			return 0;
 		TransportedItemStack held = blockEntity.heldItem;
-		if (held == null)
-			return ItemStack.EMPTY;
+		if (held == null || !resource.matches(held.stack))
+			return 0;
 
-		ItemStack stack = held.stack.copy();
-		ItemStack extracted = stack.split(amount);
-		if (!simulate) {
+		int extracted = Math.min(amount, held.stack.getCount());
+		if (extracted <= 0)
+			return 0;
+
+		onCommit(transaction, () -> {
+			if (blockEntity.heldItem == null)
+				return;
+			ItemStack stack = blockEntity.heldItem.stack.copy();
+			stack.shrink(extracted);
 			blockEntity.heldItem.stack = stack;
 			if (stack.isEmpty())
 				blockEntity.heldItem = null;
 			blockEntity.notifyUpdate();
-		}
+		});
 		return extracted;
-	}
-
-	@Override
-	public int getSlotLimit(int slot) {
-		return Item.ABSOLUTE_MAX_STACK_SIZE;
-	}
-
-	@Override
-	public boolean isItemValid(int slot, ItemStack stack) {
-		return true;
 	}
 
 }

@@ -13,9 +13,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 public record WiFiEffectPacket(BlockPos pos) implements ClientboundPacketPayload {
 	public static final StreamCodec<ByteBuf, WiFiEffectPacket> STREAM_CODEC = BlockPos.STREAM_CODEC
@@ -27,7 +26,6 @@ public record WiFiEffectPacket(BlockPos pos) implements ClientboundPacketPayload
 	}
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
 	public void handle(LocalPlayer player) {
 		BlockEntity blockEntity = Minecraft.getInstance().level.getBlockEntity(pos);
 			if (blockEntity instanceof PackagerLinkBlockEntity plbe)
@@ -38,6 +36,6 @@ public record WiFiEffectPacket(BlockPos pos) implements ClientboundPacketPayload
 
 	public static void send(Level level, BlockPos pos) {
 		if (level instanceof ServerLevel serverLevel)
-			CatnipServices.NETWORK.sendToClientsAround(serverLevel, pos, 32, new WiFiEffectPacket(pos));
+			CatnipServices.NETWORK.sendToClientsAround(serverLevel, Vec3.atCenterOf(pos), 32, new WiFiEffectPacket(pos));
 	}
 }

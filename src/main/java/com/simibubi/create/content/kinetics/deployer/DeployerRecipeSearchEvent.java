@@ -10,16 +10,15 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.ICancellableEvent;
-import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
 
 public class DeployerRecipeSearchEvent extends Event implements ICancellableEvent {
 	private final DeployerBlockEntity blockEntity;
-	private final RecipeWrapper inventory;
+	private final RecipeInput inventory;
 	@Nullable
 	RecipeHolder<? extends Recipe<? extends RecipeInput>> recipe = null;
 	private int maxPriority = 0;
 
-	public DeployerRecipeSearchEvent(DeployerBlockEntity blockEntity, RecipeWrapper inventory) {
+	public DeployerRecipeSearchEvent(DeployerBlockEntity blockEntity, RecipeInput inventory) {
 		this.blockEntity = blockEntity;
 		this.inventory = inventory;
 	}
@@ -28,7 +27,7 @@ public class DeployerRecipeSearchEvent extends Event implements ICancellableEven
 		return blockEntity;
 	}
 
-	public RecipeWrapper getInventory() {
+	public RecipeInput getInventory() {
 		return inventory;
 	}
 

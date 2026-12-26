@@ -7,6 +7,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -36,7 +37,7 @@ public class BracketBlockItem extends BlockItem {
 			return InteractionResult.FAIL;
 		if (!behaviour.canHaveBracket())
 			return InteractionResult.FAIL;
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return InteractionResult.SUCCESS;
 
 		Optional<BlockState> suitableBracket = bracketBlock.getSuitableBracket(state, context.getClickedFace());
@@ -52,9 +53,8 @@ public class BracketBlockItem extends BlockItem {
 		if (bracket == newBracket)
 			return InteractionResult.SUCCESS;
 		
-		world.playSound(null, pos, newBracket
-			.getSoundType()
-			.getPlaceSound(), SoundSource.BLOCKS, 0.75f, 1);
+		newBracket.getSounds(world).placeSound().ifPresent(sound ->
+			world.playSound(null, pos, sound.value(), SoundSource.BLOCKS, 0.75f, 1));
 		behaviour.applyBracket(newBracket);
 		
 		if (player == null || !player.isCreative()) {
@@ -65,7 +65,7 @@ public class BracketBlockItem extends BlockItem {
 				if (player == null)
 					Block.popResource(world, pos, returnedStack);
 				else
-					player.getInventory().placeItemBackInInventory(returnedStack);
+					player.getInventory().placeItemBackInInventory(returnedStack, Prediction.SERVER_ONLY);
 			}
 		}
 		return InteractionResult.SUCCESS;

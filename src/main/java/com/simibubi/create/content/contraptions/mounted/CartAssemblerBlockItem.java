@@ -32,8 +32,9 @@ public class CartAssemblerBlockItem extends BlockItem {
 	@Override
 	public InteractionResult useOn(UseOnContext context) {
 		if (tryPlaceAssembler(context)) {
-			context.getLevel()
-				.playSound(null, context.getClickedPos(), SoundEvents.STONE_PLACE, SoundSource.BLOCKS, 1, 1);
+			SoundEvents.STONE.placeSound().ifPresent(s ->
+				context.getLevel()
+					.playSound(null, context.getClickedPos(), s.value(), SoundSource.BLOCKS, 1, 1));
 			return InteractionResult.SUCCESS;
 		}
 		return super.useOn(context);
@@ -54,7 +55,7 @@ public class CartAssemblerBlockItem extends BlockItem {
 			return false;
 		}
 
-		RailShape shape = ((BaseRailBlock) block).getRailDirection(state, world, pos, null);
+		RailShape shape = ((BaseRailBlock) block).getRailShape(state, world, pos, null);
 		if (shape != RailShape.EAST_WEST && shape != RailShape.NORTH_SOUTH)
 			return false;
 
@@ -66,7 +67,7 @@ public class CartAssemblerBlockItem extends BlockItem {
 				newType = type;
 		if (newType == null)
 			return false;
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return true;
 
 		newState = newState.setValue(CartAssemblerBlock.RAIL_TYPE, newType);

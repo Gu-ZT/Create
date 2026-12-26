@@ -28,23 +28,26 @@ import com.simibubi.create.foundation.utility.CreateLang;
 
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.animation.LerpedFloat;
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -58,18 +61,18 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class DeployerBlockEntity extends KineticBlockEntity implements Clearable {
 	protected State state;
@@ -83,7 +86,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 	protected FilteringBehaviour filtering;
 	protected boolean redstoneLocked;
 	protected UUID owner;
-	private IItemHandlerModifiable invHandler;
+	private ResourceHandler<ItemResource> invHandler;
 	private ListTag deferredInventoryList;
 
 	private LerpedFloat animatedOffset;
@@ -110,7 +113,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.ItemHandler.BLOCK,
+				Capabilities.Item.BLOCK,
 				AllBlockEntityTypes.DEPLOYER.get(),
 				(be, context) ->  {
 					if (be.invHandler == null)
@@ -147,8 +150,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		if (level instanceof ServerLevel sLevel) {
 			player = new DeployerFakePlayer(sLevel, owner);
 			if (deferredInventoryList != null) {
-				player.getInventory()
-					.load(deferredInventoryList);
+				loadInventory(player.getInventory(), deferredInventoryList, sLevel.registryAccess());
 				deferredInventoryList = null;
 				heldItem = player.getMainHandItem();
 				sendData();
@@ -159,6 +161,19 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		invHandler = createHandler();
 	}
 
+	static ListTag saveInventory(Inventory inventory, HolderLookup.Provider registries) {
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+		inventory.save(output.list("Inventory", ItemStackWithSlot.CODEC));
+		return output.buildResult().getListOrEmpty("Inventory");
+	}
+
+	static void loadInventory(Inventory inventory, ListTag list, HolderLookup.Provider registries) {
+		CompoundTag wrapper = new CompoundTag();
+		wrapper.put("Inventory", list);
+		ValueInput input = TagValueInput.create(ProblemReporter.DISCARDING, registries, wrapper);
+		inventory.load(input.listOrEmpty("Inventory", ItemStackWithSlot.CODEC));
+	}
+
 	protected void onExtract(ItemStack stack) {
 		player.setItemInHand(InteractionHand.MAIN_HAND, stack.copy());
 		sendData();
@@ -166,7 +181,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 	}
 
 	protected int getTimerSpeed() {
-		return (int) (getSpeed() == 0 ? 0 : Mth.clamp(Math.abs(getSpeed() * 2), 8, 512));
+		return (int) (getSpeed() == 0 ? 0 : Math.clamp(Math.abs(getSpeed() * 2), 8, 512));
 	}
 
 	@Override
@@ -175,7 +190,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 
 		if (getSpeed() == 0)
 			return;
-		if (!level.isClientSide && player != null && player.blockBreakingProgress != null) {
+		if (!level.isClientSide() && player != null && player.blockBreakingProgress != null) {
 			if (level.isEmptyBlock(player.blockBreakingProgress.getKey())) {
 				level.destroyBlockProgress(player.getId(), player.blockBreakingProgress.getKey(), -1);
 				player.blockBreakingProgress = null;
@@ -185,7 +200,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 			timer -= getTimerSpeed();
 			return;
 		}
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		if (player == null)
 			return;
@@ -367,31 +382,32 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		if (!AllBlocks.DEPLOYER.has(getBlockState()))
 			return Vec3.ZERO;
 		return Vec3.atLowerCornerOf(getBlockState().getValue(FACING)
-			.getNormal());
+			.getUnitVec3i());
 	}
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		state = NBTHelper.readEnum(compound, "State", State.class);
 		mode = NBTHelper.readEnum(compound, "Mode", Mode.class);
-		timer = compound.getInt("Timer");
-		redstoneLocked = compound.getBoolean("Powered");
-		if (compound.contains("Owner"))
-			owner = compound.getUUID("Owner");
+		timer = compound.getIntOr("Timer", 0);
+		redstoneLocked = compound.getBooleanOr("Powered", false);
+		owner = compound.read("Owner", UUIDUtil.CODEC).orElse(null);
 
-		deferredInventoryList = compound.getList("Inventory", Tag.TAG_COMPOUND);
-		overflowItems = NBTHelper.readItemList(compound.getList("Overflow", Tag.TAG_COMPOUND), registries);
+		deferredInventoryList = compound.getListOrEmpty("Inventory");
+		overflowItems = NBTHelper.readItemList(compound.getListOrEmpty("Overflow"), registries);
 		if (compound.contains("HeldItem")) {
-			heldItem = ItemStack.parseOptional(registries, compound.getCompound("HeldItem"));
+			heldItem = CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, registries, compound.getCompoundOrEmpty("HeldItem"))
+				.orElse(ItemStack.EMPTY);
 		}
 		super.read(compound, registries, clientPacket);
 
 		if (!clientPacket)
 			return;
-		fistBump = compound.getBoolean("Fistbump");
-		reach = compound.getFloat("Reach");
+		fistBump = compound.getBooleanOr("Fistbump", false);
+		reach = compound.getFloatOr("Reach", 0f);
 		if (compound.contains("Particle")) {
-			ItemStack particleStack = ItemStack.parseOptional(registries, compound.getCompound("Particle"));
+			ItemStack particleStack = CatnipCodecUtils.decode(ItemStack.OPTIONAL_CODEC, registries, compound.getCompoundOrEmpty("Particle"))
+				.orElse(ItemStack.EMPTY);
 			SandPaperItem.spawnParticles(VecHelper.getCenterOf(worldPosition)
 				.add(getMovementVector().scale(reach + 1)), particleStack, this.level);
 		}
@@ -404,14 +420,11 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		compound.putInt("Timer", timer);
 		compound.putBoolean("Powered", redstoneLocked);
 		if (owner != null)
-			compound.putUUID("Owner", owner);
+			compound.store("Owner", UUIDUtil.CODEC, owner);
 
 		if (player != null) {
-			ListTag invNBT = new ListTag();
-			player.getInventory()
-				.save(invNBT);
-			compound.put("Inventory", invNBT);
-			compound.put("HeldItem", player.getMainHandItem().saveOptional(registries));
+			compound.put("Inventory", saveInventory(player.getInventory(), registries));
+			compound.put("HeldItem", CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, player.getMainHandItem()).orElseGet(CompoundTag::new));
 			compound.put("Overflow", NBTHelper.writeItemList(overflowItems, registries));
 		} else if (deferredInventoryList != null) {
 			compound.put("Inventory", deferredInventoryList);
@@ -425,9 +438,9 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		compound.putFloat("Reach", reach);
 		if (player == null)
 			return;
-		compound.put("HeldItem", player.getMainHandItem().saveOptional(registries));
+		compound.put("HeldItem", CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, player.getMainHandItem()).orElseGet(CompoundTag::new));
 		if (player.spawnedItemEffects != null) {
-			compound.put("Particle", player.spawnedItemEffects.saveOptional(registries));
+			compound.put("Particle", CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, player.spawnedItemEffects).orElseGet(CompoundTag::new));
 			player.spawnedItemEffects = null;
 		}
 	}
@@ -438,12 +451,12 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		super.writeSafe(tag, registries);
 	}
 
-	private IItemHandlerModifiable createHandler() {
+	private ResourceHandler<ItemResource> createHandler() {
 		return new DeployerItemHandler(this);
 	}
 
 	public void redstoneUpdate() {
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 		boolean blockPowered = level.hasNeighborSignal(worldPosition);
 		if (blockPowered == redstoneLocked)
@@ -451,8 +464,6 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		redstoneLocked = blockPowered;
 		sendData();
 	}
-
-	@OnlyIn(Dist.CLIENT)
 	public PartialModel getHandPose() {
 		return mode == Mode.PUNCH ? AllPartialModels.DEPLOYER_HAND_PUNCHING
 			: heldItem.isEmpty() ? AllPartialModels.DEPLOYER_HAND_POINTING : AllPartialModels.DEPLOYER_HAND_HOLDING;
@@ -463,12 +474,18 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 		return super.createRenderBoundingBox().inflate(3);
 	}
 
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		discardPlayer();
+	}
+
 	public void discardPlayer() {
 		if (player == null)
 			return;
 		player.getInventory()
 			.dropAll();
-		overflowItems.forEach(itemstack -> player.drop(itemstack, true, false));
+		overflowItems.forEach(itemstack -> player.drop(itemstack, true, net.minecraft.util.Prediction.SERVER_ONLY));
 		player.discard();
 		player = null;
 	}
@@ -513,7 +530,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 			.forGoggles(tooltip);
 
 		if (!heldItem.isEmpty())
-			CreateLang.translate("tooltip.deployer.contains", Component.translatable(heldItem.getDescriptionId())
+			CreateLang.translate("tooltip.deployer.contains", Component.translatable(heldItem.getItem().getDescriptionId())
 					.getString(), heldItem.getCount())
 				.style(ChatFormatting.GREEN)
 				.forGoggles(tooltip);
@@ -526,8 +543,6 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 
 		return true;
 	}
-
-	@OnlyIn(Dist.CLIENT)
 	public float getHandOffset(float partialTicks) {
 		if (isVirtual())
 			return animatedOffset.getValue(partialTicks);
@@ -545,7 +560,7 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 			progress = (timer - partialTicks * timerSpeed) / 1000f;
 		float handLength = handPose == AllPartialModels.DEPLOYER_HAND_POINTING ? 0
 			: handPose == AllPartialModels.DEPLOYER_HAND_HOLDING ? 4 / 16f : 3 / 16f;
-		float distance = Math.min(Mth.clamp(progress, 0, 1) * (reach + handLength), 21 / 16f);
+		float distance = Math.min(Math.clamp(progress, 0, 1) * (reach + handLength), 21 / 16f);
 
 		return distance;
 	}
@@ -553,8 +568,6 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 	public void setAnimatedOffset(float offset) {
 		animatedOffset.setValue(offset);
 	}
-
-	ItemStackHandler recipeInv = new ItemStackHandler(2);
 
 	@Nullable
 	public RecipeHolder<? extends Recipe<? extends RecipeInput>> getRecipe(ItemStack stack) {
@@ -569,10 +582,19 @@ public class DeployerBlockEntity extends KineticBlockEntity implements Clearable
 			}
 		}
 
-		recipeInv.setStackInSlot(0, stack);
-		recipeInv.setStackInSlot(1, heldItemMainhand);
+		RecipeInput recipeInput = new RecipeInput() {
+			@Override
+			public ItemStack getItem(int index) {
+				return index == 0 ? stack : index == 1 ? heldItemMainhand : ItemStack.EMPTY;
+			}
 
-		DeployerRecipeSearchEvent event = new DeployerRecipeSearchEvent(this, new RecipeWrapper(recipeInv));
+			@Override
+			public int size() {
+				return 2;
+			}
+		};
+
+		DeployerRecipeSearchEvent event = new DeployerRecipeSearchEvent(this, recipeInput);
 
 		event.addRecipe(() -> SequencedAssemblyRecipe.getRecipe(level, event.getInventory(),
 			AllRecipeTypes.DEPLOYING.getType(), DeployerApplicationRecipe.class), 100);

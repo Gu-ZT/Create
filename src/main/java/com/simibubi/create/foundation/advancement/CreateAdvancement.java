@@ -1,39 +1,44 @@
 package com.simibubi.create.foundation.advancement;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 import com.simibubi.create.Create;
-import com.tterrag.registrate.util.entry.ItemProviderEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemProviderEntry;
 
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementType;
-import net.minecraft.advancements.Criterion;
-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
-import net.minecraft.advancements.critereon.ItemPredicate;
-import net.minecraft.advancements.critereon.ItemUsedOnLocationTrigger;
+import net.minecraft.advancements.predicates.ItemPredicate;
+import net.minecraft.advancements.triggers.Criterion;
+import net.minecraft.advancements.triggers.InventoryChangeTrigger;
+import net.minecraft.advancements.triggers.ItemUsedOnLocationTrigger;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 
 public class CreateAdvancement {
 
-	static final ResourceLocation BACKGROUND = Create.asResource("textures/gui/advancements.png");
+	static final Identifier BACKGROUND = Create.asResource("textures/gui/advancements.png");
 	static final String LANG = "advancement." + Create.ID + ".";
 	static final String SECRET_SUFFIX = "\n\u00A77(Hidden Advancement)";
 
 	private final Advancement.Builder mcBuilder = Advancement.Builder.advancement();
+	private final List<Consumer<HolderLookup.Provider>> deferredCriteria = new ArrayList<>();
 	private SimpleCreateTrigger builtinTrigger;
 	private CreateAdvancement parent;
 	private final Builder createBuilder = new Builder();
@@ -71,7 +76,9 @@ public class CreateAdvancement {
 	public boolean isAlreadyAwardedTo(Player player) {
 		if (!(player instanceof ServerPlayer sp))
 			return true;
-		AdvancementHolder advancement = sp.getServer()
+		if (sp.level().getServer() == null)
+			return true;
+		AdvancementHolder advancement = sp.level().getServer()
 			.getAdvancements()
 			.get(Create.asResource(id));
 		if (advancement == null)
@@ -94,16 +101,28 @@ public class CreateAdvancement {
 		if (parent != null)
 			mcBuilder.parent(parent.datagenResult);
 
+		for (Consumer<HolderLookup.Provider> deferred : deferredCriteria)
+			deferred.accept(registries);
+
 		if (createBuilder.func != null)
 			createBuilder.icon(createBuilder.func.apply(registries));
 
-		mcBuilder.display(createBuilder.icon, Component.translatable(titleKey()),
-			Component.translatable(descriptionKey()).withStyle(s -> s.withColor(0xDBA213)),
-			id.equals("root") ? BACKGROUND : null, createBuilder.type.advancementType, createBuilder.type.toast,
-			createBuilder.type.announce, createBuilder.type.hide);
+		ItemStackTemplate iconTemplate = ItemStackTemplate.fromNonEmptyStack(createBuilder.icon);
+		Component titleComponent = Component.translatable(titleKey());
+		Component descComponent = Component.translatable(descriptionKey()).withStyle(s -> s.withColor(0xDBA213));
 
-		datagenResult = mcBuilder.save(t, Create.asResource(id)
-			.toString());
+		if (id.equals("root")) {
+			mcBuilder.rootDisplay(iconTemplate, titleComponent, descComponent, BACKGROUND,
+				createBuilder.type.advancementType, createBuilder.type.toast,
+				createBuilder.type.announce, createBuilder.type.hide);
+		} else {
+			mcBuilder.display(iconTemplate, titleComponent, descComponent,
+				createBuilder.type.advancementType, createBuilder.type.toast,
+				createBuilder.type.announce, createBuilder.type.hide);
+		}
+
+		datagenResult = mcBuilder.build(Create.asResource(id));
+		t.accept(datagenResult);
 	}
 
 	void provideLang(BiConsumer<String, String> consumer) {
@@ -181,7 +200,12 @@ public class CreateAdvancement {
 		}
 
 		Builder whenBlockPlaced(Block block) {
-			return externalTrigger(ItemUsedOnLocationTrigger.TriggerInstance.placedBlock(block));
+			String key = String.valueOf(keyIndex);
+			deferredCriteria.add(registries -> mcBuilder.addCriterion(key,
+				ItemUsedOnLocationTrigger.TriggerInstance.placedBlock(registries.lookupOrThrow(Registries.BLOCK), block)));
+			externalTrigger = true;
+			keyIndex++;
+			return this;
 		}
 
 		Builder whenIconCollected() {
@@ -198,8 +222,13 @@ public class CreateAdvancement {
 		}
 
 		Builder whenItemCollected(TagKey<Item> tag) {
-			return externalTrigger(InventoryChangeTrigger.TriggerInstance
-				.hasItems(ItemPredicate.Builder.item().of(tag).build()));
+			String key = String.valueOf(keyIndex);
+			deferredCriteria.add(registries -> mcBuilder.addCriterion(key,
+				InventoryChangeTrigger.TriggerInstance.hasItems(
+					ItemPredicate.Builder.item().of(registries.lookupOrThrow(Registries.ITEM), tag).build())));
+			externalTrigger = true;
+			keyIndex++;
+			return this;
 		}
 
 		Builder awardedForFree() {

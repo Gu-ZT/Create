@@ -10,8 +10,6 @@ import com.simibubi.create.foundation.blockEntity.IMultiBlockEntityContainer;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.inventory.VersionedInventoryWrapper;
-import com.simibubi.create.foundation.mixin.accessor.ItemStackHandlerAccessor;
-import com.simibubi.create.foundation.utility.SameSizeCombinedInvWrapper;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
 import net.createmod.catnip.nbt.NBTHelper;
@@ -22,8 +20,9 @@ import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Clearable;
+import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -32,18 +31,21 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.CombinedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBlockEntityContainer.Inventory, Clearable {
-	protected ICapabilityProvider<IItemHandler> itemCapability = null;
+	protected ICapabilityProvider<ResourceHandler<ItemResource>> itemCapability = null;
 	protected InventoryIdentifier invId;
 
-	protected ItemStackHandler inventory;
+	protected ItemStacksResourceHandler inventory;
 	protected BlockPos controller;
 	protected BlockPos lastKnownPos;
 	protected boolean updateConnectivity;
@@ -53,12 +55,13 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 	public ItemVaultBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
 
-		inventory = new ItemStackHandler(AllConfigs.server().logistics.vaultCapacity.get()) {
+		inventory = new ItemStacksResourceHandler(AllConfigs.server().logistics.vaultCapacity.get()) {
 			@Override
-			protected void onContentsChanged(int slot) {
-				super.onContentsChanged(slot);
+			protected void onContentsChanged(int slot, ItemStack previousContents) {
+				super.onContentsChanged(slot, previousContents);
 				updateComparators();
-				level.blockEntityChanged(worldPosition);
+				if (level != null)
+					level.blockEntityChanged(worldPosition);
 			}
 		};
 
@@ -68,7 +71,7 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.ItemHandler.BLOCK,
+				Capabilities.Item.BLOCK,
 				AllBlockEntityTypes.ITEM_VAULT.get(),
 				(be, context) -> {
 					be.initCapability();
@@ -77,6 +80,21 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 					return be.itemCapability.getCapability();
 				}
 		);
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		if (level != null) {
+			for (int i = 0; i < inventory.size(); i++) {
+				int amt = inventory.getAmountAsInt(i);
+				if (amt > 0) {
+					Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(),
+						inventory.getResource(i).toStack(amt));
+				}
+			}
+			ConnectivityHandler.splitMulti(this);
+		}
 	}
 
 	@Override
@@ -169,12 +187,13 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 		}
 
 		BlockState blockstate = level.getBlockState(updatePos);
-		blockstate.onNeighborChange(level, updatePos, provokingPos);
-		if (blockstate.isRedstoneConductor(level, updatePos)) {
+		if (blockstate.handlesAnalogSignal(level, provokingPos, direction.getOpposite(), false)) {
+			level.neighborChanged(blockstate, updatePos, provokingBlock, null, false);
+		} else if (blockstate.isRedstoneConductor(level, updatePos)) {
 			updatePos.move(direction);
 			blockstate = level.getBlockState(updatePos);
-			if (blockstate.getWeakChanges(level, updatePos)) {
-				level.neighborChanged(blockstate, updatePos, provokingBlock, provokingPos, false);
+			if (blockstate.handlesAnalogSignal(level, provokingPos, direction.getOpposite(), true)) {
+				level.neighborChanged(blockstate, updatePos, provokingBlock, null, false);
 			}
 		}
 	}
@@ -243,7 +262,7 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 	@Override
 	public void setController(BlockPos controller) {
-		if (level.isClientSide && !isVirtual())
+		if (level.isClientSide() && !isVirtual())
 			return;
 		if (controller.equals(this.controller))
 			return;
@@ -278,12 +297,13 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 			controller = NBTHelper.readBlockPos(compound, "Controller");
 
 		if (isController()) {
-			radius = compound.getInt("Size");
-			length = compound.getInt("Length");
+			radius = compound.getIntOr("Size", 0);
+			length = compound.getIntOr("Length", 0);
 		}
 
 		if (!clientPacket) {
-			inventory.deserializeNBT(registries, compound.getCompound("Inventory"));
+			inventory.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registries,
+				compound.getCompoundOrEmpty("Inventory")));
 			return;
 		}
 
@@ -299,9 +319,9 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 			compound.putBoolean("Uninitialized", true);
 
 		if (lastKnownPos != null)
-			compound.put("LastKnownPos", NbtUtils.writeBlockPos(lastKnownPos));
+			NBTHelper.writeBlockPos(compound, "LastKnownPos", lastKnownPos);
 		if (!isController())
-			compound.put("Controller", NbtUtils.writeBlockPos(controller));
+			NBTHelper.writeBlockPos(compound, "Controller", controller);
 		if (isController()) {
 			compound.putInt("Size", radius);
 			compound.putInt("Length", length);
@@ -311,16 +331,19 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 		if (!clientPacket) {
 			compound.putString("StorageType", "CombinedInv");
-			compound.put("Inventory", inventory.serializeNBT(registries));
+			TagValueOutput invOut = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+			inventory.serialize(invOut);
+			compound.put("Inventory", invOut.buildResult());
 		}
 	}
 
 	@Override
 	public void clearContent() {
-		((ItemStackHandlerAccessor) inventory).create$getStacks().clear();
+		for (int i = 0; i < inventory.size(); i++)
+			inventory.set(i, ItemResource.EMPTY, 0);
 	}
 
-	public ItemStackHandler getInventoryOfBlock() {
+	public ItemStacksResourceHandler getInventoryOfBlock() {
 		return inventory;
 	}
 
@@ -330,9 +353,14 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 		return this.invId;
 	}
 
-	public void applyInventoryToBlock(ItemStackHandler handler) {
-		for (int i = 0; i < inventory.getSlots(); i++)
-			inventory.setStackInSlot(i, i < handler.getSlots() ? handler.getStackInSlot(i) : ItemStack.EMPTY);
+	public void applyInventoryToBlock(ResourceHandler<ItemResource> handler) {
+		for (int i = 0; i < inventory.size(); i++) {
+			if (i < handler.size()) {
+				inventory.set(i, handler.getResource(i), handler.getAmountAsInt(i));
+			} else {
+				inventory.set(i, ItemResource.EMPTY, 0);
+			}
+		}
 	}
 
 	private void initCapability() {
@@ -355,7 +383,8 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 		}
 
 		boolean alongZ = ItemVaultBlock.getVaultBlockAxis(getBlockState()) == Axis.Z;
-		IItemHandlerModifiable[] invs = new IItemHandlerModifiable[length * radius * radius];
+		@SuppressWarnings("unchecked")
+		ResourceHandler<ItemResource>[] invs = new ResourceHandler[length * radius * radius];
 		for (int yOffset = 0; yOffset < length; yOffset++) {
 			for (int xOffset = 0; xOffset < radius; xOffset++) {
 				for (int zOffset = 0; zOffset < radius; zOffset++) {
@@ -364,12 +393,12 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 					ItemVaultBlockEntity vaultAt =
 						ConnectivityHandler.partAt(AllBlockEntityTypes.ITEM_VAULT.get(), level, vaultPos);
 					invs[yOffset * radius * radius + xOffset * radius + zOffset] =
-						vaultAt != null ? vaultAt.inventory : new ItemStackHandler();
+						vaultAt != null ? vaultAt.inventory : new ItemStacksResourceHandler(1);
 				}
 			}
 		}
 
-		itemCapability = ICapabilityProvider.of(new VersionedInventoryWrapper(SameSizeCombinedInvWrapper.create(invs)));
+		itemCapability = ICapabilityProvider.of(new VersionedInventoryWrapper(new CombinedResourceHandler<>(invs)));
 
 		// build an identifier encompassing all component vaults
 		BlockPos farCorner = alongZ

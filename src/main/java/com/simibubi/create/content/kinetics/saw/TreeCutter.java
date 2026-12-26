@@ -124,7 +124,7 @@ public class TreeCutter {
 
 		visited.add(pos);
 		BlockPos.betweenClosedStream(pos.offset(-1, 0, -1), pos.offset(1, 1, 1))
-			.forEach(p -> frontier.add(new BlockPos(p)));
+			.forEach(p -> frontier.add(p.immutable()));
 
 		// Find all logs & roots
 		boolean hasRoots = false;
@@ -139,7 +139,7 @@ public class TreeCutter {
 			else if (!isLog(currentState))
 				continue;
 			logs.add(currentPos);
-			forNeighbours(currentPos, visited, SearchDirection.UP, p -> frontier.add(new BlockPos(p)));
+			forNeighbours(currentPos, visited, SearchDirection.UP, p -> frontier.add(p.immutable()));
 		}
 
 		visited.clear();
@@ -206,8 +206,7 @@ public class TreeCutter {
 
 	private static int getLeafDistance(BlockState state) {
 		IntegerProperty distanceProperty = LeavesBlock.DISTANCE;
-		for (Property<?> property : state.getValues()
-			.keySet())
+		for (Property<?> property : state.getProperties())
 			if (property instanceof IntegerProperty ip && property.getName()
 				.equals("distance"))
 				distanceProperty = ip;
@@ -316,7 +315,7 @@ public class TreeCutter {
 	}
 
 	private static boolean isLeaf(BlockState state) {
-		for (Property<?> property : state.getValues().keySet())
+		for (Property<?> property : state.getProperties())
 			if (property instanceof IntegerProperty && property.getName().equals("distance") && property != BlockStateProperties.STABILITY_DISTANCE)
 				return true;
 		return false;

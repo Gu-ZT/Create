@@ -32,14 +32,14 @@ public class CarriageParticles {
 
 	public void tick(DimensionalCarriageEntity dce) {
 		Minecraft mc = Minecraft.getInstance();
-		Entity camEntity = mc.cameraEntity;
+		Entity camEntity = mc.getCameraEntity();
 		if (camEntity == null)
 			return;
 		Vec3 leadingAnchor = dce.leadingAnchor();
 		if (leadingAnchor == null || !leadingAnchor.closerThan(camEntity.position(), 64))
 			return;
 
-		RandomSource r = entity.level().random;
+		RandomSource r = entity.level().getRandom();
 		Vec3 contraptionMotion = entity.position()
 			.subtract(entity.getPrevPositionVec());
 		double length = contraptionMotion.length();

@@ -4,19 +4,19 @@ import java.util.function.BiFunction;
 
 import com.simibubi.create.content.kinetics.chainDrive.ChainDriveBlock.Part;
 import com.simibubi.create.foundation.data.SpecialBlockStateGen;
-import com.tterrag.registrate.providers.DataGenContext;
-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelGenerator;
 
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.generators.ModelFile;
 
 public class ChainDriveGenerator extends SpecialBlockStateGen {
 
-	private BiFunction<BlockState, String, ModelFile> modelFunc;
+	private final BiFunction<BlockState, String, Identifier> modelFunc;
 
-	public ChainDriveGenerator(BiFunction<BlockState, String, ModelFile> modelFunc) {
+	public ChainDriveGenerator(BiFunction<BlockState, String, Identifier> modelFunc) {
 		this.modelFunc = modelFunc;
 	}
 
@@ -51,8 +51,7 @@ public class ChainDriveGenerator extends SpecialBlockStateGen {
 		return 0;
 	}
 
-	@Override
-	public <T extends Block> ModelFile getModel(DataGenContext<Block, T> ctx, RegistrateBlockstateProvider prov,
+	public <T extends Block> Identifier getModel(DataGenContext<Block, T> ctx, RegistrumBlockModelGenerator prov,
 		BlockState state) {
 		return modelFunc.apply(state, getModelSuffix(state));
 	}

@@ -14,11 +14,10 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.theme.Color;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -29,23 +28,23 @@ public class FactoryPanelRenderer extends SmartBlockEntityRenderer<FactoryPanelB
 	}
 
 	@Override
-	protected void renderSafe(FactoryPanelBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(FactoryPanelBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 		for (FactoryPanelBehaviour behaviour : be.panels.values()) {
 			if (!behaviour.isActive())
 				continue;
 			if (behaviour.getAmount() > 0)
-				renderBulb(behaviour, partialTicks, ms, buffer, light, overlay);
+				renderBulb(behaviour, partialTicks, ms, collector, light, overlay);
 			for (FactoryPanelConnection connection : behaviour.targetedBy.values())
-				renderPath(behaviour, connection, partialTicks, ms, buffer, light, overlay);
+				renderPath(behaviour, connection, partialTicks, ms, collector, light, overlay);
 			for (FactoryPanelConnection connection : behaviour.targetedByLinks.values())
-				renderPath(behaviour, connection, partialTicks, ms, buffer, light, overlay);
+				renderPath(behaviour, connection, partialTicks, ms, collector, light, overlay);
 		}
 	}
 
 	public static void renderBulb(FactoryPanelBehaviour behaviour, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 		BlockState blockState = behaviour.blockEntity.getBlockState();
 
 		float xRot = FactoryPanelBlock.getXRot(blockState) + Mth.PI / 2;
@@ -61,15 +60,15 @@ public class FactoryPanelRenderer extends SmartBlockEntityRenderer<FactoryPanelB
 			.rotateCentered(xRot, Direction.EAST)
 			.rotateCentered(Mth.PI, Direction.UP)
 			.translate(behaviour.slot.xOffset * .5, 0, behaviour.slot.yOffset * .5)
-			.light(glow > 0.125f ? LightTexture.FULL_BRIGHT : light)
+			.light(glow > 0.125f ? LightCoordsUtil.FULL_BRIGHT : light)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.translucent()));
+			.submitInto(ms, collector, net.minecraft.client.renderer.rendertype.RenderTypes.translucentMovingBlock());
 
 		if (glow < .125f)
 			return;
 
 		glow = (float) (1 - (2 * Math.pow(glow - .75f, 2)));
-		glow = Mth.clamp(glow, -1, 1);
+		glow = Math.clamp(glow, -1, 1);
 		int color = (int) (200 * glow);
 
 		CachedBuffers.partial(partial, blockState)
@@ -77,14 +76,14 @@ public class FactoryPanelRenderer extends SmartBlockEntityRenderer<FactoryPanelB
 			.rotateCentered(xRot, Direction.EAST)
 			.rotateCentered(Mth.PI, Direction.UP)
 			.translate(behaviour.slot.xOffset * .5, 0, behaviour.slot.yOffset * .5)
-			.light(LightTexture.FULL_BRIGHT)
+			.light(LightCoordsUtil.FULL_BRIGHT)
 			.color(color, color, color, 255)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderTypes.additive()));
+			.submitInto(ms, collector, RenderTypes.additive());
 	}
 
 	public static void renderPath(FactoryPanelBehaviour behaviour, FactoryPanelConnection connection,
-		float partialTicks, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
+		float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light, int overlay) {
 		BlockState blockState = behaviour.blockEntity.getBlockState();
 		List<Direction> path = connection.getPath(behaviour.getWorld(), blockState, behaviour.getPanelPosition());
 
@@ -157,7 +156,7 @@ public class FactoryPanelRenderer extends SmartBlockEntityRenderer<FactoryPanelB
 			connectionSprite.color(color)
 				.light(light)
 				.overlay(overlay)
-				.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+				.submitInto(ms, collector, net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock());
 
 			if (pathReversed) {
 				currentX += direction.getStepX() * .5;

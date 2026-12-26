@@ -4,17 +4,14 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-
-import org.lwjgl.glfw.GLFW;
-
+import com.mojang.blaze3d.platform.InputConstants;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.gui.TickableGuiEventListener;
 import net.createmod.catnip.gui.widget.AbstractSimiWidget;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Renderable;
@@ -22,6 +19,8 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -33,21 +32,28 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 @OnlyIn(Dist.CLIENT)
-@ParametersAreNonnullByDefault
 public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMenu> extends AbstractContainerScreen<T> {
 
+	protected int imageWidth = DEFAULT_IMAGE_WIDTH;
+	protected int imageHeight = DEFAULT_IMAGE_HEIGHT;
 	protected int windowXOffset, windowYOffset;
 
 	public AbstractSimiContainerScreen(T container, Inventory inv, Component title) {
 		super(container, inv, title);
 	}
 
+	public AbstractSimiContainerScreen(T container, Inventory inv, Component title, int imageWidth, int imageHeight) {
+		super(container, inv, title, imageWidth, imageHeight);
+		this.imageWidth = imageWidth;
+		this.imageHeight = imageHeight;
+	}
+
 	/**
 	 * This method must be called before {@code super.init()}!
 	 */
 	protected void setWindowSize(int width, int height) {
-		imageWidth = width;
-		imageHeight = height;
+		this.imageWidth = width;
+		this.imageHeight = height;
 	}
 
 	/**
@@ -59,10 +65,27 @@ public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMen
 	}
 
 	@Override
+	public int getImageWidth() {
+		return this.imageWidth;
+	}
+
+	@Override
+	public int getImageHeight() {
+		return this.imageHeight;
+	}
+
+	@Override
 	protected void init() {
 		super.init();
-		leftPos += windowXOffset;
-		topPos += windowYOffset;
+		leftPos = (width - this.imageWidth) / 2 + windowXOffset;
+		topPos = (height - this.imageHeight) / 2 + windowYOffset;
+		updateScreenPositions();
+	}
+
+	@Override
+	protected boolean hasClickedOutside(double mouseX, double mouseY) {
+		return mouseX < leftPos || mouseY < topPos || mouseX >= leftPos + this.imageWidth
+			|| mouseY >= topPos + this.imageHeight;
 	}
 
 	@Override
@@ -99,30 +122,36 @@ public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMen
 		}
 	}
 
-	/*@Override
-	public void renderBackground(GuiGraphics pGuiGraphics, int pMouseX, int pMouseY, float pPartialTick) {
-		NeoForge.EVENT_BUS.post(new ContainerScreenEvent.Render.Background(this, pGuiGraphics, pMouseX, pMouseY));
-		renderBg(pGuiGraphics, pPartialTick, pMouseX, pMouseY);
-	}*/
+	@Override
+	public void extractBackground(GuiGraphicsExtractor graphics) {
+		super.extractBackground(graphics);
+		renderBg(graphics, AnimationTickHolder.getPartialTicksUI(), graphics.mouseX(), graphics.mouseY());
+	}
+
+	protected void renderBg(GuiGraphicsExtractor graphics, float partialTicks, int mouseX, int mouseY) {}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		partialTicks = AnimationTickHolder.getPartialTicksUI();
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		float partialTicks = AnimationTickHolder.getPartialTicksUI();
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
 
-		super.render(graphics, mouseX, mouseY, partialTicks);
+		super.extractRenderState(graphics);
 
 		renderForeground(graphics, mouseX, mouseY, partialTicks);
 	}
 
 	@Override
-	protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+	protected void extractLabels(GuiGraphicsExtractor graphics) {
 		// no-op to prevent screen- and inventory-title from being rendered at incorrect
 		// location
 		// could also set this.titleX/Y and this.playerInventoryTitleX/Y to the proper
 		// values instead
 	}
 
-	protected void renderForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {}
+
+	protected void renderForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		renderTooltip(graphics, mouseX, mouseY);
 		for (Renderable widget : renderables) {
 			if (widget instanceof AbstractSimiWidget simiWidget && simiWidget.isMouseOver(mouseX, mouseY)) {
@@ -131,32 +160,32 @@ public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMen
 					continue;
 				int ttx = simiWidget.lockedTooltipX == -1 ? mouseX : simiWidget.lockedTooltipX + simiWidget.getX();
 				int tty = simiWidget.lockedTooltipY == -1 ? mouseY : simiWidget.lockedTooltipY + simiWidget.getY();
-				graphics.renderComponentTooltip(font, tooltip, ttx, tty);
+				graphics.setComponentTooltipForNextFrame(font, tooltip, ttx, tty);
 			}
 		}
 	}
 
 	public int getLeftOfCentered(int textureWidth) {
-		return leftPos - windowXOffset + (imageWidth - textureWidth) / 2;
+		return leftPos - windowXOffset + (this.imageWidth - textureWidth) / 2;
 	}
 
-	public void renderPlayerInventory(GuiGraphics graphics, int x, int y) {
+	public void renderPlayerInventory(GuiGraphicsExtractor graphics, int x, int y) {
 		AllGuiTextures.PLAYER_INVENTORY.render(graphics, x, y);
-		graphics.drawString(font, playerInventoryTitle, x + 8, y + 6, 0x404040, false);
+		graphics.text(font, playerInventoryTitle, x + 8, y + 6, 0xFF404040, false);
 	}
 
 	@Override
-	public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
-		if (getFocused() instanceof EditBox && pKeyCode != GLFW.GLFW_KEY_ESCAPE)
-			return getFocused().keyPressed(pKeyCode, pScanCode, pModifiers);
-		return super.keyPressed(pKeyCode, pScanCode, pModifiers);
+	public boolean keyPressed(KeyEvent event) {
+		if (getFocused() instanceof EditBox && event.key() != InputConstants.KEY_ESCAPE)
+			return getFocused().keyPressed(event);
+		return super.keyPressed(event);
 	}
 
 	@Override
-	public boolean mouseClicked(double pMouseX, double pMouseY, int pButton) {
-		if (getFocused() != null && !getFocused().isMouseOver(pMouseX, pMouseY))
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (getFocused() != null && !getFocused().isMouseOver(event.x(), event.y()))
 			setFocused(null);
-		return super.mouseClicked(pMouseX, pMouseY, pButton);
+		return super.mouseClicked(event, doubleClick);
 	}
 
 	@Override
@@ -179,12 +208,12 @@ public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMen
 	}
 
 	@Deprecated
-	protected void debugWindowArea(GuiGraphics graphics) {
-		graphics.fill(leftPos + imageWidth, topPos + imageHeight, leftPos, topPos, 0xD3D3D3D3);
+	protected void debugWindowArea(GuiGraphicsExtractor graphics) {
+		graphics.fill(leftPos + this.imageWidth, topPos + this.imageHeight, leftPos, topPos, 0xD3D3D3D3);
 	}
 
 	@Deprecated
-	protected void debugExtraAreas(GuiGraphics graphics) {
+	protected void debugExtraAreas(GuiGraphicsExtractor graphics) {
 		for (Rect2i area : getExtraAreas()) {
 			graphics.fill(area.getX() + area.getWidth(), area.getY() + area.getHeight(), area.getX(), area.getY(),
 				0xD3D3D3D3);
@@ -192,6 +221,10 @@ public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMen
 	}
 
 	protected void playUiSound(SoundEvent sound, float volume, float pitch) {
+		playUiSound(net.minecraft.core.Holder.direct(sound), volume, pitch);
+	}
+
+	protected void playUiSound(net.minecraft.core.Holder<SoundEvent> sound, float volume, float pitch) {
 		Minecraft.getInstance()
 			.getSoundManager()
 			.play(SimpleSoundInstance.forUI(sound, pitch, volume * 0.25f));

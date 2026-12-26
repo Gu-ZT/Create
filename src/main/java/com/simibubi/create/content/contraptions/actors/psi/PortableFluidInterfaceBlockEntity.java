@@ -4,17 +4,21 @@ import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.content.contraptions.Contraption;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Unit;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.EmptyResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class PortableFluidInterfaceBlockEntity extends PortableStorageInterfaceBlockEntity {
 
-	protected IFluidHandler capability;
+	protected ResourceHandler<FluidResource> capability;
 
 	public PortableFluidInterfaceBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
@@ -23,14 +27,14 @@ public class PortableFluidInterfaceBlockEntity extends PortableStorageInterfaceB
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 		event.registerBlockEntity(
-				Capabilities.FluidHandler.BLOCK,
+				Capabilities.Fluid.BLOCK,
 				AllBlockEntityTypes.PORTABLE_FLUID_INTERFACE.get(),
 				(be, context) -> be.capability
 		);
 	}
 
 	@Override
-	public void startTransferringTo(Contraption contraption, float distance) {;
+	public void startTransferringTo(Contraption contraption, float distance) {
 		capability = new InterfaceFluidHandler(contraption.getStorage().getFluids());
 		invalidateCapability();
 		super.startTransferringTo(contraption, distance);
@@ -48,66 +52,70 @@ public class PortableFluidInterfaceBlockEntity extends PortableStorageInterfaceB
 		super.stopTransferring();
 	}
 
-	private IFluidHandler createEmptyHandler() {
-		return new InterfaceFluidHandler(new FluidTank(0));
+	private ResourceHandler<FluidResource> createEmptyHandler() {
+		return new InterfaceFluidHandler(EmptyResourceHandler.instance());
 	}
 
-	public class InterfaceFluidHandler implements IFluidHandler {
-
-		private IFluidHandler wrapped;
-
-		public InterfaceFluidHandler(IFluidHandler wrapped) {
-			this.wrapped = wrapped;
+	private final SnapshotJournal<Unit> transferJournal = new SnapshotJournal<>() {
+		@Override
+		protected Unit createSnapshot() {
+			return Unit.INSTANCE;
 		}
 
 		@Override
-		public int getTanks() {
-			return wrapped.getTanks();
+		protected void revertToSnapshot(Unit snapshot) {
 		}
 
 		@Override
-		public FluidStack getFluidInTank(int tank) {
-			return wrapped.getFluidInTank(tank);
+		protected void onRootCommit(Unit originalState) {
+			onContentTransferred();
+		}
+	};
+
+	public class InterfaceFluidHandler extends DelegatingResourceHandler<FluidResource> {
+
+		public InterfaceFluidHandler(ResourceHandler<FluidResource> wrapped) {
+			super(() -> wrapped);
 		}
 
 		@Override
-		public int getTankCapacity(int tank) {
-			return wrapped.getTankCapacity(tank);
-		}
-
-		@Override
-		public boolean isFluidValid(int tank, FluidStack stack) {
-			return wrapped.isFluidValid(tank, stack);
-		}
-
-		@Override
-		public int fill(FluidStack resource, FluidAction action) {
+		public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
 			if (!isConnected())
 				return 0;
-			int fill = wrapped.fill(resource, action);
-			if (fill > 0 && action.execute())
-				keepAlive();
-			return fill;
+			int filled = super.insert(index, resource, amount, transaction);
+			if (filled > 0)
+				transferJournal.updateSnapshots(transaction);
+			return filled;
 		}
 
 		@Override
-		public FluidStack drain(FluidStack resource, FluidAction action) {
-			if (!canTransfer())
-				return FluidStack.EMPTY;
-			FluidStack drain = wrapped.drain(resource, action);
-			if (!drain.isEmpty() && action.execute())
-				keepAlive();
-			return drain;
+		public int insert(FluidResource resource, int amount, TransactionContext transaction) {
+			if (!isConnected())
+				return 0;
+			int filled = super.insert(resource, amount, transaction);
+			if (filled > 0)
+				transferJournal.updateSnapshots(transaction);
+			return filled;
 		}
 
 		@Override
-		public FluidStack drain(int maxDrain, FluidAction action) {
+		public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
 			if (!canTransfer())
-				return FluidStack.EMPTY;
-			FluidStack drain = wrapped.drain(maxDrain, action);
-			if (!drain.isEmpty() && action.execute())
-				keepAlive();
-			return drain;
+				return 0;
+			int drained = super.extract(index, resource, amount, transaction);
+			if (drained > 0)
+				transferJournal.updateSnapshots(transaction);
+			return drained;
+		}
+
+		@Override
+		public int extract(FluidResource resource, int amount, TransactionContext transaction) {
+			if (!canTransfer())
+				return 0;
+			int drained = super.extract(resource, amount, transaction);
+			if (drained > 0)
+				transferJournal.updateSnapshots(transaction);
+			return drained;
 		}
 
 		public void keepAlive() {

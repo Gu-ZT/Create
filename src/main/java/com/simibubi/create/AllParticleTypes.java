@@ -14,15 +14,17 @@ import com.simibubi.create.foundation.particle.AirParticleData;
 import com.simibubi.create.foundation.particle.ICustomParticleData;
 
 import net.createmod.catnip.lang.Lang;
+import net.minecraft.client.core.registries.ClientRegistries;
+import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 import org.jetbrains.annotations.ApiStatus.Internal;
 
@@ -54,9 +56,11 @@ public enum AllParticleTypes {
 	}
 
 	@OnlyIn(Dist.CLIENT)
-	public static void registerFactories(RegisterParticleProvidersEvent event) {
-		for (AllParticleTypes particle : values())
-			particle.entry.registerFactory(event);
+	public static void registerFactories(RegisterEvent event) {
+		event.register(ClientRegistries.PARTICLE_PROVIDER, helper -> {
+			for (AllParticleTypes particle : values())
+				particle.entry.registerFactory(helper);
+		});
 	}
 
 	public ParticleType<?> get() {
@@ -77,15 +81,12 @@ public enum AllParticleTypes {
 		public ParticleEntry(String name, Supplier<? extends ICustomParticleData<D>> typeFactory) {
 			this.name = name;
 			this.typeFactory = typeFactory;
-
 			object = REGISTER.register(name, () -> this.typeFactory.get().createType());
 		}
 
 		@OnlyIn(Dist.CLIENT)
-		public void registerFactory(RegisterParticleProvidersEvent event) {
-			typeFactory.get()
-				.register(object.get(), event);
+		public void registerFactory(RegisterEvent.RegisterHelper<ParticleProvider<?>> helper) {
+			typeFactory.get().register(object.get(), helper);
 		}
-
 	}
 }

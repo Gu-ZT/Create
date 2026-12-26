@@ -17,13 +17,15 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 
 public class FluidThresholdCondition extends CargoThresholdCondition {
 
@@ -46,9 +48,11 @@ public class FluidThresholdCondition extends CargoThresholdCondition {
 
 		int foundFluid = 0;
 		for (Carriage carriage : train.carriages) {
-			IFluidHandler fluids = carriage.storage.getFluids();
-			for (int i = 0; i < fluids.getTanks(); i++) {
-				FluidStack fluidInTank = fluids.getFluidInTank(i);
+			ResourceHandler<FluidResource> fluids = carriage.storage.getFluids();
+			if (fluids == null)
+				continue;
+			for (int i = 0; i < fluids.size(); i++) {
+				FluidStack fluidInTank = FluidUtil.getStack(fluids, i);
 				if (!compareStack.test(level, fluidInTank))
 					continue;
 				foundFluid += fluidInTank.getAmount();
@@ -69,7 +73,7 @@ public class FluidThresholdCondition extends CargoThresholdCondition {
 	protected void readAdditional(HolderLookup.Provider registries, CompoundTag tag) {
 		super.readAdditional(registries, tag);
 		if (tag.contains("Bucket"))
-			compareStack = FilterItemStack.of(registries, tag.getCompound("Bucket"));
+			compareStack = FilterItemStack.of(registries, tag.getCompoundOrEmpty("Bucket"));
 	}
 
 	@Override
@@ -107,7 +111,7 @@ public class FluidThresholdCondition extends CargoThresholdCondition {
 	}
 
 	@Override
-	public ResourceLocation getId() {
+	public Identifier getId() {
 		return Create.asResource("fluid_threshold");
 	}
 

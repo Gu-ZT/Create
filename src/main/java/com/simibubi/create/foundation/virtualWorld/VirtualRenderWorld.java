@@ -14,21 +14,29 @@ import dev.engine_room.flywheel.api.visualization.VisualizationLevel;
 import it.unimi.dsi.fastutil.objects.Object2ShortMap;
 import it.unimi.dsi.fastutil.objects.Object2ShortOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.particles.ExplosionParticleInfo;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.TickRateManager;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
+import net.minecraft.world.clock.ClockManager;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
-import net.minecraft.world.item.alchemy.PotionBrewing;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeAccess;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
@@ -37,6 +45,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -50,14 +59,15 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.level.storage.LevelData.RespawnData;
 import net.minecraft.world.level.storage.WritableLevelData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.ticks.LevelTickAccess;
+import net.neoforged.neoforge.entity.PartEntity;
+import net.neoforged.neoforge.model.data.ModelData;
 
-import net.neoforged.neoforge.client.model.data.ModelData;
-
-public class VirtualRenderWorld extends Level implements VisualizationLevel {
+public class VirtualRenderWorld extends Level implements VisualizationLevel, BlockAndTintGetter {
 	protected final Level level;
 	protected final int minBuildHeight;
 	protected final int height;
@@ -79,8 +89,14 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	private int externalPackedLight = 0;
 
 	public VirtualRenderWorld(Level level, int minBuildHeight, int height, Vec3i biomeOffset, Runnable onBlockUpdated) {
-		super((WritableLevelData) level.getLevelData(), level.dimension(), level.registryAccess(), level.dimensionTypeRegistration(), level.getProfilerSupplier(),
-			true, false, 0, 0);
+		super(
+			(WritableLevelData) level.getLevelData(),
+			level.dimension(),
+			level.registryAccess(),
+			level.dimensionTypeRegistration(),
+			true,
+			0
+		);
 		this.level = level;
 		this.minBuildHeight = nextMultipleOf16(minBuildHeight);
 		this.height = nextMultipleOf16(height);
@@ -127,9 +143,9 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 		var selfBrightness = super.getBrightness(lightType, blockPos);
 
 		if (lightType == LightLayer.SKY) {
-			return Math.max(selfBrightness, LightTexture.sky(externalPackedLight));
+			return Math.max(selfBrightness, LightCoordsUtil.sky(externalPackedLight));
 		} else {
-			return Math.max(selfBrightness, LightTexture.block(externalPackedLight));
+			return Math.max(selfBrightness, LightCoordsUtil.block(externalPackedLight));
 		}
 	}
 
@@ -272,7 +288,6 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 		}
 	}
 
-	@Override
 	public ModelData getModelData(BlockPos pos) {
 		var blockEntity = getBlockEntity(pos);
 		if (blockEntity != null) {
@@ -292,7 +307,7 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public int getMinBuildHeight() {
+	public int getMinY() {
 		return minBuildHeight;
 	}
 
@@ -309,17 +324,10 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public Holder<Biome> getNoiseBiome(int x, int y, int z) {
+	public Holder<Biome> getUncachedBiome(int x, int y, int z) {
 		// Control flow should never reach this method,
 		// so we add biomeOffset in case some other mod calls this directly.
-		return level.getNoiseBiome(x + biomeOffset.getX(), y + biomeOffset.getY(), z + biomeOffset.getZ());
-	}
-
-	@Override
-	public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-		// Control flow should never reach this method,
-		// so we add biomeOffset in case some other mod calls this directly.
-		return level.getUncachedNoiseBiome(x + biomeOffset.getX(), y + biomeOffset.getY(), z + biomeOffset.getZ());
+		return level.getUncachedBiome(x + biomeOffset.getX(), y + biomeOffset.getY(), z + biomeOffset.getZ());
 	}
 
 	// RENDERING CONSTANTS
@@ -330,8 +338,16 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public float getShade(Direction direction, boolean shade) {
-		return 1f;
+	public CardinalLighting cardinalLighting() {
+		return CardinalLighting.DEFAULT;
+	}
+
+	@Override
+	public int getBlockTint(BlockPos pos, ColorResolver colorResolver) {
+		if (level instanceof BlockAndTintGetter batg) {
+			return batg.getBlockTint(pos.offset(biomeOffset), colorResolver);
+		}
+		return colorResolver.getColor(getBiome(pos).value(), pos.getX() + biomeOffset.getX(), pos.getZ() + biomeOffset.getZ());
 	}
 
 	// THIN WRAPPERS
@@ -342,13 +358,8 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public RecipeManager getRecipeManager() {
-		return level.getRecipeManager();
-	}
-
-	@Override
-	public BiomeManager getBiomeManager() {
-		return level.getBiomeManager();
+	public RecipeAccess recipeAccess() {
+		return level.recipeAccess();
 	}
 
 	@Override
@@ -367,31 +378,36 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public PotionBrewing potionBrewing() {
-		return level.potionBrewing();
+	public ClockManager clockManager() {
+		return level.clockManager();
 	}
 
 	@Override
-	public void setDayTimeFraction(float v) {
-		level.setDayTimeFraction(v);
+	public EnvironmentAttributeSystem environmentAttributes() {
+		return level.environmentAttributes();
 	}
 
 	@Override
-	public void setDayTimePerTick(float v) {
-		level.setDayTimePerTick(v);
+	public WorldBorder getWorldBorder() {
+		return level.getWorldBorder();
 	}
 
 	@Override
-	public float getDayTimeFraction() {
-		return level.getDayTimeFraction();
+	public int getSeaLevel() {
+		return level.getSeaLevel();
 	}
 
 	@Override
-	public float getDayTimePerTick() {
-		return level.getDayTimePerTick();
+	public void setRespawnData(RespawnData respawnData) {
+		level.setRespawnData(respawnData);
 	}
 
-	// ADDITIONAL OVERRRIDES
+	@Override
+	public RespawnData getRespawnData() {
+		return level.getRespawnData();
+	}
+
+	// ADDITIONAL OVERRIDES
 
 	@Override
 	public void updateNeighbourForOutputSignal(BlockPos pos, Block block) {
@@ -410,24 +426,42 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	// UNIMPORTANT IMPLEMENTATIONS
 
 	@Override
-	public void playSeededSound(Player player, double x, double y, double z, Holder<SoundEvent> soundEvent,
+	public void playSeededSound(@Nullable Entity player, double x, double y, double z, Holder<SoundEvent> soundEvent,
 								SoundSource soundSource, float volume, float pitch, long seed) {
 	}
 
 	@Override
-	public void playSeededSound(Player player, Entity entity, Holder<SoundEvent> soundEvent, SoundSource soundSource,
+	public void playSeededSound(@Nullable Entity player, Entity entity, Holder<SoundEvent> soundEvent, SoundSource soundSource,
 								float volume, float pitch, long seed) {
 	}
 
 	@Override
-	public String gatherChunkSourceStats() {
-		return "";
+	public void playSound(@Nullable Entity except, double x, double y, double z, SoundEvent sound,
+						  SoundSource source, float volume, float pitch) {
+	}
+
+	@Override
+	public void playSound(@Nullable Entity except, Entity sourceEntity, SoundEvent sound,
+						  SoundSource source, float volume, float pitch) {
+	}
+
+	@Override
+	public void explode(@Nullable Entity source, @Nullable DamageSource damageSource,
+						@Nullable ExplosionDamageCalculator damageCalculator, double x, double y, double z, float r,
+						boolean fire, ExplosionInteraction interactionType, ParticleOptions smallExplosionParticles,
+						ParticleOptions largeExplosionParticles, WeightedList<ExplosionParticleInfo> blockParticles,
+						Holder<SoundEvent> explosionSound) {
 	}
 
 	@Override
 	@Nullable
 	public Entity getEntity(int id) {
 		return null;
+	}
+
+	@Override
+	public Collection<? extends PartEntity<?>> dragonParts() {
+		return List.of();
 	}
 
 	@Override
@@ -442,21 +476,11 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public void setMapData(MapId mapId, MapItemSavedData mapItemSavedData) {
-	}
-
-	@NotNull
-	@Override
-	public MapId getFreeMapId() {
-		return new MapId(0);
-	}
-
-	@Override
 	public void destroyBlockProgress(int breakerId, BlockPos pos, int progress) {
 	}
 
 	@Override
-	public void levelEvent(@Nullable Player player, int type, BlockPos pos, int data) {
+	public void levelEvent(@Nullable Entity entity, int type, BlockPos pos, int data) {
 	}
 
 	@Override
@@ -464,7 +488,7 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	}
 
 	@Override
-	public List<? extends Player> players() {
+	public @NotNull List<? extends Player> players() {
 		return Collections.emptyList();
 	}
 
@@ -481,23 +505,23 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 	// Intentionally copied from LevelHeightAccessor. Lithium overrides these methods so we need to, too.
 
 	@Override
-	public int getMaxBuildHeight() {
-		return this.getMinBuildHeight() + this.getHeight();
+	public int getMaxY() {
+		return this.getMinY() + this.getHeight();
 	}
 
 	@Override
 	public int getSectionsCount() {
-		return this.getMaxSection() - this.getMinSection();
+		return this.getMaxSectionY() - this.getMinSectionY();
 	}
 
 	@Override
-	public int getMinSection() {
-		return SectionPos.blockToSectionCoord(this.getMinBuildHeight());
+	public int getMinSectionY() {
+		return SectionPos.blockToSectionCoord(this.getMinY());
 	}
 
 	@Override
-	public int getMaxSection() {
-		return SectionPos.blockToSectionCoord(this.getMaxBuildHeight() - 1) + 1;
+	public int getMaxSectionY() {
+		return SectionPos.blockToSectionCoord(this.getMaxY() - 1) + 1;
 	}
 
 	@Override
@@ -507,7 +531,7 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 
 	@Override
 	public boolean isOutsideBuildHeight(int y) {
-		return y < this.getMinBuildHeight() || y >= this.getMaxBuildHeight();
+		return y < this.getMinY() || y >= this.getMaxY();
 	}
 
 	@Override
@@ -517,11 +541,11 @@ public class VirtualRenderWorld extends Level implements VisualizationLevel {
 
 	@Override
 	public int getSectionIndexFromSectionY(int sectionY) {
-		return sectionY - this.getMinSection();
+		return sectionY - this.getMinSectionY();
 	}
 
 	@Override
 	public int getSectionYFromSectionIndex(int sectionIndex) {
-		return sectionIndex + this.getMinSection();
+		return sectionIndex + this.getMinSectionY();
 	}
 }

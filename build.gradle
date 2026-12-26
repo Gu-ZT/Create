@@ -1,11 +1,9 @@
 plugins {
+    id("java-library")
     id("idea")
     id("eclipse")
     id("maven-publish")
-    id("net.kyori.blossom") version "2.2.0" // https://github.com/KyoriPowered/blossom
-    id("dev.ithundxr.silk") version "1.0.1" // https://github.com/ithundxr/silk
-    id("net.neoforged.moddev") version "2.0.141" // https://projects.neoforged.net/neoforged/ModDevGradle
-    id("me.modmuss50.mod-publish-plugin") version "1.1.0" // https://github.com/modmuss50/mod-publish-plugin
+    id("net.neoforged.moddev") version "2.0.151" // https://projects.neoforged.net/neoforged/ModDevGradle
 }
 
 boolean dev = System.getenv("RELEASE") == null || System.getenv("RELEASE") == "false"
@@ -16,7 +14,7 @@ group = "com.simibubi.create"
 version = mod_version + (dev && buildNumber != null ? "-${buildNumber}" : "")
 
 java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
     withSourcesJar()
 }
 
@@ -36,13 +34,6 @@ neoForge {
         publish(file("src/main/resources/META-INF/accesstransformer.cfg"))
     }
 
-    if (parchment_version != "none") {
-        parchment {
-            minecraftVersion = parchment_minecraft_version == "same" ? minecraft_version : parchment_minecraft_version
-            mappingsVersion = parchment_version
-        }
-    }
-
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
@@ -54,8 +45,6 @@ neoForge {
             systemProperty("forge.logging.markers", "REGISTRIES")
             jvmArgument("-XX:+IgnoreUnrecognizedVMOptions")
             jvmArgument("-XX:+AllowEnhancedClassRedefinition")
-            //jvmArgument("-XX:-OmitStackTraceInFastThrow") // uncomment when you get exceptions with null messages etc
-            //jvmArgument("-XX:+UnlockCommercialFeatures") // uncomment for profiling
 
             systemProperty("mixin.debug.verbose", "true")
             systemProperty("mixin.debug.export", "true")
@@ -77,8 +66,8 @@ neoForge {
             programArgument("--nogui")
         }
 
-        data {
-            data()
+        clientData {
+            clientData()
 
             programArguments.addAll(
                 "--mod", mod_id as String,
@@ -95,28 +84,29 @@ neoForge {
 }
 
 repositories {
-    maven { url = "https://maven.createmod.net" } // Ponder, Flywheel
-    maven { url = "https://maven.ithundxr.dev/snapshots" } // Registrate
-    maven { url = "https://maven.blamejared.com" } // JEI, Vazkii's Mods
+    exclusiveContent {
+        forRepositories(
+            maven {
+                name = "Cjsah Maven"
+                url = "https://server.cjsah.net:1002/maven/releases/"
+            }
+        )
+        filter {
+            includeGroup "dev.anvilcraft.lib"
+            includeGroup "dev.dubhe"
+        }
+    }
+    mavenLocal()
+    mavenCentral()
+    maven { url = "https://maven.createmod.net" }
+    maven { url = "https://maven.blamejared.com" } // JEI
     maven { url = "https://maven.theillusivec4.top/" } // Curios API
     maven {
         url = "https://maven.squiddev.cc" // CC: Tweaked
         content { includeGroup "cc.tweaked" }
     }
-    maven { url = "https://www.cursemaven.com" }
     maven { url = "https://api.modrinth.com/maven" }
-    maven { url = "https://maven.ftb.dev/releases" } // FTB Mods
-    maven { url = "https://maven.architectury.dev" } // Arch API
-    // NeoForge config api port, needed by ponder
-    maven { url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven" }
-    maven {
-        url = "https://jm.gserv.me/repository/maven-public" // JourneyMap
-        content {
-            includeGroup "info.journeymap"
-            includeGroup "mysticdrew"
-        }
-    }
-    maven { url "https://chocolateminecraft.com/maven" } // Xaero
+    maven { url = "https://chocolateminecraft.com/maven" } // Xaero
 }
 
 configurations {
@@ -129,75 +119,108 @@ configurations {
 }
 
 dependencies {
-    // Required dependencies
-    jarJar(api("com.tterrag.registrate:Registrate:$registrate_version"))
+    // AnvilLib 26.4.1 (replaces Registrate, Catnip net/config/codec/util, radial menus, etc.)
+    api("dev.anvilcraft.lib:anvillib-neoforge-26.4:${anvillib_version}")
 
-    compileOnlyApi("dev.engine-room.flywheel:flywheel-neoforge-api-$minecraft_version:$flywheel_version")
-    jarJar(runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-$minecraft_version:$flywheel_version") {
-        version {
-            strictly "[${flywheel_version},2.0)"
-            prefer flywheel_version
-        }
-    })
+    // Optional compat dependencies (gated during Milestone 1 core port; re-enabled in Phase 2E)
+    if (jei_enable.toBoolean()) {
+        localImplementation("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}")
+    }
 
-    jarJar(api("net.createmod.ponder:ponder-neoforge:$ponder_version+mc$minecraft_version") {
-        version {
-            strictly "[$ponder_version+mc$minecraft_version,)"
-            prefer "$ponder_version+mc$minecraft_version"
-        }
-    })
+    if (curios_enable.toBoolean()) {
+        compileOnly("top.theillusivec4.curios:curios-neoforge:${curios_version}+26.4:api")
+        localRuntimeOnly("top.theillusivec4.curios:curios-neoforge:${curios_version}+26.4")
+    }
 
-    // Local dependencies - not published to consumers
-    localRuntimeOnly("dev.engine-room.vanillin:vanillin-neoforge-$minecraft_version:$vanillin_version")
-
-    localImplementation("mezz.jei:jei-$minecraft_version-neoforge:$jei_version")
-
-    compileOnly("top.theillusivec4.curios:curios-neoforge:$curios_version+$minecraft_version:api")
-    localRuntimeOnly("top.theillusivec4.curios:curios-neoforge:$curios_version+$minecraft_version")
-
-    compileOnly("maven.modrinth:sodium:mc$minecraft_version-$sodium_version-neoforge")
+    if (sodium_enable.toBoolean()) {
+        compileOnly("maven.modrinth:sodium:mc26.4-${sodium_version}-neoforge")
+    }
 
     if (cc_tweaked_enable.toBoolean()) {
-        compileOnly("cc.tweaked:cc-tweaked-$minecraft_version-core-api:$cc_tweaked_version")
-        compileOnly("cc.tweaked:cc-tweaked-$minecraft_version-forge-api:$cc_tweaked_version")
-        localRuntimeOnly("cc.tweaked:cc-tweaked-$minecraft_version-forge:$cc_tweaked_version")
+        compileOnly("cc.tweaked:cc-tweaked-${minecraft_version}-core-api:${cc_tweaked_version}")
+        compileOnly("cc.tweaked:cc-tweaked-${minecraft_version}-forge-api:${cc_tweaked_version}")
+        localRuntimeOnly("cc.tweaked:cc-tweaked-${minecraft_version}-forge:${cc_tweaked_version}")
     }
+}
 
-    compileOnly("maven.modrinth:farmers-delight:${farmers_delight_version}")
-    if (farmers_delight_enable.toBoolean()) {
-        localImplementation("maven.modrinth:farmers-delight:${farmers_delight_version}")
+// Generate CreateBuildInfo.java without Blossom (Gradle 9 clean)
+def generatedBuildInfoDir = layout.buildDirectory.dir("generated/sources/buildInfo/java")
+def generateBuildInfo = tasks.register("generateBuildInfo") {
+    inputs.property("version", mod_version)
+    inputs.property("gitCommit", gitHash.toString())
+    outputs.dir(generatedBuildInfoDir)
+    doLast {
+        def outFile = generatedBuildInfoDir.get().file("com/simibubi/create/CreateBuildInfo.java").asFile
+        outFile.parentFile.mkdirs()
+        outFile.text = """package com.simibubi.create;
+
+public class CreateBuildInfo {
+    public static String VERSION = "${mod_version}";
+    public static String GIT_COMMIT = "${gitHash}";
+}
+"""
     }
-
-    localRuntimeOnly("dev.architectury:architectury-neoforge:13d.0.8")
-    localImplementation("dev.ftb.mods:ftb-chunks-neoforge:2101.1.1")
-    localImplementation("dev.ftb.mods:ftb-teams-neoforge:2101.1.0")
-    localImplementation("dev.ftb.mods:ftb-library-neoforge:2101.1.3")
-
-    localImplementation("maven.modrinth:journeymap:1.21.1-6.0.0-beta.54+neoforge")
-    localImplementation("info.journeymap:journeymap-api-neoforge:2.0.0-1.21.1-20260205.200232-15") {
-        exclude(group: "curse.maven") // Pulls in a old version of journey map which is for forge
-    }
-
-    compileOnly("xaero.lib:xaerolib-neoforge-1.21:1.0.42")
-    compileOnly("curse.maven:xaeros-world-map-317780:7401095")
 }
 
 sourceSets.main {
     java {
+        srcDir(generateBuildInfo)
+
+        // Optional compats gated for Milestone 1 core compilation
         if (!cc_tweaked_enable.toBoolean()) {
             exclude("com/simibubi/create/compat/computercraft/implementation/**")
         }
+        if (!jei_enable.toBoolean()) {
+            exclude("com/simibubi/create/compat/jei/**")
+        }
+        if (!curios_enable.toBoolean()) {
+            exclude("com/simibubi/create/compat/curios/**")
+        }
+        if (!sodium_enable.toBoolean()) {
+            exclude("com/simibubi/create/compat/sodium/**")
+        }
+        if (!farmers_delight_enable.toBoolean()) {
+            exclude("com/simibubi/create/compat/farmersdelight/**")
+        }
+        // Unavailable for 26.4.1 (FTB) or deferred map compats for Milestone 1
+        exclude("com/simibubi/create/compat/ftb/**")
+        exclude("com/simibubi/create/compat/trainmap/FTBChunksTrainMap.java")
+        exclude("com/simibubi/create/compat/trainmap/JourneyTrainMap.java")
+        exclude("com/simibubi/create/compat/trainmap/XaeroTrainMap.java")
+        exclude("com/simibubi/create/foundation/mixin/compat/xaeros/**")
+
+        // Strategy P1 (Milestone 1): Defer Ponder 3D scenes & gametests; minimal Ponder API stubs live in net/createmod/ponder
+        exclude("com/simibubi/create/infrastructure/ponder/**")
+        exclude("com/simibubi/create/foundation/ponder/**")
+        exclude("com/simibubi/create/infrastructure/gametest/**")
+
+        // Strategy F1 (Milestone 1): Exclude Flywheel instanced GPU visuals (non-Flywheel BER fallbacks render everything)
+        exclude("com/simibubi/create/**/*Visual.java")
+        exclude("com/simibubi/create/foundation/render/AllInstanceTypes.java")
+        exclude("com/simibubi/create/foundation/render/SpecialModels.java")
+        exclude("com/simibubi/create/foundation/utility/flywheel/**")
+        exclude("com/simibubi/create/content/fluids/FluidInstance.java")
+        exclude("com/simibubi/create/content/kinetics/base/RotatingInstance.java")
+        exclude("com/simibubi/create/content/processing/burner/ScrollInstance.java")
+        exclude("com/simibubi/create/content/processing/burner/ScrollTransformedInstance.java")
+        exclude("com/simibubi/create/content/contraptions/actors/ActorInstance.java")
+        exclude("com/simibubi/create/content/contraptions/actors/psi/PIInstance.java")
+
+        // Milestone 1: Exclude offline datagen-only providers (all generated JSON assets/data live in src/generated/resources)
+        exclude("com/simibubi/create/infrastructure/data/**")
+        exclude("com/simibubi/create/foundation/data/CreateDatamapProvider.java")
+        exclude("com/simibubi/create/foundation/data/DamageTypeTagGen.java")
+        exclude("com/simibubi/create/foundation/data/SimpleDatagenIngredient.java")
+        exclude("com/simibubi/create/foundation/data/recipe/Create*RecipeGen.java")
+        exclude("com/simibubi/create/foundation/data/recipe/CreateRecipeProvider.java")
+        exclude("com/simibubi/create/foundation/data/recipe/LogStrippingFakeRecipes.java")
+        exclude("com/simibubi/create/content/**/*Generator.java")
     }
 
     resources {
         srcDir("src/generated/resources")
         exclude(".cache/")
         exclude("data/create/.wiki")
-    }
-
-    blossom.javaSources {
-        property("version", mod_version)
-        property("gitCommit", gitHash.toString())
     }
 }
 
@@ -215,20 +238,22 @@ tasks.withType(Jar).configureEach {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
+    if (project.hasProperty("maxerrs")) {
+        options.compilerArgs.addAll(["-Xmaxerrs", project.property("maxerrs").toString()])
+    }
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
-        "mod_version"           : mod_version,
-        "mod_id"                : mod_id,
-        "mod_name"              : mod_name,
-        "mod_author"            : mod_author,
-        "mod_description"       : mod_description,
-        "mod_license"           : mod_license,
-        "neo_version"           : neo_version,
-        "minecraft_version"     : minecraft_version,
-        "ponder_version"        : ponder_version,
-        "flywheel_version_range": flywheel_version_range,
+        "mod_version"            : mod_version,
+        "mod_id"                 : mod_id,
+        "mod_name"               : mod_name,
+        "mod_author"             : mod_author,
+        "mod_description"        : mod_description,
+        "mod_license"            : mod_license,
+        "neo_version_range"      : neo_version_range,
+        "minecraft_version_range": minecraft_version_range,
+        "loader_version_range"   : loader_version_range,
     ]
     inputs.properties(replaceProperties)
     expand(replaceProperties)
@@ -238,6 +263,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 
 sourceSets.main.resources.srcDir(generateModMetadata)
 neoForge.ideSyncTask(generateModMetadata)
+neoForge.ideSyncTask(generateBuildInfo)
 
 publishing {
     publications {
@@ -247,45 +273,7 @@ publishing {
     }
 
     repositories {
-        maven {
-            url = "https://maven.createmod.net"
-            credentials {
-                username = providers.environmentVariable("MAVEN_USERNAME").orNull
-                password = providers.environmentVariable("MAVEN_PASSWORD").orNull
-            }
-        }
-    }
-}
-
-publishMods {
-    file = jar.archiveFile
-    changelog = silk.changelog
-    type = STABLE
-    version = "$mod_version+mc$minecraft_version"
-    displayName = "$mod_name $mod_version for mc$minecraft_version"
-    modLoaders.add("neoforge")
-
-    curseforge {
-        accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
-        projectId = "328085"
-        minecraftVersions.add(minecraft_version)
-    }
-
-    modrinth {
-        accessToken = providers.environmentVariable("MODRINTH_TOKEN")
-        projectId = "LNytGWDc"
-        minecraftVersions.add(minecraft_version)
-    }
-
-    github {
-        accessToken = providers.environmentVariable("GITHUB_TOKEN")
-        repository = "Creators-of-Create/Create"
-        commitish = gitHash
-        tagName = "mc$minecraft_version-$mod_version"
-        file.unset()
-        file.unsetConvention()
-
-        allowEmptyFiles = true
+        mavenLocal()
     }
 }
 
@@ -308,8 +296,6 @@ boolean hasUnstaged() {
             commandLine("git", "status", "--porcelain")
         }
         String result = output.standardOutput.asText.get().replace("/M gradlew(\\.bat)?/", "").trim()
-        if (!result.isEmpty())
-            println("Found stageable results:\n ${result}\n")
         return !result.isEmpty()
     } catch (Throwable ignored) {
         return false

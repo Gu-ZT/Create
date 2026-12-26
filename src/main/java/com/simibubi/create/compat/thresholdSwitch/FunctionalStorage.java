@@ -4,7 +4,8 @@ import com.simibubi.create.compat.Mods;
 
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class FunctionalStorage implements ThresholdSwitchCompat {
 
@@ -16,7 +17,7 @@ public class FunctionalStorage implements ThresholdSwitchCompat {
 	}
 
 	@Override
-	public long getSpaceInSlot(IItemHandler inv, int slot) {
-		return inv.getSlotLimit(slot);
+	public long getSpaceInSlot(ResourceHandler<ItemResource> inv, int slot) {
+		return inv.getCapacityAsLong(slot, inv.getResource(slot));
 	}
 }

@@ -4,21 +4,22 @@ import com.simibubi.create.api.registry.SimpleRegistry;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 import com.simibubi.create.impl.contraption.dispenser.DispenserBehaviorConverter;
 
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.dispenser.DispenseItemBehavior;
+import net.minecraft.core.dispenser.DispenseBehavior;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
- * A parallel to {@link DispenseItemBehavior}, for use by mounted dispensers.
- * Create will attempt to wrap existing {@link DispenseItemBehavior}s, but this interface can be used to provide better or fixed behavior.
+ * A parallel to {@link DispenseBehavior}, for use by mounted dispensers.
+ * Create will attempt to wrap existing {@link DispenseBehavior}s, but this interface can be used to provide better or fixed behavior.
  * @see DefaultMountedDispenseBehavior
  * @see MountedProjectileDispenseBehavior
  * @see OptionalMountedDispenseBehavior
@@ -44,12 +45,12 @@ public interface MountedDispenseBehavior {
 
 	static Vec3 getDispenserNormal(MovementContext ctx) {
 		Direction facing = ctx.state.getValue(DispenserBlock.FACING);
-		Vec3 normal = Vec3.atLowerCornerOf(facing.getNormal());
+		Vec3 normal = facing.getUnitVec3();
 		return ctx.rotation.apply(normal).normalize();
 	}
 
 	static Direction getClosestFacingDirection(Vec3 facing) {
-		return Direction.getNearest(facing.x, facing.y, facing.z);
+		return Direction.getApproximateNearest(facing);
 	}
 
 	/**
@@ -63,16 +64,33 @@ public interface MountedDispenseBehavior {
 	 * @param pos the position given to the behavior
 	 */
 	static void placeItemInInventory(ItemStack stack, MovementContext context, BlockPos pos) {
+		if (stack.isEmpty())
+			return;
 		ItemStack toInsert = stack.copy();
+		ItemResource resource = ItemResource.of(toInsert);
+		int remaining = toInsert.getCount();
 		// try inserting into own inventory first
-		ItemStack remainder = ItemHandlerHelper.insertItem(context.getItemStorage(), toInsert, false);
-		if (!remainder.isEmpty()) {
+		ResourceHandler<ItemResource> ownStorage = context.getItemStorage();
+		if (ownStorage != null) {
+			try (Transaction tx = Transaction.openRoot()) {
+				int inserted = ownStorage.insert(resource, remaining, tx);
+				tx.commit();
+				remaining -= inserted;
+			}
+		}
+		if (remaining > 0) {
 			// next, try the whole contraption inventory
-			CombinedInvWrapper contraption = context.contraption.getStorage().getAllItems();
-			ItemStack newRemainder = ItemHandlerHelper.insertItem(contraption, remainder, false);
-			if (!newRemainder.isEmpty()) {
+			ResourceHandler<ItemResource> contraption = context.contraption.getStorage().getAllItems();
+			if (contraption != null) {
+				try (Transaction tx = Transaction.openRoot()) {
+					int inserted = contraption.insert(resource, remaining, tx);
+					tx.commit();
+					remaining -= inserted;
+				}
+			}
+			if (remaining > 0) {
 				// if there's *still* something left, dispense into world
-				DefaultMountedDispenseBehavior.INSTANCE.dispense(remainder, context, pos);
+				DefaultMountedDispenseBehavior.INSTANCE.dispense(toInsert.copyWithCount(remaining), context, pos);
 			}
 		}
 	}

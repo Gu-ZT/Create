@@ -10,10 +10,10 @@ import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.content.logistics.box.PackageEntity;
 import com.simibubi.create.foundation.block.IBE;
-import com.simibubi.create.foundation.mixin.accessor.ItemStackHandlerAccessor;
 
 import net.createmod.catnip.data.Pair;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.NonNullList;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Containers;
@@ -25,11 +25,11 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-
-import net.neoforged.neoforge.capabilities.Capabilities.ItemHandler;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class ItemHelper {
 
@@ -41,9 +41,29 @@ public class ItemHelper {
 		return s -> sameItem(stack, s);
 	}
 
-	public static void dropContents(Level world, BlockPos pos, IItemHandler inv) {
-		for (int slot = 0; slot < inv.getSlots(); slot++)
-			Containers.dropItemStack(world, pos.getX(), pos.getY(), pos.getZ(), inv.getStackInSlot(slot));
+	public static ItemStack getStack(ResourceHandler<ItemResource> inv, int slot) {
+		ItemResource res = inv.getResource(slot);
+		int amount = inv.getAmountAsInt(slot);
+		return res.isEmpty() || amount <= 0 ? ItemStack.EMPTY : res.toStack(amount);
+	}
+
+	public static ItemStack insertItem(ResourceHandler<ItemResource> inv, ItemStack stack, boolean simulate) {
+		if (inv == null || stack.isEmpty())
+			return stack;
+		try (Transaction tx = Transaction.openRoot()) {
+			int inserted = inv.insert(ItemResource.of(stack), stack.getCount(), tx);
+			if (!simulate)
+				tx.commit();
+			return inserted >= stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - inserted);
+		}
+	}
+
+	public static void dropContents(Level world, BlockPos pos, ResourceHandler<ItemResource> inv) {
+		for (int slot = 0; slot < inv.size(); slot++) {
+			ItemStack stack = getStack(inv, slot);
+			if (!stack.isEmpty())
+				Containers.dropItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
+		}
 	}
 
 	public static List<ItemStack> multipliedOutput(ItemStack in, ItemStack out) {
@@ -71,13 +91,15 @@ public class ItemHelper {
 			stacks.add(stack);
 	}
 
-	public static boolean isSameInventory(IItemHandler h1, IItemHandler h2) {
+	public static boolean isSameInventory(ResourceHandler<ItemResource> h1, ResourceHandler<ItemResource> h2) {
 		if (h1 == null || h2 == null)
 			return false;
-		if (h1.getSlots() != h2.getSlots())
+		if (h1 == h2)
+			return true;
+		if (h1.size() != h2.size())
 			return false;
-		for (int slot = 0; slot < h1.getSlots(); slot++) {
-			if (h1.getStackInSlot(slot) != h2.getStackInSlot(slot))
+		for (int slot = 0; slot < h1.size(); slot++) {
+			if (!h1.getResource(slot).equals(h2.getResource(slot)) || h1.getAmountAsInt(slot) != h2.getAmountAsInt(slot))
 				return false;
 		}
 		return true;
@@ -85,38 +107,38 @@ public class ItemHelper {
 
 	public static <T extends IBE<? extends BlockEntity>> int calcRedstoneFromBlockEntity(T ibe, Level level, BlockPos pos) {
 		return ibe.getBlockEntityOptional(level, pos)
-			.map(be -> level.getCapability(ItemHandler.BLOCK, pos, null))
+			.map(be -> level.getCapability(Capabilities.Item.BLOCK, pos, null))
 			.map(ItemHelper::calcRedstoneFromInventory)
 			.orElse(0);
 	}
 
-	public static int calcRedstoneFromInventory(@Nullable IItemHandler inv) {
-		if (inv == null) {
+	public static int calcRedstoneFromInventory(@Nullable ResourceHandler<ItemResource> inv) {
+		if (inv == null)
 			return 0;
-		} else {
-			float f = 0.0F;
-			int totalSlots = inv.getSlots();
 
-			for (int i = 0; i < inv.getSlots(); i++) {
-				int slotLimit = inv.getSlotLimit(i);
-				if (slotLimit == 0) {
-					totalSlots--;
-					continue;
-				}
+		float f = 0.0F;
+		int totalSlots = inv.size();
 
-				ItemStack stack = inv.getStackInSlot(i);
-				if (!stack.isEmpty()) {
-					int maxStackSize = Math.min(slotLimit, stack.getMaxStackSize());
-					f += Math.min(1f, (float) stack.getCount() / (float) maxStackSize);
-				}
+		for (int i = 0; i < inv.size(); i++) {
+			ItemResource res = inv.getResource(i);
+			int slotLimit = inv.getCapacityAsInt(i, res);
+			if (slotLimit == 0) {
+				totalSlots--;
+				continue;
 			}
 
-			if (totalSlots == 0)
-				return 0;
-
-			f /= (float) totalSlots;
-			return Mth.lerpDiscrete(f, 0, 15);
+			int count = inv.getAmountAsInt(i);
+			if (!res.isEmpty() && count > 0) {
+				int maxStackSize = Math.min(slotLimit, res.toStack(1).getMaxStackSize());
+				f += Math.min(1f, (float) count / (float) maxStackSize);
+			}
 		}
+
+		if (totalSlots == 0)
+			return 0;
+
+		f /= (float) totalSlots;
+		return Mth.lerpDiscrete(f, 0, 15);
 	}
 
 	public static List<Pair<Ingredient, MutableInt>> condenseIngredients(NonNullList<Ingredient> recipeIngredients) {
@@ -124,19 +146,9 @@ public class ItemHelper {
 		Ingredients:
 		for (Ingredient igd : recipeIngredients) {
 			for (Pair<Ingredient, MutableInt> pair : actualIngredients) {
-				ItemStack[] stacks1 = pair.getFirst()
-					.getItems();
-				ItemStack[] stacks2 = igd.getItems();
-				if (stacks1.length != stacks2.length)
-					continue;
-				for (int i = 0; i <= stacks1.length; i++) {
-					if (i == stacks1.length) {
-						pair.getSecond()
-							.increment();
-						continue Ingredients;
-					}
-					if (!ItemStack.matches(stacks1[i], stacks2[i]))
-						break;
+				if (matchIngredients(pair.getFirst(), igd)) {
+					pair.getSecond().increment();
+					continue Ingredients;
 				}
 			}
 			actualIngredients.add(Pair.of(igd, new MutableInt(1)));
@@ -147,17 +159,15 @@ public class ItemHelper {
 	public static boolean matchIngredients(Ingredient i1, Ingredient i2) {
 		if (i1 == i2)
 			return true;
-		ItemStack[] stacks1 = i1.getItems();
-		ItemStack[] stacks2 = i2.getItems();
-		if (stacks1 == stacks2)
-			return true;
-		if (stacks1.length == stacks2.length) {
-			for (int i = 0; i < stacks1.length; i++)
-				if (!ItemStack.isSameItem(stacks1[i], stacks2[i]))
-					return false;
-			return true;
+		List<Holder<Item>> items1 = i1.items().toList();
+		List<Holder<Item>> items2 = i2.items().toList();
+		if (items1.size() != items2.size())
+			return false;
+		for (int i = 0; i < items1.size(); i++) {
+			if (!items1.get(i).equals(items2.get(i)))
+				return false;
 		}
-		return false;
+		return true;
 	}
 
 	public static boolean matchAllIngredients(NonNullList<Ingredient> ingredients) {
@@ -170,118 +180,133 @@ public class ItemHelper {
 		return true;
 	}
 
-	public static enum ExtractionCountMode {
+	public enum ExtractionCountMode {
 		EXACTLY, UPTO
 	}
 
-	public static ItemStack extract(IItemHandler inv, Predicate<ItemStack> test, boolean simulate) {
+	public static ItemStack extract(ResourceHandler<ItemResource> inv, Predicate<ItemStack> test, boolean simulate) {
 		return extract(inv, test, ExtractionCountMode.UPTO, Item.ABSOLUTE_MAX_STACK_SIZE, simulate);
 	}
 
-	public static ItemStack extract(IItemHandler inv, Predicate<ItemStack> test, int exactAmount, boolean simulate) {
+	public static ItemStack extract(ResourceHandler<ItemResource> inv, Predicate<ItemStack> test, int exactAmount, boolean simulate) {
 		return extract(inv, test, ExtractionCountMode.EXACTLY, exactAmount, simulate);
 	}
 
-	public static ItemStack extract(IItemHandler inv, Predicate<ItemStack> test, ExtractionCountMode mode, int amount,
-									boolean simulate) {
-		ItemStack extracting = ItemStack.EMPTY;
-		boolean amountRequired = mode == ExtractionCountMode.EXACTLY;
-		boolean checkHasEnoughItems = amountRequired;
-		boolean hasEnoughItems = !checkHasEnoughItems;
-		boolean potentialOtherMatch = false;
-		int maxExtractionCount = amount;
-
-		Extraction:
-		do {
-			extracting = ItemStack.EMPTY;
-
-			for (int slot = 0; slot < inv.getSlots(); slot++) {
-				ItemStack slotStack = inv.getStackInSlot(slot);
-				if (slotStack.isEmpty())
-					continue;
-				int amountToExtractFromThisSlot =
-					Math.min(maxExtractionCount - extracting.getCount(), slotStack.getMaxStackSize());
-				ItemStack stack = inv.extractItem(slot, amountToExtractFromThisSlot, true);
-
-				if (stack.isEmpty())
-					continue;
-				if (!test.test(stack))
-					continue;
-				if (!extracting.isEmpty() && !canItemStackAmountsStack(stack, extracting)) {
-					potentialOtherMatch = true;
-					continue;
-				}
-
-				if (extracting.isEmpty())
-					extracting = stack.copy();
-				else
-					extracting.grow(stack.getCount());
-
-				if (!simulate && hasEnoughItems)
-					inv.extractItem(slot, stack.getCount(), false);
-
-				if (extracting.getCount() >= maxExtractionCount) {
-					if (checkHasEnoughItems) {
-						hasEnoughItems = true;
-						checkHasEnoughItems = false;
-						continue Extraction;
-					} else {
-						break Extraction;
-					}
-				}
-			}
-
-			if (!extracting.isEmpty() && !hasEnoughItems && potentialOtherMatch) {
-				ItemStack blackListed = extracting.copy();
-				test = test.and(i -> !ItemStack.isSameItemSameComponents(i, blackListed));
-				continue;
-			}
-
-			if (checkHasEnoughItems)
-				checkHasEnoughItems = false;
-			else
-				break Extraction;
-
-		} while (true);
-
-		if (amountRequired && extracting.getCount() < amount)
+	public static ItemStack extract(
+		ResourceHandler<ItemResource> inv,
+		Predicate<ItemStack> test,
+		ExtractionCountMode mode,
+		int amount,
+		boolean simulate
+	) {
+		if (inv == null || amount <= 0)
 			return ItemStack.EMPTY;
 
-		return extracting;
+		boolean amountRequired = mode == ExtractionCountMode.EXACTLY;
+		Predicate<ItemStack> activeTest = test;
+
+		while (true) {
+			ItemStack extracting = ItemStack.EMPTY;
+			boolean potentialOtherMatch = false;
+
+			try (Transaction tx = Transaction.openRoot()) {
+				for (int slot = 0; slot < inv.size(); slot++) {
+					ItemResource res = inv.getResource(slot);
+					int avail = inv.getAmountAsInt(slot);
+					if (res.isEmpty() || avail <= 0)
+						continue;
+
+					ItemStack sample = res.toStack(Math.min(avail, res.toStack(1).getMaxStackSize()));
+					if (!activeTest.test(sample))
+						continue;
+
+					if (!extracting.isEmpty() && !ItemStack.isSameItemSameComponents(sample, extracting)) {
+						potentialOtherMatch = true;
+						continue;
+					}
+
+					int maxWant = Math.min(amount - extracting.getCount(), sample.getMaxStackSize() - extracting.getCount());
+					if (maxWant <= 0)
+						break;
+
+					int taken = inv.extract(slot, res, maxWant, tx);
+					if (taken <= 0)
+						continue;
+
+					if (extracting.isEmpty())
+						extracting = res.toStack(taken);
+					else
+						extracting.grow(taken);
+
+					if (extracting.getCount() >= amount)
+						break;
+				}
+
+				if (amountRequired && extracting.getCount() < amount) {
+					if (!extracting.isEmpty() && potentialOtherMatch) {
+						ItemStack blacklisted = extracting.copy();
+						activeTest = activeTest.and(i -> !ItemStack.isSameItemSameComponents(i, blacklisted));
+						continue;
+					}
+					return ItemStack.EMPTY;
+				}
+
+				if (!simulate)
+					tx.commit();
+				return extracting;
+			}
+		}
 	}
 
-	public static ItemStack extract(IItemHandler inv, Predicate<ItemStack> test,
-									Function<ItemStack, Integer> amountFunction, boolean simulate) {
+	public static ItemStack extract(
+		ResourceHandler<ItemResource> inv,
+		Predicate<ItemStack> test,
+		Function<ItemStack, Integer> amountFunction,
+		boolean simulate
+	) {
+		if (inv == null)
+			return ItemStack.EMPTY;
 		ItemStack extracting = ItemStack.EMPTY;
 		int maxExtractionCount = Item.ABSOLUTE_MAX_STACK_SIZE;
 
-		for (int slot = 0; slot < inv.getSlots(); slot++) {
-			if (extracting.isEmpty()) {
-				ItemStack stackInSlot = inv.getStackInSlot(slot);
-				if (stackInSlot.isEmpty() || !test.test(stackInSlot))
+		try (Transaction tx = Transaction.openRoot()) {
+			for (int slot = 0; slot < inv.size(); slot++) {
+				ItemResource res = inv.getResource(slot);
+				int avail = inv.getAmountAsInt(slot);
+				if (res.isEmpty() || avail <= 0)
 					continue;
-				int maxExtractionCountForItem = amountFunction.apply(stackInSlot);
-				if (maxExtractionCountForItem == 0)
+
+				ItemStack slotStack = res.toStack(avail);
+				if (extracting.isEmpty()) {
+					if (!test.test(slotStack))
+						continue;
+					int maxForItem = amountFunction.apply(slotStack);
+					if (maxForItem <= 0)
+						continue;
+					maxExtractionCount = Math.min(maxExtractionCount, maxForItem);
+				} else if (!ItemStack.isSameItemSameComponents(slotStack, extracting) || !test.test(slotStack)) {
 					continue;
-				maxExtractionCount = Math.min(maxExtractionCount, maxExtractionCountForItem);
+				}
+
+				int toTake = Math.min(maxExtractionCount - extracting.getCount(), slotStack.getMaxStackSize() - extracting.getCount());
+				if (toTake <= 0)
+					break;
+
+				int taken = inv.extract(slot, res, toTake, tx);
+				if (taken <= 0)
+					continue;
+
+				if (extracting.isEmpty())
+					extracting = res.toStack(taken);
+				else
+					extracting.grow(taken);
+
+				if (extracting.getCount() >= maxExtractionCount)
+					break;
 			}
 
-			ItemStack stack = inv.extractItem(slot, maxExtractionCount - extracting.getCount(), true);
-
-			if (!test.test(stack))
-				continue;
-			if (!extracting.isEmpty() && !canItemStackAmountsStack(stack, extracting))
-				continue;
-
-			if (extracting.isEmpty())
-				extracting = stack.copy();
-			else
-				extracting.grow(stack.getCount());
-
 			if (!simulate)
-				inv.extractItem(slot, stack.getCount(), false);
-			if (extracting.getCount() >= maxExtractionCount)
-				break;
+				tx.commit();
 		}
 
 		return extracting;
@@ -291,18 +316,14 @@ public class ItemHelper {
 		return ItemStack.isSameItemSameComponents(a, b) && a.getCount() + b.getCount() <= a.getMaxStackSize();
 	}
 
-	public static ItemStack findFirstMatch(IItemHandler inv, Predicate<ItemStack> test) {
+	public static ItemStack findFirstMatch(ResourceHandler<ItemResource> inv, Predicate<ItemStack> test) {
 		int slot = findFirstMatchingSlotIndex(inv, test);
-		if (slot == -1)
-			return ItemStack.EMPTY;
-		else
-			return inv.getStackInSlot(slot);
+		return slot == -1 ? ItemStack.EMPTY : getStack(inv, slot);
 	}
 
-	public static int findFirstMatchingSlotIndex(IItemHandler inv, Predicate<ItemStack> test) {
-		for (int slot = 0; slot < inv.getSlots(); slot++) {
-			ItemStack toTest = inv.getStackInSlot(slot);
-			if (test.test(toTest))
+	public static int findFirstMatchingSlotIndex(ResourceHandler<ItemResource> inv, Predicate<ItemStack> test) {
+		for (int slot = 0; slot < inv.size(); slot++) {
+			if (test.test(getStack(inv, slot)))
 				return slot;
 		}
 		return -1;
@@ -317,16 +338,16 @@ public class ItemHelper {
 		return entityIn instanceof ItemEntity itemEntity ? itemEntity.getItem() : ItemStack.EMPTY;
 	}
 
-	public static void fillItemStackHandler(ItemContainerContents contents, ItemStackHandler inv) {
-		List<ItemStack> itemStacks = contents.stream().toList();
-
-		for (int i = 0; i < itemStacks.size(); i++) {
-			inv.setStackInSlot(i, itemStacks.get(i));
+	public static void fillItemStackHandler(ItemContainerContents contents, ItemStacksResourceHandler inv) {
+		List<ItemStack> itemStacks = contents.itemCopies().toList();
+		for (int i = 0; i < Math.min(itemStacks.size(), inv.size()); i++) {
+			ItemStack stack = itemStacks.get(i);
+			inv.set(i, stack.isEmpty() ? ItemResource.EMPTY : ItemResource.of(stack), stack.getCount());
 		}
 	}
 
-	public static ItemContainerContents containerContentsFromHandler(ItemStackHandler handler) {
-		return ItemContainerContents.fromItems(((ItemStackHandlerAccessor) handler).create$getStacks());
+	public static ItemContainerContents containerContentsFromHandler(ItemStacksResourceHandler handler) {
+		return ItemContainerContents.fromItems(handler.copyToList());
 	}
 
 	public static ItemStack limitCountToMaxStackSize(ItemStack stack, boolean simulate) {
@@ -340,27 +361,21 @@ public class ItemHelper {
 		return remainder;
 	}
 
-	public static void copyContents(IItemHandler from, IItemHandlerModifiable to) {
-		if (from.getSlots() != to.getSlots()) {
+	public static void copyContents(ResourceHandler<ItemResource> from, ItemStacksResourceHandler to) {
+		if (from.size() != to.size()) {
 			throw new IllegalArgumentException("Slot count mismatch");
 		}
-
-		for (int slot = to.getSlots() - 1; slot >= 0; slot--) {
-			to.setStackInSlot(slot, ItemStack.EMPTY);
-		}
-
-		for (int i = 0; i < from.getSlots(); i++) {
-			to.setStackInSlot(i, from.getStackInSlot(i).copy());
+		for (int i = 0; i < from.size(); i++) {
+			to.set(i, from.getResource(i), from.getAmountAsInt(i));
 		}
 	}
 
-	public static List<ItemStack> getNonEmptyStacks(ItemStackHandler handler) {
+	public static List<ItemStack> getNonEmptyStacks(ResourceHandler<ItemResource> handler) {
 		List<ItemStack> stacks = new ArrayList<>();
-		for (int i = 0; i < handler.getSlots(); i++) {
-			ItemStack stack = handler.getStackInSlot(i);
-			if (!stack.isEmpty()) {
+		for (int i = 0; i < handler.size(); i++) {
+			ItemStack stack = getStack(handler, i);
+			if (!stack.isEmpty())
 				stacks.add(stack);
-			}
 		}
 		return stacks;
 	}

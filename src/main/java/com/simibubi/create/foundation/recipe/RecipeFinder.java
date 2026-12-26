@@ -12,6 +12,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.simibubi.create.Create;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -51,9 +52,11 @@ public class RecipeFinder {
 
 	private static List<RecipeHolder<? extends Recipe<?>>> startSearch(Level level, Predicate<? super RecipeHolder<? extends Recipe<?>>> conditions) {
 		List<RecipeHolder<? extends Recipe<?>>> recipes = new ArrayList<>();
-		for (RecipeHolder<? extends Recipe<?>> r : level.getRecipeManager().getRecipes())
-			if (conditions.test(r))
-				recipes.add(r);
+		if (level instanceof ServerLevel serverLevel) {
+			for (RecipeHolder<? extends Recipe<?>> r : serverLevel.recipeAccess().getRecipes())
+				if (conditions.test(r))
+					recipes.add(r);
+		}
 		return recipes;
 	}
 }

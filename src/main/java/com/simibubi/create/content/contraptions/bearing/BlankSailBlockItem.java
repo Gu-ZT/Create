@@ -3,7 +3,7 @@ package com.simibubi.create.content.contraptions.bearing;
 import java.util.Map;
 
 import com.simibubi.create.AllBlocks;
-import com.tterrag.registrate.util.entry.BlockEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
 
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -19,14 +19,6 @@ public class BlankSailBlockItem extends BlockItem {
 		super.registerBlocks(blockToItemMap, item);
 		for (BlockEntry<SailBlock> entry : AllBlocks.DYED_SAILS) {
 			blockToItemMap.put(entry.get(), item);
-		}
-	}
-
-	@Override
-	public void removeFromBlockToItemMap(Map<Block, Item> blockToItemMap, Item item) {
-		super.removeFromBlockToItemMap(blockToItemMap, item);
-		for (BlockEntry<SailBlock> entry : AllBlocks.DYED_SAILS) {
-			blockToItemMap.remove(entry.get());
 		}
 	}
 }

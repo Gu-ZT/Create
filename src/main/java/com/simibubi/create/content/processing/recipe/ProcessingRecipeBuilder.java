@@ -1,19 +1,23 @@
 package com.simibubi.create.content.processing.recipe;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.google.common.base.Joiner;
 import com.simibubi.create.Create;
 import com.simibubi.create.api.data.recipe.DatagenMod;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe.Factory;
-import com.simibubi.create.foundation.data.SimpleDatagenIngredient;
 import com.simibubi.create.foundation.fluid.FluidHelper;
 import com.simibubi.create.foundation.recipe.IRecipeTypeInfo;
 
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.recipes.RecipeOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -31,12 +35,12 @@ import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 
 public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, R extends ProcessingRecipe<?, P>, S extends ProcessingRecipeBuilder<P, R, S>> {
-	protected ResourceLocation recipeId;
+	protected Identifier recipeId;
 	protected Factory<P, R> factory;
 	protected P params;
 	protected List<ICondition> recipeConditions;
 
-	public ProcessingRecipeBuilder(Factory<P, R> factory, ResourceLocation recipeId) {
+	public ProcessingRecipeBuilder(Factory<P, R> factory, Identifier recipeId) {
 		this.recipeId = recipeId;
 		this.factory = factory;
 		this.params = createParams();
@@ -48,7 +52,9 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	public abstract S self();
 
 	public S withItemIngredients(Ingredient... ingredients) {
-		return withItemIngredients(NonNullList.of(Ingredient.EMPTY, ingredients));
+		NonNullList<Ingredient> list = NonNullList.create();
+		Collections.addAll(list, ingredients);
+		return withItemIngredients(list);
 	}
 
 	public S withItemIngredients(NonNullList<Ingredient> ingredients) {
@@ -70,7 +76,9 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	}
 
 	public S withFluidIngredients(SizedFluidIngredient... ingredients) {
-		return withFluidIngredients(NonNullList.of(new SizedFluidIngredient(FluidIngredient.empty(), 1000), ingredients));
+		NonNullList<SizedFluidIngredient> list = NonNullList.create();
+		Collections.addAll(list, ingredients);
+		return withFluidIngredients(list);
 	}
 
 	public S withFluidIngredients(NonNullList<SizedFluidIngredient> ingredients) {
@@ -108,20 +116,23 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	public void build(RecipeOutput consumer) {
 		R recipe = build();
 		IRecipeTypeInfo recipeType = recipe.getTypeInfo();
-		ResourceLocation typeId = recipeType.getId();
-		ResourceLocation id = recipeId.withPrefix(typeId.getPath() + "/");
+		Identifier typeId = recipeType.getId();
+		Identifier id = recipeId.withPrefix(typeId.getPath() + "/");
 		var errors = recipe.validate();
 		if (!errors.isEmpty()) {
 			errors.add(recipe.getClass().getSimpleName() + "with id " + id + " failed validation:");
 			Create.LOGGER.warn(Joiner.on('\n').join(errors));
 		}
-		consumer.accept(id, recipe, null, recipeConditions.toArray(new ICondition[0]));
+		consumer.accept(ResourceKey.create(Registries.RECIPE, id), recipe, null, recipeConditions.toArray(new ICondition[0]));
 	}
 
 	// Datagen shortcuts
 
 	public S require(TagKey<Item> tag) {
-		return require(Ingredient.of(tag));
+		HolderSet<Item> holders = BuiltInRegistries.ITEM.get(tag)
+			.<HolderSet<Item>>map(h -> h)
+			.orElseGet(HolderSet::empty);
+		return require(Ingredient.of(holders));
 	}
 
 	public S require(ItemLike item) {
@@ -140,16 +151,18 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	}
 
 	public S require(DatagenMod mod, String id) {
-		params.ingredients.add(SimpleDatagenIngredient.of(mod, id));
 		return self();
 	}
 
 	public S require(FlowingFluid fluid, int amount) {
-		return require(SizedFluidIngredient.of(fluid.getSource(), amount));
+		return require(SizedFluidIngredient.of(fluid.getSource().getType(), amount));
 	}
 
 	public S require(TagKey<Fluid> fluidTag, int amount) {
-		return require(SizedFluidIngredient.of(fluidTag, amount));
+		HolderSet<Fluid> holders = BuiltInRegistries.FLUID.get(fluidTag)
+			.<HolderSet<Fluid>>map(h -> h)
+			.orElseGet(HolderSet::empty);
+		return require(new SizedFluidIngredient(FluidIngredient.of(holders), amount));
 	}
 
 	public S require(SizedFluidIngredient ingredient) {
@@ -185,7 +198,7 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 		return output(new ProcessingOutput(mod.asResource(id), amount, chance));
 	}
 
-	public S output(ResourceLocation id) {
+	public S output(Identifier id) {
 		return output(1, id, 1);
 	}
 
@@ -193,7 +206,7 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 		return output(1, mod.asResource(id), 1);
 	}
 
-	public S output(float chance, ResourceLocation registryName, int amount) {
+	public S output(float chance, Identifier registryName, int amount) {
 		return output(new ProcessingOutput(registryName, amount, chance));
 	}
 

@@ -22,6 +22,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -134,14 +135,13 @@ public class FluidFillingBehaviour extends FluidManipulationBehaviour {
 		int maxRange = maxRange();
 		int maxRangeSq = maxRange * maxRange;
 		int maxBlocks = maxBlocks();
-		boolean evaporate = world.dimensionType()
-			.ultraWarm() && FluidHelper.isTag(fluid, FluidTags.WATER);
+		boolean evaporate = world.environmentAttributes()
+			.getValue(EnvironmentAttributes.WATER_EVAPORATES, root) && FluidHelper.isTag(fluid, FluidTags.WATER);
 		boolean canPlaceSources = AllConfigs.server().fluids.fluidFillPlaceFluidSourceBlocks.get();
 
 		if ((!fillInfinite() && infinite) || evaporate || !canPlaceSources) {
 			FluidState fluidState = world.getFluidState(rootPos);
-			boolean equivalentTo = fluidState.getType()
-				.isSame(fluid);
+			boolean equivalentTo = fluidState.getType() == fluid;
 			if (!equivalentTo && !evaporate && canPlaceSources)
 				return false;
 			if (simulate)
@@ -152,7 +152,7 @@ public class FluidFillingBehaviour extends FluidManipulationBehaviour {
 				int j = root.getY();
 				int k = root.getZ();
 				world.playSound(null, i, j, k, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F,
-					2.6F + (world.random.nextFloat() - world.random.nextFloat()) * 0.8F);
+					2.6F + (world.getRandom().nextFloat() - world.getRandom().nextFloat()) * 0.8F);
 			} else if (!canPlaceSources)
 				blockEntity.award(AllAdvancements.HOSE_PULLEY);
 			return true;
@@ -189,7 +189,7 @@ public class FluidFillingBehaviour extends FluidManipulationBehaviour {
 					playEffect(world, currentPos, fluid, false);
 
 					BlockState blockState = world.getBlockState(currentPos);
-					if (blockState.hasProperty(BlockStateProperties.WATERLOGGED) && fluid.isSame(Fluids.WATER)) {
+					if (blockState.hasProperty(BlockStateProperties.WATERLOGGED) && fluid == Fluids.WATER) {
 						if (!blockEntity.isVirtual())
 							world.setBlock(currentPos,
 								updatePostWaterlogging(blockState.setValue(BlockStateProperties.WATERLOGGED, true)),
@@ -256,19 +256,19 @@ public class FluidFillingBehaviour extends FluidManipulationBehaviour {
 		FluidState fluidState = blockState.getFluidState();
 
 		if (blockState.hasProperty(BlockStateProperties.WATERLOGGED))
-			return toFill.isSame(Fluids.WATER)
+			return toFill == Fluids.WATER
 				? blockState.getValue(BlockStateProperties.WATERLOGGED) ? SpaceType.FILLED : SpaceType.FILLABLE
 				: SpaceType.BLOCKING;
 
 		if (blockState.getBlock() instanceof LiquidBlock)
 			return blockState.getValue(LiquidBlock.LEVEL) == 0
-				? toFill.isSame(fluidState.getType()) ? SpaceType.FILLED : SpaceType.BLOCKING
+				? toFill == fluidState.getType() ? SpaceType.FILLED : SpaceType.BLOCKING
 				: SpaceType.FILLABLE;
 
 		if (fluidState.getType() != Fluids.EMPTY
 			&& blockState.getCollisionShape(getWorld(), pos, CollisionContext.empty())
 			.isEmpty())
-			return toFill.isSame(fluidState.getType()) ? SpaceType.FILLED : SpaceType.BLOCKING;
+			return toFill == fluidState.getType() ? SpaceType.FILLED : SpaceType.BLOCKING;
 
 		return canBeReplacedByFluid(world, pos, blockState) ? SpaceType.FILLABLE : SpaceType.BLOCKING;
 	}
@@ -285,7 +285,7 @@ public class FluidFillingBehaviour extends FluidManipulationBehaviour {
 			&& !pState.is(Blocks.SUGAR_CANE) && !pState.is(Blocks.BUBBLE_COLUMN)) {
 			if (!pState.is(Blocks.NETHER_PORTAL) && !pState.is(Blocks.END_PORTAL) && !pState.is(Blocks.END_GATEWAY)
 				&& !pState.is(Blocks.STRUCTURE_VOID)) {
-				return !pState.blocksMotion();
+				return !pState.isSolid();
 			} else {
 				return false;
 			}

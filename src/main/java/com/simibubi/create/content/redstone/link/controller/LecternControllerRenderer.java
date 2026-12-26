@@ -9,7 +9,7 @@ import com.simibubi.create.foundation.item.render.PartialItemModelRenderer;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -22,14 +22,12 @@ public class LecternControllerRenderer extends SafeBlockEntityRenderer<LecternCo
 
 	@Override
 	protected void renderSafe(LecternControllerBlockEntity be, float partialTicks, PoseStack ms,
-  		MultiBufferSource buffer, int light, int overlay) {
+  		SubmitNodeCollector collector, int light, int overlay) {
 
 		ItemStack stack = AllItems.LINKED_CONTROLLER.asStack();
 		ItemDisplayContext transformType = ItemDisplayContext.NONE;
-		CustomRenderedItemModel mainModel = (CustomRenderedItemModel) Minecraft.getInstance()
-			.getItemRenderer()
-			.getModel(stack, be.getLevel(), null, 0);
-		PartialItemModelRenderer renderer = PartialItemModelRenderer.of(stack, transformType, ms, buffer, overlay);
+		CustomRenderedItemModel mainModel = null;
+		PartialItemModelRenderer renderer = PartialItemModelRenderer.of(stack, transformType, ms, collector, overlay);
 		boolean active = be.hasUser();
 		boolean renderDepression = be.isUsedBy(Minecraft.getInstance().player);
 

@@ -1,8 +1,9 @@
 package com.simibubi.create.foundation.blockEntity;
 
-import javax.annotation.ParametersAreNonnullByDefault;
+import org.jetbrains.annotations.NotNull;
 
-import net.minecraft.MethodsReturnNonnullByDefault;
+import com.simibubi.create.foundation.utility.GlobalRegistryAccess;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
@@ -16,17 +17,60 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
-@MethodsReturnNonnullByDefault
-@ParametersAreNonnullByDefault
 public abstract class SyncedBlockEntity extends BlockEntity {
+	public static final String CREATE_DATA_KEY = "CreateData";
+
 	public SyncedBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
 	}
 
+	protected HolderLookup.Provider resolveRegistries(HolderGetter.Provider provider) {
+		if (provider instanceof HolderLookup.Provider lookup)
+			return lookup;
+		if (level != null)
+			return level.registryAccess();
+		HolderLookup.Provider global = GlobalRegistryAccess.get();
+		return global != null ? global : HolderLookup.Provider.create(java.util.stream.Stream.empty());
+	}
+
 	@Override
-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-		return writeClient(new CompoundTag(), registries);
+	protected final void loadAdditional(@NotNull ValueInput input) {
+		super.loadAdditional(input);
+		CompoundTag tag = input.read(CREATE_DATA_KEY, CompoundTag.CODEC).orElseGet(CompoundTag::new);
+		loadAdditional(tag, resolveRegistries(input.lookup()));
+	}
+
+	@Override
+	protected final void saveAdditional(@NotNull ValueOutput output) {
+		super.saveAdditional(output);
+		CompoundTag tag = new CompoundTag();
+		HolderLookup.Provider registries = level != null
+			? level.registryAccess()
+			: resolveRegistries(null);
+		saveAdditional(tag, registries);
+		if (!tag.isEmpty()) {
+			output.store(CREATE_DATA_KEY, CompoundTag.CODEC, tag);
+		}
+	}
+
+	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+	}
+
+	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+	}
+
+	@Override
+	public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+		CompoundTag data = writeClient(new CompoundTag(), resolveRegistries(registries));
+		CompoundTag wrapper = new CompoundTag();
+		if (!data.isEmpty()) {
+			wrapper.put(CREATE_DATA_KEY, data);
+		}
+		return wrapper;
 	}
 
 	@Override
@@ -35,14 +79,15 @@ public abstract class SyncedBlockEntity extends BlockEntity {
 	}
 
 	@Override
-	public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
-		readClient(tag, registries);
+	public void handleUpdateTag(ValueInput input) {
+		CompoundTag tag = input.read(CREATE_DATA_KEY, CompoundTag.CODEC).orElseGet(CompoundTag::new);
+		readClient(tag, resolveRegistries(input.lookup()));
 	}
 
 	@Override
-	public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt, HolderLookup.Provider registries) {
-		CompoundTag tag = pkt.getTag();
-		readClient(tag == null ? new CompoundTag() : tag, registries);
+	public void onDataPacket(Connection net, ValueInput input) {
+		CompoundTag tag = input.read(CREATE_DATA_KEY, CompoundTag.CODEC).orElseGet(CompoundTag::new);
+		readClient(tag, resolveRegistries(input.lookup()));
 	}
 
 	// Special handling for client update packets
@@ -67,6 +112,6 @@ public abstract class SyncedBlockEntity extends BlockEntity {
 	}
 
 	public HolderGetter<Block> blockHolderGetter() {
-		return level != null ? level.holderLookup(Registries.BLOCK) : BuiltInRegistries.BLOCK.asLookup();
+		return level != null ? level.holderLookup(Registries.BLOCK) : BuiltInRegistries.BLOCK;
 	}
 }

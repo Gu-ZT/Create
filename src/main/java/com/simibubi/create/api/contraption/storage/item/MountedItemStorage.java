@@ -25,23 +25,27 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.Vec3;
 
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
-public abstract class MountedItemStorage implements IItemHandlerModifiable {
+public abstract class MountedItemStorage implements ResourceHandler<ItemResource> {
 	public static final Codec<MountedItemStorage> CODEC = MountedItemStorageType.CODEC.dispatch(
 		storage -> storage.type, type -> type.codec
 	);
 
 	@SuppressWarnings("deprecation")
 	public static final StreamCodec<RegistryFriendlyByteBuf, MountedItemStorage> STREAM_CODEC = StreamCodec.of(
-		(b, t) -> b.writeWithCodec(RegistryOps.create(NbtOps.INSTANCE, b.registryAccess()), CODEC, t),
-		b -> b.readWithCodecTrusted(RegistryOps.create(NbtOps.INSTANCE, b.registryAccess()), CODEC)
+		(b, t) -> b.writeWithCodec(RegistryOps.create(NbtOps.INSTANCE, b.registries()), CODEC, t),
+		b -> b.readWithCodecTrusted(RegistryOps.create(NbtOps.INSTANCE, b.registries()), CODEC)
 	);
 
 	public final MountedItemStorageType<? extends MountedItemStorage> type;
@@ -56,6 +60,65 @@ public abstract class MountedItemStorage implements IItemHandlerModifiable {
 	 */
 	public abstract void unmount(Level level, BlockState state, BlockPos pos, @Nullable BlockEntity be);
 
+	// --- Ergonomic Create helpers ---
+
+	public int getSlots() {
+		return size();
+	}
+
+	public ItemStack getStackInSlot(int slot) {
+		return ItemUtil.getStack(this, slot);
+	}
+
+	public void setStackInSlot(int slot, ItemStack stack) {
+		try (Transaction tx = Transaction.openRoot()) {
+			ItemResource existing = getResource(slot);
+			int existingAmount = getAmountAsInt(slot);
+			if (!existing.isEmpty() && existingAmount > 0) {
+				extract(slot, existing, existingAmount, tx);
+			}
+			if (!stack.isEmpty()) {
+				insert(slot, ItemResource.of(stack), stack.getCount(), tx);
+			}
+			tx.commit();
+		}
+	}
+
+	public int getSlotLimit(int slot) {
+		return getCapacityAsInt(slot, getResource(slot));
+	}
+
+	public boolean isItemValid(int slot, ItemStack stack) {
+		return isValid(slot, stack.isEmpty() ? ItemResource.EMPTY : ItemResource.of(stack));
+	}
+
+	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+		if (stack.isEmpty())
+			return stack;
+		try (Transaction tx = Transaction.openRoot()) {
+			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
+			if (!simulate)
+				tx.commit();
+			if (inserted == stack.getCount())
+				return ItemStack.EMPTY;
+			return stack.copyWithCount(stack.getCount() - inserted);
+		}
+	}
+
+	public ItemStack extractItem(int slot, int amount, boolean simulate) {
+		if (amount <= 0)
+			return ItemStack.EMPTY;
+		ItemResource res = getResource(slot);
+		if (res.isEmpty())
+			return ItemStack.EMPTY;
+		try (Transaction tx = Transaction.openRoot()) {
+			int extracted = extract(slot, res, amount, tx);
+			if (!simulate)
+				tx.commit();
+			return extracted <= 0 ? ItemStack.EMPTY : res.toStack(extracted);
+		}
+	}
+
 	/**
 	 * Handle a player clicking on this mounted storage. This is always called on the server.
 	 * The default implementation will try to open a generic GUI for standard inventories.
@@ -63,7 +126,7 @@ public abstract class MountedItemStorage implements IItemHandlerModifiable {
 	 * @return true if the interaction was successful
 	 */
 	public boolean handleInteraction(ServerPlayer player, Contraption contraption, StructureBlockInfo info) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		BlockPos localPos = info.pos();
 		Vec3 localPosVec = Vec3.atCenterOf(localPos);
 		Predicate<Player> stillValid = p -> {
@@ -71,7 +134,7 @@ public abstract class MountedItemStorage implements IItemHandlerModifiable {
 			return this.isMenuValid(player, contraption, currentPos);
 		};
 		Component menuName = this.getMenuName(info, contraption);
-		IItemHandlerModifiable handler = this.getHandlerForMenu(info, contraption);
+		ResourceHandler<ItemResource> handler = this.getHandlerForMenu(info, contraption);
 		Consumer<Player> onClose = p -> {
 			Vec3 newPos = contraption.entity.toGlobalVector(localPosVec, 0);
 			this.playClosingSound(level, newPos);
@@ -91,7 +154,7 @@ public abstract class MountedItemStorage implements IItemHandlerModifiable {
 	 * Get the item handler that will be used by this storage's menu. This is useful for
 	 * handling multi-blocks, such as double chests.
 	 */
-	protected IItemHandlerModifiable getHandlerForMenu(StructureBlockInfo info, Contraption contraption) {
+	protected ResourceHandler<ItemResource> getHandlerForMenu(StructureBlockInfo info, Contraption contraption) {
 		return this;
 	}
 
@@ -116,7 +179,7 @@ public abstract class MountedItemStorage implements IItemHandlerModifiable {
 	 * @return a MenuProvider that provides the menu players will see when opening this storage
 	 */
 	@Nullable
-	protected MenuProvider createMenuProvider(Component name, IItemHandlerModifiable handler,
+	protected MenuProvider createMenuProvider(Component name, ResourceHandler<ItemResource> handler,
 											  Predicate<Player> stillValid, Consumer<Player> onClose) {
 		return MountedStorageMenus.createGeneric(name, handler, stillValid, onClose);
 	}

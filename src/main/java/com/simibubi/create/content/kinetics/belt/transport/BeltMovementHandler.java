@@ -45,7 +45,7 @@ public class BeltMovementHandler {
 
 		public void refresh(BlockPos collision, BlockState belt) {
 			ticksSinceLastCollision = 0;
-			lastCollidedPos = new BlockPos(collision).immutable();
+			lastCollidedPos = collision.immutable();
 			lastCollidedState = belt;
 		}
 
@@ -99,7 +99,7 @@ public class BeltMovementHandler {
 		// Lock entities in place
 		boolean isPlayer = entityIn instanceof Player;
 		if (entityIn instanceof LivingEntity livingEntity && !isPlayer)
-			livingEntity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 1, false, false));
+			livingEntity.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 10, 1, false, false));
 
 		final Direction beltFacing = blockState.getValue(BlockStateProperties.HORIZONTAL_FACING);
 		final BeltSlope slope = blockState.getValue(BeltBlock.SLOPE);
@@ -109,8 +109,8 @@ public class BeltMovementHandler {
 
 		Vec3i centeringDirection = Direction.get(POSITIVE, beltFacing.getClockWise()
 				.getAxis())
-			.getNormal();
-		Vec3 movement = Vec3.atLowerCornerOf(movementDirection.getNormal())
+			.getUnitVec3i();
+		Vec3 movement = Vec3.atLowerCornerOf(movementDirection.getUnitVec3i())
 			.scale(movementSpeed);
 
 		double diffCenter =
@@ -196,7 +196,7 @@ public class BeltMovementHandler {
 			entityIn.setPos(entityIn.getX(), entityIn.getY() + movement.y, entityIn.getZ());
 		if (movedPastEndingSlope) {
 			entityIn.setDeltaMovement(movement);
-			entityIn.hurtMarked = true;
+			entityIn.needsSync = true;
 		}
 
 	}
@@ -204,7 +204,7 @@ public class BeltMovementHandler {
 	public static boolean shouldIgnoreBlocking(Entity me, Entity other) {
 		if (other instanceof HangingEntity)
 			return true;
-		if (other.getPistonPushReaction() == PushReaction.IGNORE)
+		if (other.getPistonPushReaction() == PushReaction.IGNORE_ENTITY)
 			return true;
 		return isRidingOrBeingRiddenBy(me, other);
 	}

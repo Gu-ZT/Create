@@ -5,28 +5,23 @@ import java.util.Collection;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import org.jetbrains.annotations.Nullable;
-
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.api.behaviour.display.DisplaySource;
 import com.simibubi.create.api.behaviour.display.DisplayTarget;
 import com.simibubi.create.api.registry.CreateRegistries;
-import com.tterrag.registrate.AbstractRegistrate;
-import com.tterrag.registrate.builders.BlockEntityBuilder;
-import com.tterrag.registrate.builders.BuilderCallback;
-import com.tterrag.registrate.util.OneTimeEventReceiver;
-import com.tterrag.registrate.util.entry.RegistryEntry;
-import com.tterrag.registrate.util.nullness.NonNullSupplier;
 
+import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
+import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer;
-import net.createmod.catnip.platform.CatnipServices;
+
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-
 
 public class CreateBlockEntityBuilder<T extends BlockEntity, P> extends BlockEntityBuilder<T, P> {
 
@@ -34,21 +29,32 @@ public class CreateBlockEntityBuilder<T extends BlockEntity, P> extends BlockEnt
 	private NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory;
 	private Predicate<@NotNull T> renderNormally;
 
-	private Collection<NonNullSupplier<? extends Collection<NonNullSupplier<? extends Block>>>> deferredValidBlocks =
+	private final Collection<NonNullSupplier<? extends Collection<NonNullSupplier<? extends Block>>>> deferredValidBlocks =
 		new ArrayList<>();
 
-	public static <T extends BlockEntity, P> BlockEntityBuilder<T, P> create(AbstractRegistrate<?> owner, P parent,
-																			 String name, BuilderCallback callback, BlockEntityFactory<T> factory) {
+	public static <T extends BlockEntity, P> CreateBlockEntityBuilder<T, P> createBuilder(
+		AbstractRegistrum<?> owner,
+		P parent,
+		String name,
+		BuilderCallback callback,
+		BlockEntityFactory<T> factory
+	) {
 		return new CreateBlockEntityBuilder<>(owner, parent, name, callback, factory);
 	}
 
-	protected CreateBlockEntityBuilder(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback,
-									   BlockEntityFactory<T> factory) {
+	protected CreateBlockEntityBuilder(
+		AbstractRegistrum<?> owner,
+		P parent,
+		String name,
+		BuilderCallback callback,
+		BlockEntityFactory<T> factory
+	) {
 		super(owner, parent, name, callback, factory);
 	}
 
 	public CreateBlockEntityBuilder<T, P> validBlocksDeferred(
-		NonNullSupplier<? extends Collection<NonNullSupplier<? extends Block>>> blocks) {
+		NonNullSupplier<? extends Collection<NonNullSupplier<? extends Block>>> blocks
+	) {
 		deferredValidBlocks.add(blocks);
 		return this;
 	}
@@ -78,40 +84,26 @@ public class CreateBlockEntityBuilder<T extends BlockEntity, P> extends BlockEnt
 		return this;
 	}
 
+	// Strategy F1: Keep Flywheel visual(...) builder overloads as no-ops for source compatibility
 	public CreateBlockEntityBuilder<T, P> visual(
-		NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory) {
+		NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory
+	) {
 		return visual(visualFactory, true);
 	}
 
 	public CreateBlockEntityBuilder<T, P> visual(
 		NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory,
-		boolean renderNormally) {
+		boolean renderNormally
+	) {
 		return visual(visualFactory, be -> renderNormally);
 	}
 
 	public CreateBlockEntityBuilder<T, P> visual(
 		NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory,
-		Predicate<@NotNull T> renderNormally) {
-		if (this.visualFactory == null) {
-			CatnipServices.PLATFORM.executeOnClientOnly(() -> this::registerVisualizer);
-		}
-
+		Predicate<@NotNull T> renderNormally
+	) {
 		this.visualFactory = visualFactory;
 		this.renderNormally = renderNormally;
-
 		return this;
-	}
-
-	protected void registerVisualizer() {
-		OneTimeEventReceiver.addModListener(getOwner(), FMLClientSetupEvent.class, $ -> {
-			var visualFactory = this.visualFactory;
-			if (visualFactory != null) {
-				Predicate<@NotNull T> renderNormally = this.renderNormally;
-				SimpleBlockEntityVisualizer.builder(getEntry())
-					.factory(visualFactory.get())
-					.skipVanillaRender(be -> !renderNormally.test(be))
-					.apply();
-			}
-		});
 	}
 }

@@ -4,15 +4,16 @@ import java.util.List;
 
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
-import com.simibubi.create.foundation.mixin.accessor.ItemStackHandlerAccessor;
 import com.simibubi.create.foundation.utility.CreateLang;
-import com.simibubi.create.foundation.utility.IInteractionChecker;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Clearable;
+import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -20,8 +21,10 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
 public class SchematicTableBlockEntity extends SmartBlockEntity implements MenuProvider, Clearable {
 	public SchematicTableInventory inventory;
@@ -30,15 +33,43 @@ public class SchematicTableBlockEntity extends SmartBlockEntity implements MenuP
 	public float uploadingProgress;
 	public boolean sendUpdate;
 
-	public class SchematicTableInventory extends ItemStackHandler {
+	public class SchematicTableInventory extends ItemStacksResourceHandler {
 		public SchematicTableInventory() {
 			super(2);
 		}
 
 		@Override
-		protected void onContentsChanged(int slot) {
-			super.onContentsChanged(slot);
+		protected void onContentsChanged(int slot, ItemStack previousContents) {
+			super.onContentsChanged(slot, previousContents);
 			setChanged();
+		}
+
+		public ItemStack getStackInSlot(int slot) {
+			ItemResource res = getResource(slot);
+			int amount = getAmountAsInt(slot);
+			return res.isEmpty() || amount <= 0 ? ItemStack.EMPTY : res.toStack(amount);
+		}
+
+		public void setStackInSlot(int slot, ItemStack stack) {
+			if (stack.isEmpty())
+				set(slot, ItemResource.EMPTY, 0);
+			else
+				set(slot, ItemResource.of(stack), stack.getCount());
+		}
+
+		public CompoundTag serializeNBT(HolderLookup.Provider registries) {
+			TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+			serialize(output);
+			return output.buildResult();
+		}
+
+		public void deserializeNBT(HolderLookup.Provider registries, CompoundTag tag) {
+			deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registries, tag));
+		}
+
+		public void clear() {
+			for (int i = 0; i < size(); i++)
+				set(i, ItemResource.EMPTY, 0);
 		}
 	}
 
@@ -51,14 +82,14 @@ public class SchematicTableBlockEntity extends SmartBlockEntity implements MenuP
 
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
-		inventory.deserializeNBT(registries, compound.getCompound("Inventory"));
+		inventory.deserializeNBT(registries, compound.getCompoundOrEmpty("Inventory"));
 		super.read(compound, registries, clientPacket);
 		if (!clientPacket)
 			return;
 		if (compound.contains("Uploading")) {
 			isUploading = true;
-			uploadingSchematic = compound.getString("Schematic");
-			uploadingProgress = compound.getFloat("Progress");
+			uploadingSchematic = compound.getStringOr("Schematic", "");
+			uploadingProgress = compound.getFloatOr("Progress", 0f);
 		} else {
 			isUploading = false;
 			uploadingSchematic = null;
@@ -79,7 +110,19 @@ public class SchematicTableBlockEntity extends SmartBlockEntity implements MenuP
 
 	@Override
 	public void clearContent() {
-		((ItemStackHandlerAccessor) inventory).create$getStacks().clear();
+		inventory.clear();
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		super.preRemoveSideEffects(pos, state);
+		if (level != null) {
+			for (int i = 0; i < inventory.size(); i++) {
+				ItemStack stack = inventory.getStackInSlot(i);
+				if (!stack.isEmpty())
+					Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), stack);
+			}
+		}
 	}
 
 	@Override
@@ -109,6 +152,11 @@ public class SchematicTableBlockEntity extends SmartBlockEntity implements MenuP
 	@Override
 	public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
 		return SchematicTableMenu.create(id, inv, this);
+	}
+
+	@Override
+	public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
+		sendToMenu(buffer);
 	}
 
 	@Override

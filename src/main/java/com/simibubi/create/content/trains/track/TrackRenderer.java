@@ -6,7 +6,6 @@ import static com.simibubi.create.AllPartialModels.GIRDER_SEGMENT_TOP;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.content.trains.track.BezierConnection.GirderAngles;
 import com.simibubi.create.content.trains.track.BezierConnection.SegmentAngles;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
@@ -16,16 +15,18 @@ import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.render.CachedBuffers;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
@@ -33,17 +34,16 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 	public TrackRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(TrackBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light,
+	protected void renderSafe(TrackBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector, int light,
 		int overlay) {
 		Level level = be.getLevel();
 		if (VisualizationManager.supportsVisualization(level))
 			return;
-		VertexConsumer vb = buffer.getBuffer(RenderType.cutoutMipped());
 		be.connections.values()
-			.forEach(bc -> renderBezierTurn(level, bc, ms, vb));
+			.forEach(bc -> renderBezierTurn(level, bc, ms, collector));
 	}
 
-	public static void renderBezierTurn(Level level, BezierConnection bc, PoseStack ms, VertexConsumer vb) {
+	public static void renderBezierTurn(Level level, BezierConnection bc, PoseStack ms, SubmitNodeCollector collector) {
 		if (!bc.isPrimary())
 			return;
 
@@ -51,11 +51,12 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 		BlockPos bePosition = bc.bePositions.getFirst();
 		BlockState air = Blocks.AIR.defaultBlockState();
 		SegmentAngles segment = bc.getBakedSegments();
+		RenderType renderType = RenderTypes.cutoutMovingBlock();
 
-		renderGirder(level, bc, ms, vb, bePosition);
+		renderGirder(level, bc, ms, collector, renderType, bePosition);
 
 		for (int i = 1; i < segment.length; i++) {
-			int light = LevelRenderer.getLightColor(level, segment.lightPosition[i].offset(bePosition));
+			int light = LightCoordsUtil.getLightCoords(level, segment.lightPosition[i].offset(bePosition));
 
 			TrackMaterial.TrackModelHolder modelHolder = bc.getMaterial().getModelHolder();
 
@@ -63,7 +64,7 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 				.mulPose(segment.tieTransform[i].pose())
 				.mulNormal(segment.tieTransform[i].normal())
 				.light(light)
-				.renderInto(ms, vb);
+				.submitInto(ms, collector, renderType);
 
 			for (boolean first : Iterate.trueAndFalse) {
 				Pose transform = segment.railTransforms[i].get(first);
@@ -71,15 +72,15 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 					.mulPose(transform.pose())
 					.mulNormal(transform.normal())
 					.light(light)
-					.renderInto(ms, vb);
+					.submitInto(ms, collector, renderType);
 			}
 		}
 
 		ms.popPose();
 	}
 
-	private static void renderGirder(Level level, BezierConnection bc, PoseStack ms, VertexConsumer vb,
-		BlockPos tePosition) {
+	private static void renderGirder(Level level, BezierConnection bc, PoseStack ms, SubmitNodeCollector collector,
+		RenderType renderType, BlockPos tePosition) {
 		if (!bc.hasGirder)
 			return;
 
@@ -87,7 +88,7 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 		GirderAngles segment = bc.getBakedGirders();
 
 		for (int i = 1; i < segment.length; i++) {
-			int light = LevelRenderer.getLightColor(level, segment.lightPosition[i].offset(tePosition));
+			int light = LightCoordsUtil.getLightCoords(level, segment.lightPosition[i].offset(tePosition));
 
 			for (boolean first : Iterate.trueAndFalse) {
 				Pose beamTransform = segment.beams[i].get(first);
@@ -95,7 +96,7 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 					.mulPose(beamTransform.pose())
 					.mulNormal(beamTransform.normal())
 					.light(light)
-					.renderInto(ms, vb);
+					.submitInto(ms, collector, renderType);
 
 				for (boolean top : Iterate.trueAndFalse) {
 					Pose beamCapTransform = segment.beamCaps[i].get(top)
@@ -104,7 +105,7 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 						.mulPose(beamCapTransform.pose())
 						.mulNormal(beamCapTransform.normal())
 						.light(light)
-						.renderInto(ms, vb);
+						.submitInto(ms, collector, renderType);
 				}
 			}
 		}
@@ -127,13 +128,18 @@ public class TrackRenderer extends SafeBlockEntityRenderer<TrackBlockEntity> {
 		double dot = diff.cross(normal)
 			.normalize()
 			.dot(yawPitchNormal);
-		double roll = Math.acos(Mth.clamp(dot, -1, 1)) * signum;
+		double roll = Math.acos(Math.clamp(dot, -1, 1)) * signum;
 		return new Vec3(pitch, yaw, roll);
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(TrackBlockEntity pBlockEntity) {
+	public boolean shouldRenderOffScreen() {
 		return true;
+	}
+
+	@Override
+	public AABB getRenderBoundingBox(TrackBlockEntity blockEntity) {
+		return AABB.INFINITE;
 	}
 
 	@Override

@@ -1,7 +1,6 @@
 package com.simibubi.create.content.trains.station;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.logistics.depot.DepotRenderer;
 import com.simibubi.create.content.trains.track.ITrackBlock;
@@ -14,13 +13,14 @@ import dev.engine_room.flywheel.lib.transform.Transform;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -32,7 +32,7 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 	}
 
 	@Override
-	protected void renderSafe(StationBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(StationBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
 
 		BlockPos pos = be.getBlockPos();
@@ -40,7 +40,7 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 		BlockPos targetPosition = target.getGlobalPosition();
 		Level level = be.getLevel();
 
-		DepotRenderer.renderItemsOf(be, partialTicks, ms, buffer, light, overlay, be.depotBehaviour);
+		DepotRenderer.renderItemsOf(be, partialTicks, ms, collector, light, overlay, be.depotBehaviour);
 
 		BlockState trackState = level.getBlockState(targetPosition);
 		Block block = trackState.getBlock();
@@ -54,17 +54,17 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 		if (!isAssembling || (station == null || station.getPresentTrain() != null) && !be.isVirtual()) {
 			renderFlag(
 				be.flag.getValue(partialTicks) > 0.75f ? AllPartialModels.STATION_ON : AllPartialModels.STATION_OFF, be,
-				partialTicks, ms, buffer, light, overlay);
+				partialTicks, ms, collector, light, overlay);
 			ms.pushPose();
 			TransformStack.of(ms)
 				.translate(targetPosition.subtract(pos));
 			TrackTargetingBehaviour.render(level, targetPosition, target.getTargetDirection(), target.getTargetBezier(),
-				ms, buffer, light, overlay, RenderedTrackOverlayType.STATION, 1);
+				ms, collector, light, overlay, RenderedTrackOverlayType.STATION, 1);
 			ms.popPose();
 			return;
 		}
 
-		renderFlag(AllPartialModels.STATION_ASSEMBLE, be, partialTicks, ms, buffer, light, overlay);
+		renderFlag(AllPartialModels.STATION_ASSEMBLE, be, partialTicks, ms, collector, light, overlay);
 
 		Direction direction = be.assemblyDirection;
 
@@ -83,7 +83,7 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 		PartialModel assemblyOverlay = track.prepareAssemblyOverlay(level, targetPosition, trackState, direction, ms);
 		int colorWhenValid = 0x96B5FF;
 		int colorWhenCarriage = 0xCAFF96;
-		VertexConsumer vb = buffer.getBuffer(RenderType.cutoutMipped());
+		RenderType renderType = RenderTypes.cutoutMovingBlock();
 
 		currentPos.move(direction, 1);
 		ms.translate(0, 0, 1);
@@ -98,11 +98,11 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 				}
 
 			if (valid != -1) {
-				int lightColor = LevelRenderer.getLightColor(level, currentPos);
+				int lightColor = LightCoordsUtil.getLightCoords(level, currentPos);
 				SuperByteBuffer sbb = CachedBuffers.partial(assemblyOverlay, trackState);
 				sbb.color(valid);
 				sbb.light(lightColor);
-				sbb.renderInto(ms, vb);
+				sbb.submitInto(ms, collector, renderType);
 			}
 			ms.translate(0, 0, 1);
 			currentPos.move(direction);
@@ -112,7 +112,7 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 	}
 
 	public static void renderFlag(PartialModel flag, StationBlockEntity be, float partialTicks, PoseStack ms,
-								  MultiBufferSource buffer, int light, int overlay) {
+								  SubmitNodeCollector collector, int light, int overlay) {
 		if (!be.resolveFlagAngle())
 			return;
 		SuperByteBuffer flagBB = CachedBuffers.partial(flag, be.getBlockState());
@@ -121,7 +121,7 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 			.rotateYDegrees(be.flagFlipped ? 0 : 180)
 			.translate(-0.5f / 16, 0, 0)
 			.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+			.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 	}
 
 	public static void transformFlag(Transform<?> flag, StationBlockEntity be, float partialTicks, int yRot,
@@ -142,7 +142,7 @@ public class StationRenderer extends SafeBlockEntityRenderer<StationBlockEntity>
 	}
 
 	@Override
-	public boolean shouldRenderOffScreen(StationBlockEntity pBlockEntity) {
+	public boolean shouldRenderOffScreen() {
 		return true;
 	}
 

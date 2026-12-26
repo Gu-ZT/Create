@@ -11,8 +11,8 @@ import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -39,9 +39,9 @@ public class EncasedCogRenderer extends KineticBlockEntityRenderer<SimpleKinetic
 	}
 
 	@Override
-	protected void renderSafe(SimpleKineticBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(SimpleKineticBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 							  int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 		if (VisualizationManager.supportsVisualization(be.getLevel()))
 			return;
 
@@ -60,7 +60,7 @@ public class EncasedCogRenderer extends KineticBlockEntityRenderer<SimpleKinetic
 				continue;
 			SuperByteBuffer shaft = CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, be.getBlockState(), d);
 			kineticRotationTransform(shaft, be, axis, angle, light);
-			shaft.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			shaft.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 		}
 	}
 

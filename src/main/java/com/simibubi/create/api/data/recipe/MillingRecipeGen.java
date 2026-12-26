@@ -7,7 +7,7 @@ import org.jetbrains.annotations.ApiStatus.ScheduledForRemoval;
 import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.AllTags;
 import com.simibubi.create.content.kinetics.millstone.MillingRecipe;
-import com.tterrag.registrate.util.entry.ItemEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
@@ -32,7 +32,7 @@ public abstract class MillingRecipeGen extends StandardProcessingRecipeGen<Milli
 	@Deprecated(since = "6.0.7", forRemoval = true)
 	protected GeneratedRecipe metalOre(String name, ItemEntry<? extends Item> crushed, int duration) {
 		return create(name + "_ore", b -> b.duration(duration)
-			.withCondition(new NotCondition(new TagEmptyCondition("c", "ores/" + name)))
+			.withCondition(new NotCondition(new TagEmptyCondition<>(AllTags.commonItemTag("ores/" + name))))
 			.require(AllTags.commonItemTag("ores/" + name))
 			.output(crushed.get()));
 	}

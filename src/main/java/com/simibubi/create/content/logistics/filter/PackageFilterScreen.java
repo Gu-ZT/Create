@@ -1,8 +1,6 @@
 package com.simibubi.create.content.logistics.filter;
 
-import org.lwjgl.glfw.GLFW;
-
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.simibubi.create.content.logistics.AddressEditBox;
 import com.simibubi.create.content.logistics.box.PackageStyles;
 import com.simibubi.create.content.logistics.filter.FilterScreenPacket.Option;
@@ -11,7 +9,8 @@ import com.simibubi.create.foundation.gui.widget.IconButton;
 
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -53,15 +52,14 @@ public class PackageFilterScreen extends AbstractFilterScreen<PackageFilterMenu>
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		super.render(graphics, mouseX, mouseY, partialTicks);
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
 
-		PoseStack ms = graphics.pose();
-		ms.pushPose();
-		ms.translate(leftPos + 16, topPos + 23, 0);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(leftPos + 16, topPos + 23);
 		GuiGameElement.of(PackageStyles.getDefaultBox())
 			.render(graphics);
-		ms.popPose();
+		graphics.pose().popMatrix();
 	}
 
 	public void onAddressEdited(String s) {
@@ -72,11 +70,6 @@ public class PackageFilterScreen extends AbstractFilterScreen<PackageFilterMenu>
 	}
 
 	@Override
-	public boolean mouseClicked(double pMouseX, double pMouseY, int pButton) {
-		return super.mouseClicked(pMouseX, pMouseY, pButton);
-	}
-
-	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
 		if (addressBox.mouseScrolled(mouseX, mouseY, scrollX, scrollY))
 			return true;
@@ -84,15 +77,10 @@ public class PackageFilterScreen extends AbstractFilterScreen<PackageFilterMenu>
 	}
 
 	@Override
-	public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
-		if (pKeyCode == GLFW.GLFW_KEY_ENTER)
+	public boolean keyPressed(KeyEvent event) {
+		if (event.key() == InputConstants.KEY_RETURN)
 			setFocused(null);
-		return super.keyPressed(pKeyCode, pScanCode, pModifiers);
-	}
-
-	@Override
-	public boolean charTyped(char pCodePoint, int pModifiers) {
-		return super.charTyped(pCodePoint, pModifiers);
+		return super.keyPressed(event);
 	}
 
 	@Override

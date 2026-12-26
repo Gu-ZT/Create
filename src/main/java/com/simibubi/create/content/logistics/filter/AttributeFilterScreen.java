@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.api.registry.CreateBuiltInRegistries;
 import com.simibubi.create.content.logistics.filter.FilterScreenPacket.Option;
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttribute;
@@ -22,15 +21,16 @@ import com.simibubi.create.foundation.utility.CreateLang;
 import net.createmod.catnip.platform.CatnipServices;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
 
 public class AttributeFilterScreen extends AbstractFilterScreen<AttributeFilterMenu> {
 
@@ -111,7 +111,7 @@ public class AttributeFilterScreen extends AbstractFilterScreen<AttributeFilterM
 		attributeSelector = new SelectionScrollInput(x + 39, y + 26, 137, 18);
 		attributeSelector.forOptions(Arrays.asList(CommonComponents.EMPTY));
 		attributeSelector.removeCallback();
-		referenceItemChanged(menu.ghostInventory.getStackInSlot(0));
+		referenceItemChanged(ItemUtil.getStack(menu.ghostInventory, 0));
 
 		addRenderableWidget(attributeSelector);
 		addRenderableWidget(attributeSelectorLabel);
@@ -133,7 +133,7 @@ public class AttributeFilterScreen extends AbstractFilterScreen<AttributeFilterM
 
 		if (stack.isEmpty()) {
 			attributeSelector.active = false;
-			attributeSelector.visible = false;
+			attributeSelector.setVisible(false);
 			attributeSelectorLabel.text = referenceH.plainCopy()
 				.withStyle(ChatFormatting.ITALIC);
 			add.active = false;
@@ -158,7 +158,7 @@ public class AttributeFilterScreen extends AbstractFilterScreen<AttributeFilterM
 			.collect(Collectors.toList());
 		attributeSelector.forOptions(options);
 		attributeSelector.active = true;
-		attributeSelector.visible = true;
+		attributeSelector.setVisible(true);
 		attributeSelector.setState(0);
 		attributeSelector.calling(i -> {
 			attributeSelectorLabel.setTextAndTrim(options.get(i), true, 112);
@@ -179,14 +179,16 @@ public class AttributeFilterScreen extends AbstractFilterScreen<AttributeFilterM
 	}
 
 	@Override
-	public void renderForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		ItemStack stack = menu.ghostInventory.getStackInSlot(1);
-		PoseStack matrixStack = graphics.pose();
-		matrixStack.pushPose();
-		matrixStack.translate(0, 0, 150);
-		graphics.renderItemDecorations(font, stack, leftPos + 16, topPos + 62,
+	public void renderForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+		ItemStack stack = ItemUtil.getStack(menu.ghostInventory, 1);
+		graphics.nextStratum();
+		graphics.itemDecorations(font, stack, leftPos + 16, topPos + 62,
 			String.valueOf(selectedAttributes.size() - 1));
-		matrixStack.popPose();
+
+		Slot hovered = getRawHoveredSlot();
+		if (this.menu.getCarried().isEmpty() && hovered != null && hovered.hasItem() && hovered.index == 37) {
+			graphics.setComponentTooltipForNextFrame(font, selectedAttributes, mouseX, mouseY);
+		}
 
 		super.renderForeground(graphics, mouseX, mouseY, partialTicks);
 	}
@@ -194,21 +196,9 @@ public class AttributeFilterScreen extends AbstractFilterScreen<AttributeFilterM
 	@Override
 	protected void containerTick() {
 		super.containerTick();
-		ItemStack stackInSlot = menu.ghostInventory.getStackInSlot(0);
+		ItemStack stackInSlot = ItemUtil.getStack(menu.ghostInventory, 0);
 		if (!ItemStack.matches(stackInSlot, lastItemScanned))
 			referenceItemChanged(stackInSlot);
-	}
-
-	@Override
-	protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-		if (this.menu.getCarried().isEmpty() && this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
-			if (this.hoveredSlot.index == 37) {
-				graphics.renderComponentTooltip(font, selectedAttributes, mouseX, mouseY);
-				return;
-			}
-			graphics.renderTooltip(font, this.hoveredSlot.getItem(), mouseX, mouseY);
-		}
-		super.renderTooltip(graphics, mouseX, mouseY);
 	}
 
 	@Override

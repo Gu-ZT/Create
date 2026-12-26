@@ -70,7 +70,7 @@ public class WindmillBearingBlockEntity extends MechanicalBearingBlockEntity {
 			return lastGeneratedSpeed;
 		int sails = ((BearingContraption) movedContraption.getContraption()).getSailBlocks()
 			/ AllConfigs.server().kinetics.windmillSailsPerRPM.get();
-		return Mth.clamp(sails, 1, 16) * getAngleSpeedDirection();
+		return Math.clamp(sails, 1, 16) * getAngleSpeedDirection();
 	}
 
 	@Override
@@ -93,8 +93,8 @@ public class WindmillBearingBlockEntity extends MechanicalBearingBlockEntity {
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		if (!wasMoved)
-			lastGeneratedSpeed = compound.getFloat("LastGenerated");
-		queuedReassembly = compound.getBoolean("QueueAssembly");
+			lastGeneratedSpeed = compound.getFloatOr("LastGenerated", 0f);
+		queuedReassembly = compound.getBooleanOr("QueueAssembly", false);
 		super.read(compound, registries, clientPacket);
 	}
 
@@ -112,7 +112,7 @@ public class WindmillBearingBlockEntity extends MechanicalBearingBlockEntity {
 	private void onDirectionChanged() {
 		if (!running)
 			return;
-		if (!level.isClientSide)
+		if (!level.isClientSide())
 			updateGeneratedRotation();
 	}
 

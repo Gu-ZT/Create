@@ -6,8 +6,8 @@ import com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRende
 
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.math.AngleHelper;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -21,7 +21,7 @@ public class DeskBellRenderer extends SmartBlockEntityRenderer<DeskBellBlockEnti
 
 	@Override
 	protected void renderSafe(DeskBellBlockEntity blockEntity, float partialTicks, PoseStack ms,
-		MultiBufferSource buffer, int light, int overlay) {
+		SubmitNodeCollector collector, int light, int overlay) {
 		BlockState blockState = blockEntity.getBlockState();
 		float p = blockEntity.animation.getValue(partialTicks);
 		if (p < 0.004 && !blockState.getOptionalValue(DeskBellBlock.POWERED)
@@ -41,7 +41,7 @@ public class DeskBellRenderer extends SmartBlockEntityRenderer<DeskBellBlockEnti
 			.translate(0, f * -.75f / 16f, 0)
 			.light(light)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 
 		CachedBuffers.partial(AllPartialModels.DESK_BELL_BELL, blockState)
 			.center()
@@ -55,7 +55,7 @@ public class DeskBellRenderer extends SmartBlockEntityRenderer<DeskBellBlockEnti
 			.uncenter()
 			.light(light)
 			.overlay(overlay)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 	}
 
 }

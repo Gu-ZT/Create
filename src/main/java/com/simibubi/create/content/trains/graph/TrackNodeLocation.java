@@ -13,7 +13,6 @@ import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
@@ -75,7 +74,7 @@ public class TrackNodeLocation extends Vec3i {
 
 	public CompoundTag write(DimensionPalette dimensions) {
 		CompoundTag c = new CompoundTag();
-		c.put("Pos", NbtUtils.writeBlockPos(new BlockPos(this)));
+		NBTHelper.writeBlockPos(c, "Pos", new BlockPos(getX(), getY(), getZ()));
 		if (dimensions != null)
 			c.putInt("D", dimensions.encode(dimension));
 		if (yOffsetPixels != 0)
@@ -85,10 +84,10 @@ public class TrackNodeLocation extends Vec3i {
 
 	public static TrackNodeLocation read(CompoundTag tag, DimensionPalette dimensions) {
 		TrackNodeLocation location = fromPackedPos(tag.contains("Pos") ? NBTHelper.readBlockPos(tag, "Pos")
-			: new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z")));
+			: new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 0), tag.getIntOr("Z", 0)));
 		if (dimensions != null)
-			location.dimension = dimensions.decode(tag.getInt("D"));
-		location.yOffsetPixels = tag.getInt("YO");
+			location.dimension = dimensions.decode(tag.getIntOr("D", 0));
+		location.yOffsetPixels = tag.getIntOr("YO", 0);
 		return location;
 	}
 

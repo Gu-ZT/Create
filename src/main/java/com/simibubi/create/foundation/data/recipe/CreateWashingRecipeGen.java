@@ -18,11 +18,11 @@ import com.simibubi.create.Create;
 import com.simibubi.create.api.data.recipe.WashingRecipeGen;
 import com.simibubi.create.content.decoration.palettes.AllPaletteBlocks;
 import com.simibubi.create.foundation.data.recipe.CreateRecipeProvider.I;
-import com.tterrag.registrate.util.entry.ItemEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -124,7 +124,7 @@ public final class CreateWashingRecipeGen extends WashingRecipeGen {
 	public GeneratedRecipe moddedCrushedOre(ItemEntry<? extends Item> crushed, CommonMetal metal) {
 		for (Mods mod : metal.mods) {
 			String metalName = metal.getName(mod);
-			ResourceLocation nugget = mod.nuggetOf(metalName);
+			Identifier nugget = mod.nuggetOf(metalName);
 			create(mod.getId() + "/" + crushed.getId()
 					.getPath(),
 				b -> b.withItemIngredients(Ingredient.of(crushed::get))

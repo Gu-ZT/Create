@@ -1,6 +1,7 @@
 package com.simibubi.create.content.processing.sequenced;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -17,28 +18,34 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
-import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
 
-public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
-	protected SequencedAssemblyRecipeSerializer serializer;
+public class SequencedAssemblyRecipe implements Recipe<RecipeInput> {
+	public static volatile RecipeMap clientRecipeMap = RecipeMap.EMPTY;
+
+	protected RecipeSerializer<?> serializer;
 
 	protected Ingredient ingredient;
 	protected List<SequencedRecipe<?>> sequence;
@@ -47,7 +54,11 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 
 	public final List<ProcessingOutput> resultPool;
 
-	public SequencedAssemblyRecipe(SequencedAssemblyRecipeSerializer serializer) {
+	public SequencedAssemblyRecipe() {
+		this(null);
+	}
+
+	public SequencedAssemblyRecipe(RecipeSerializer<?> serializer) {
 		this.serializer = serializer;
 		sequence = new ArrayList<>();
 		resultPool = new ArrayList<>();
@@ -72,33 +83,37 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 
 	public static <R extends ProcessingRecipe<?, ?>> Optional<RecipeHolder<R>> getRecipe(Level level, ItemStack item,
 																						 RecipeType<R> type, Class<R> recipeClass) {
-		List<RecipeHolder<SequencedAssemblyRecipe>> all = level.getRecipeManager()
-			.getAllRecipesFor(AllRecipeTypes.SEQUENCED_ASSEMBLY.getType());
+		Collection<RecipeHolder<SequencedAssemblyRecipe>> all = level instanceof ServerLevel serverLevel
+			? serverLevel.recipeAccess().recipeMap().byType(AllRecipeTypes.SEQUENCED_ASSEMBLY.getType())
+			: clientRecipeMap.byType(AllRecipeTypes.SEQUENCED_ASSEMBLY.getType());
 		for (RecipeHolder<SequencedAssemblyRecipe> sequencedAssemblyRecipe : all) {
-			if (!sequencedAssemblyRecipe.value().appliesTo(sequencedAssemblyRecipe.id(), item))
+			Identifier recipeId = sequencedAssemblyRecipe.id().identifier();
+			if (!sequencedAssemblyRecipe.value().appliesTo(recipeId, item))
 				continue;
 			SequencedRecipe<?> nextRecipe = sequencedAssemblyRecipe.value().getNextRecipe(item);
 			ProcessingRecipe<?, ?> recipe = nextRecipe.getRecipe();
 			if (recipe.getType() != type || !recipeClass.isInstance(recipe))
 				continue;
-			recipe.enforceNextResult(() -> sequencedAssemblyRecipe.value().advance(sequencedAssemblyRecipe.id(), item, level.random));
+			recipe.enforceNextResult(() -> sequencedAssemblyRecipe.value().advance(recipeId, item, level.getRandom()));
 			return Optional.of(new RecipeHolder<>(sequencedAssemblyRecipe.id(), recipeClass.cast(recipe)));
 		}
 		return Optional.empty();
 	}
 
 	public static <R extends ProcessingRecipe<?, ?>> List<RecipeHolder<R>> getRecipes(Level level, ItemStack item, RecipeType<R> type, Class<R> recipeClass, Predicate<? super RecipeHolder<R>> recipeFilter) {
-		List<RecipeHolder<SequencedAssemblyRecipe>> all = level.getRecipeManager()
-			.getAllRecipesFor(AllRecipeTypes.SEQUENCED_ASSEMBLY.getType());
+		Collection<RecipeHolder<SequencedAssemblyRecipe>> all = level instanceof ServerLevel serverLevel
+			? serverLevel.recipeAccess().recipeMap().byType(AllRecipeTypes.SEQUENCED_ASSEMBLY.getType())
+			: clientRecipeMap.byType(AllRecipeTypes.SEQUENCED_ASSEMBLY.getType());
 
 		List<RecipeHolder<R>> result = new ArrayList<>();
 
 		for (RecipeHolder<SequencedAssemblyRecipe> holder : all) {
-			if (holder.value().appliesTo(holder.id(), item)) {
+			Identifier recipeId = holder.id().identifier();
+			if (holder.value().appliesTo(recipeId, item)) {
 				ProcessingRecipe<?, ?> recipe = holder.value().getNextRecipe(item).getRecipe();
 
 				if (recipe.getType() == type && recipeClass.isInstance(recipe)) {
-					recipe.enforceNextResult(() -> holder.value().advance(holder.id(), item, level.random));
+					recipe.enforceNextResult(() -> holder.value().advance(recipeId, item, level.getRandom()));
 					R castedRecipe = recipeClass.cast(recipe);
 					RecipeHolder<R> h = new RecipeHolder<>(holder.id(), castedRecipe);
 					if (recipeFilter.test(h))
@@ -110,7 +125,7 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 		return result;
 	}
 
-	private ItemStack advance(ResourceLocation id, ItemStack input, RandomSource random) {
+	private ItemStack advance(Identifier id, ItemStack input, RandomSource random) {
 		int step = getStep(input);
 		if ((step + 1) / sequence.size() >= loops)
 			return rollResult(random);
@@ -143,7 +158,7 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 		return ItemStack.EMPTY;
 	}
 
-	private boolean appliesTo(ResourceLocation id, ItemStack input) {
+	private boolean appliesTo(Identifier id, ItemStack input) {
 		// First, check if the item is already in the middle of a sequenced assembly recipe
 		if (input.has(AllDataComponents.SEQUENCED_ASSEMBLY)) {
 			//noinspection DataFlowIssue
@@ -167,23 +182,21 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 	}
 
 	@Override
-	public boolean matches(RecipeWrapper inv, Level level) {
+	public boolean matches(RecipeInput inv, Level level) {
 		return false;
 	}
 
 	@Override
-	public ItemStack assemble(RecipeWrapper input, HolderLookup.Provider registries) {
+	public ItemStack assemble(RecipeInput input) {
 		return ItemStack.EMPTY;
 	}
 
-	@Override
-	public boolean canCraftInDimensions(int width, int height) {
-		return false;
+	public ItemStack getResultItem() {
+		return resultPool.getFirst().getStack();
 	}
 
-	@Override
 	public ItemStack getResultItem(HolderLookup.Provider registries) {
-		return resultPool.getFirst().getStack();
+		return getResultItem();
 	}
 
 	public float getOutputChance() {
@@ -193,9 +206,12 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 		return resultPool.getFirst().getChance() / totalWeight;
 	}
 
+	@SuppressWarnings("unchecked")
 	@Override
-	public RecipeSerializer<?> getSerializer() {
-		return serializer;
+	public RecipeSerializer<? extends Recipe<RecipeInput>> getSerializer() {
+		return (RecipeSerializer<? extends Recipe<RecipeInput>>) (serializer != null
+			? serializer
+			: AllRecipeTypes.SEQUENCED_ASSEMBLY.getSerializer());
 	}
 
 	@Override
@@ -204,23 +220,48 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 	}
 
 	@Override
-	public RecipeType<?> getType() {
+	public boolean showNotification() {
+		return false;
+	}
+
+	@Override
+	public String group() {
+		return "sequenced_assembly";
+	}
+
+	@Override
+	public PlacementInfo placementInfo() {
+		return PlacementInfo.NOT_PLACEABLE;
+	}
+
+	@Override
+	public RecipeBookCategory recipeBookCategory() {
+		return RecipeBookCategories.CRAFTING_MISC;
+	}
+
+	@Override
+	public RecipeType<? extends Recipe<RecipeInput>> getType() {
 		return AllRecipeTypes.SEQUENCED_ASSEMBLY.getType();
 	}
 
-	@OnlyIn(Dist.CLIENT)
 	public static void addToTooltip(ItemTooltipEvent event) {
 		ItemStack stack = event.getItemStack();
 		if (!stack.has(AllDataComponents.SEQUENCED_ASSEMBLY))
 			return;
 		SequencedAssembly sequencedAssembly = stack.get(AllDataComponents.SEQUENCED_ASSEMBLY);
-		@SuppressWarnings({"RedundantCast", "DataFlowIssue"}) // The java compiler thinks `byKey` returns an Optional<RecipeHolder<?>>
-		Optional<RecipeHolder<? extends Recipe<?>>> optionalRecipe =
-			(Optional<RecipeHolder<?>>) Minecraft.getInstance().level.getRecipeManager()
-				.byKey(sequencedAssembly.id());
-		if (optionalRecipe.isEmpty())
+		if (sequencedAssembly == null)
 			return;
-		Recipe<?> recipe = optionalRecipe.get().value();
+		ResourceKey<Recipe<?>> key = ResourceKey.create(Registries.RECIPE, sequencedAssembly.id());
+		RecipeHolder<?> holder = clientRecipeMap.byKey(key);
+		if (holder == null) {
+			var spServer = Minecraft.getInstance().getSingleplayerServer();
+			if (spServer != null) {
+				holder = spServer.getRecipeManager().byKey(key).orElse(null);
+			}
+		}
+		if (holder == null)
+			return;
+		Recipe<?> recipe = holder.value();
 		if (!(recipe instanceof SequencedAssemblyRecipe sequencedAssemblyRecipe))
 			return;
 
@@ -264,15 +305,15 @@ public class SequencedAssemblyRecipe implements Recipe<RecipeWrapper> {
 		return transitionalItem.getStack();
 	}
 
-	public record SequencedAssembly(ResourceLocation id, int step, float progress) {
+	public record SequencedAssembly(Identifier id, int step, float progress) {
 		public static final Codec<SequencedAssembly> CODEC = RecordCodecBuilder.create(i -> i.group(
-			ResourceLocation.CODEC.fieldOf("id").forGetter(SequencedAssembly::id),
+			Identifier.CODEC.fieldOf("id").forGetter(SequencedAssembly::id),
 			Codec.INT.fieldOf("step").forGetter(SequencedAssembly::step),
 			Codec.FLOAT.fieldOf("progress").forGetter(SequencedAssembly::progress)
 		).apply(i, SequencedAssembly::new));
 
 		public static final StreamCodec<ByteBuf, SequencedAssembly> STREAM_CODEC = StreamCodec.composite(
-			ResourceLocation.STREAM_CODEC, SequencedAssembly::id,
+			Identifier.STREAM_CODEC, SequencedAssembly::id,
 			ByteBufCodecs.INT, SequencedAssembly::step,
 			ByteBufCodecs.FLOAT, SequencedAssembly::progress,
 			SequencedAssembly::new

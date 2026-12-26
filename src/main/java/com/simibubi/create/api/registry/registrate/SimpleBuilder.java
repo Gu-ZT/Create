@@ -9,9 +9,10 @@ import org.jetbrains.annotations.Nullable;
 import com.simibubi.create.api.registry.SimpleRegistry;
 import com.simibubi.create.api.registry.SimpleRegistry.Provider;
 import com.simibubi.create.impl.registry.TagProviderImpl;
-import com.tterrag.registrate.AbstractRegistrate;
-import com.tterrag.registrate.builders.AbstractBuilder;
-import com.tterrag.registrate.builders.BuilderCallback;
+
+import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.builders.AbstractBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -30,7 +31,7 @@ public class SimpleBuilder<R, T extends R, P> extends AbstractBuilder<R, T, P, S
 	private SimpleRegistryAccess<EntityType<?>, R> byEntity;
 	private SimpleRegistryAccess<Fluid, R> byFluid;
 
-	public SimpleBuilder(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback, ResourceKey<Registry<R>> registryKey, Supplier<T> value) {
+	public SimpleBuilder(AbstractRegistrum<?> owner, P parent, String name, BuilderCallback callback, ResourceKey<Registry<R>> registryKey, Supplier<T> value) {
 		super(owner, parent, name, callback, registryKey);
 		this.value = value;
 	}

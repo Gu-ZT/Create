@@ -18,6 +18,8 @@ import dev.engine_room.flywheel.lib.transform.Translate;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.math.AngleHelper;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -29,6 +31,32 @@ public class FlapStuffs {
 	public static final float SEGMENT_STEP = -3.05f / 16f;
 	public static final Vec3 TUNNEL_PIVOT = VecHelper.voxelSpace(0, 10, 1f);
 	public static final Vec3 FUNNEL_PIVOT = VecHelper.voxelSpace(0, 10, 9.5f);
+
+	public static void renderFlaps(PoseStack ms, SubmitNodeCollector collector, RenderType renderType, SuperByteBuffer flapBuffer, Vec3 pivot, Direction funnelFacing, float flapness, float zOffset, int light) {
+		float horizontalAngle = AngleHelper.horizontalAngle(funnelFacing.getOpposite());
+
+		var msr = TransformStack.of(ms);
+		ms.pushPose();
+		msr.center()
+			.rotateYDegrees(horizontalAngle)
+			.uncenter();
+		ms.translate(X_OFFSET, 0, zOffset);
+
+		for (int segment = 0; segment < FLAP_COUNT; segment++) {
+			ms.pushPose();
+
+			msr.translate(pivot)
+				.rotateXDegrees(flapAngle(flapness, segment))
+				.translateBack(pivot);
+
+			flapBuffer.light(light)
+				.submitInto(ms, collector, renderType);
+
+			ms.popPose();
+			ms.translate(SEGMENT_STEP, 0, 0);
+		}
+		ms.popPose();
+	}
 
 	public static void renderFlaps(PoseStack ms, VertexConsumer vb, SuperByteBuffer flapBuffer, Vec3 pivot, Direction funnelFacing, float flapness, float zOffset, int light) {
 		float horizontalAngle = AngleHelper.horizontalAngle(funnelFacing.getOpposite());

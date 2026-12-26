@@ -21,8 +21,9 @@ import com.simibubi.create.foundation.utility.CreateLang;
 import com.simibubi.create.foundation.utility.CreatePaths;
 
 import net.createmod.catnip.gui.element.GuiGameElement;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -97,7 +98,17 @@ public class SchematicTableScreen extends AbstractSimiContainerScreen<SchematicT
 
 		folderButton = new IconButton(x + 20, y + 21, AllIcons.I_OPEN_FOLDER);
 		folderButton.withCallback(() -> {
-			Util.getPlatform().openFile(CreatePaths.SCHEMATICS_DIR.toFile());
+			String path = CreatePaths.SCHEMATICS_DIR.toAbsolutePath().toString();
+			Util.ioPool().execute(() -> {
+				try {
+					switch (Util.getPlatform()) {
+						case WINDOWS -> new ProcessBuilder("explorer.exe", path).start();
+						case OSX -> new ProcessBuilder("open", path).start();
+						default -> new ProcessBuilder("xdg-open", path).start();
+					}
+				} catch (Exception ignored) {
+				}
+			});
 		});
 		folderButton.setToolTip(folder);
 		refreshButton = new IconButton(x + 206, y + 21, AllIcons.I_REFRESH);
@@ -132,7 +143,7 @@ public class SchematicTableScreen extends AbstractSimiContainerScreen<SchematicT
 	}
 
 	@Override
-	protected void renderBg(GuiGraphics graphics, float partialTicks, int mouseX, int mouseY) {
+	protected void renderBg(GuiGraphicsExtractor graphics, float partialTicks, int mouseX, int mouseY) {
 		int invX = getLeftOfCentered(PLAYER_INVENTORY.getWidth());
 		int invY = topPos + background.getHeight() + 4;
 		renderPlayerInventory(graphics, invX, invY);
@@ -151,10 +162,10 @@ public class SchematicTableScreen extends AbstractSimiContainerScreen<SchematicT
 		else
 			titleText = title;
 
-		graphics.drawString(font, titleText, x + (background.getWidth() - 8 - font.width(titleText)) / 2, y + 4, 0x505050, false);
+		graphics.text(font, titleText, x + (background.getWidth() - 8 - font.width(titleText)) / 2, y + 4, 0xFF505050, false);
 
 		if (schematicsArea == null)
-			graphics.drawString(font, noSchematics, x + 54, y + 26, 0xD3D3D3);
+			graphics.text(font, noSchematics, x + 54, y + 26, 0xFFD3D3D3);
 
 		GuiGameElement.of(renderedItem)
 			.<GuiGameElement.GuiRenderBuilder>at(x + background.getWidth(), y + background.getHeight() - 40, -200)
@@ -164,8 +175,8 @@ public class SchematicTableScreen extends AbstractSimiContainerScreen<SchematicT
 		int width = (int) (SCHEMATIC_TABLE_PROGRESS.getWidth()
 			* Mth.lerp(partialTicks, lastChasingProgress, chasingProgress));
 		int height = SCHEMATIC_TABLE_PROGRESS.getHeight();
-		graphics.blit(SCHEMATIC_TABLE_PROGRESS.location, x + 70, y + 59, SCHEMATIC_TABLE_PROGRESS.getStartX(),
-			SCHEMATIC_TABLE_PROGRESS.getStartY(), width, height);
+		graphics.blit(GuiPipeline.TEXTURED, SCHEMATIC_TABLE_PROGRESS.location, x + 70, y + 59, SCHEMATIC_TABLE_PROGRESS.getStartX(),
+			SCHEMATIC_TABLE_PROGRESS.getStartY(), width, height, 256, 256);
 	}
 
 	@Override
@@ -195,7 +206,7 @@ public class SchematicTableScreen extends AbstractSimiContainerScreen<SchematicT
 				}
 			}
 			if (schematicsArea != null)
-				schematicsArea.visible = false;
+				schematicsArea.setVisible(false);
 
 		} else {
 			progress = 0;
@@ -206,7 +217,7 @@ public class SchematicTableScreen extends AbstractSimiContainerScreen<SchematicT
 				schematicsLabel.colored(0xFFFFFF);
 			if (schematicsArea != null) {
 				schematicsArea.writingTo(schematicsLabel);
-				schematicsArea.visible = true;
+				schematicsArea.setVisible(true);
 			}
 		}
 	}

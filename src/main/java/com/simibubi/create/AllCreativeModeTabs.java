@@ -7,12 +7,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.BlockItem;
 
 import net.neoforged.neoforge.registries.DeferredHolder;
 
@@ -28,10 +25,10 @@ import com.simibubi.create.content.logistics.packagePort.postbox.PostboxBlock;
 import com.simibubi.create.content.logistics.tableCloth.TableClothBlock;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.foundation.item.TagDependentIngredientItem;
-import com.tterrag.registrate.util.entry.BlockEntry;
-import com.tterrag.registrate.util.entry.ItemEntry;
-import com.tterrag.registrate.util.entry.ItemProviderEntry;
-import com.tterrag.registrate.util.entry.RegistryEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemProviderEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
@@ -72,7 +69,7 @@ public class AllCreativeModeTabs {
 	public static final DeferredHolder<CreativeModeTab, CreativeModeTab> PALETTES_CREATIVE_TAB = REGISTER.register("palettes",
 		() -> CreativeModeTab.builder()
 			.title(Component.translatable("itemGroup.create.palettes"))
-			.withTabsBefore(BASE_CREATIVE_TAB.getKey())
+			.withTabsBefore(BASE_CREATIVE_TAB.key())
 			.icon(() -> AllPaletteBlocks.ORNATE_IRON_WINDOW.asStack())
 			.displayItems(new RegistrateDisplayItemsGenerator(false, AllCreativeModeTabs.PALETTES_CREATIVE_TAB))
 			.build());
@@ -83,19 +80,7 @@ public class AllCreativeModeTabs {
 	}
 
 	private static class RegistrateDisplayItemsGenerator implements DisplayItemsGenerator {
-		private static final Predicate<Item> IS_ITEM_3D_PREDICATE;
-
-		static {
-			MutableObject<Predicate<Item>> isItem3d = new MutableObject<>(item -> false);
-			if (CatnipServices.PLATFORM.getEnv().isClient())
-				isItem3d.setValue(item -> {
-					ItemRenderer itemRenderer = Minecraft.getInstance()
-						.getItemRenderer();
-					BakedModel model = itemRenderer.getModel(new ItemStack(item), null, null, 0);
-					return model.isGui3d();
-				});
-			IS_ITEM_3D_PREDICATE = isItem3d.getValue();
-		}
+		private static final Predicate<Item> IS_ITEM_3D_PREDICATE = item -> item instanceof BlockItem;
 
 		private final boolean addItems;
 		private final DeferredHolder<CreativeModeTab, CreativeModeTab> tabFilter;

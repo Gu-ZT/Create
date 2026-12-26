@@ -40,11 +40,6 @@ public class BeltConnectorItem extends BlockItem {
 		super(AllBlocks.BELT.get(), properties);
 	}
 
-	@Override
-	public String getDescriptionId() {
-		return getOrCreateDescriptionId();
-	}
-
 	@NotNull
 	@Override
 	public InteractionResult useOn(UseOnContext context) {
@@ -60,7 +55,7 @@ public class BeltConnectorItem extends BlockItem {
 		BlockPos pos = context.getClickedPos();
 		boolean validAxis = validateAxis(world, pos);
 
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return validAxis ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 
 		BlockPos firstPulley = null;
@@ -93,20 +88,20 @@ public class BeltConnectorItem extends BlockItem {
 				.isEmpty()) {
 				heldStack.remove(AllDataComponents.BELT_FIRST_SHAFT);
 				playerEntity.getCooldowns()
-					.addCooldown(this, 5);
+					.addCooldown(heldStack, 5);
 			}
 			return InteractionResult.SUCCESS;
 		}
 
 		heldStack.set(AllDataComponents.BELT_FIRST_SHAFT, pos);
 		playerEntity.getCooldowns()
-			.addCooldown(this, 5);
+			.addCooldown(heldStack, 5);
 		return InteractionResult.SUCCESS;
 	}
 
 	public static void createBelts(Level world, BlockPos start, BlockPos end) {
-		world.playSound(null, BlockPos.containing(VecHelper.getCenterOf(start.offset(end))
-			.scale(.5f)), SoundEvents.WOOL_PLACE, SoundSource.BLOCKS, 0.5F, 1F);
+		SoundEvents.WOOL.placeSound().ifPresent(sound -> world.playSound(null, BlockPos.containing(VecHelper.getCenterOf(start.offset(end))
+			.scale(.5f)), sound.value(), SoundSource.BLOCKS, 0.5F, 1F));
 
 		BeltSlope slope = getSlopeBetween(start, end);
 		Direction facing = getFacingFromTo(start, end);

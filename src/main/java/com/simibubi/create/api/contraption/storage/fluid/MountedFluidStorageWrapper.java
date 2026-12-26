@@ -5,7 +5,8 @@ import com.simibubi.create.foundation.fluid.CombinedTankWrapper;
 
 import net.minecraft.core.BlockPos;
 
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 /**
  * Wrapper around many MountedFluidStorages, providing access to all of them as one storage.
@@ -14,8 +15,9 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 public class MountedFluidStorageWrapper extends CombinedTankWrapper {
 	public final ImmutableMap<BlockPos, MountedFluidStorage> storages;
 
+	@SuppressWarnings("unchecked")
 	public MountedFluidStorageWrapper(ImmutableMap<BlockPos, MountedFluidStorage> storages) {
-		super(storages.values().toArray(IFluidHandler[]::new));
+		super((ResourceHandler<FluidResource>[]) storages.values().toArray(ResourceHandler[]::new));
 		this.storages = storages;
 	}
 }

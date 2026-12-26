@@ -131,7 +131,7 @@ public class TrackPlacement {
 		int lookAngle = (int) (22.5 + AngleHelper.deg(Mth.atan2(lookVec.z, lookVec.x)) % 360) / 8;
 		int maxLength = AllConfigs.server().trains.maxTrackPlacementLength.get();
 
-		if (level.isClientSide && cached != null && pos2.equals(hoveringPos) && stack.equals(lastItem)
+		if (level.isClientSide() && cached != null && pos2.equals(hoveringPos) && stack.equals(lastItem)
 			&& hoveringMaxed == maximiseTurn && lookAngle == hoveringAngle)
 			return cached;
 
@@ -160,7 +160,7 @@ public class TrackPlacement {
 		Vec3 normal1 = connectingFrom.normal();
 		BlockState state1 = level.getBlockState(pos1);
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			info.end1 = end1;
 			info.end2 = end2;
 			info.normal1 = normal1;
@@ -183,7 +183,7 @@ public class TrackPlacement {
 			axis1 = axis1.scale(-1);
 			normedAxis1 = normedAxis1.scale(-1);
 			end1 = track.getCurveStart(level, pos1, state1, axis1);
-			if (level.isClientSide) {
+			if (level.isClientSide()) {
 				info.end1 = end1;
 				info.axis1 = axis1;
 			}
@@ -197,7 +197,7 @@ public class TrackPlacement {
 			axis2 = axis2.scale(-1);
 			normedAxis2 = normedAxis2.scale(-1);
 			end2 = track.getCurveStart(level, pos2, state2, axis2);
-			if (level.isClientSide) {
+			if (level.isClientSide()) {
 				info.end2 = end2;
 				info.axis2 = axis2;
 			}
@@ -212,7 +212,7 @@ public class TrackPlacement {
 		double absAscend = Math.abs(ascend);
 		boolean slope = !normal1.equals(normal2);
 
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			Vec3 offset1 = axis1.scale(info.end1Extent);
 			Vec3 offset2 = axis2.scale(info.end2Extent);
 			BlockPos targetPos1 = pos1.offset(BlockPos.containing(offset1));
@@ -403,7 +403,7 @@ public class TrackPlacement {
 
 		if (!player.isCreative()) {
 			for (boolean simulate : Iterate.trueAndFalse) {
-				if (level.isClientSide && !simulate)
+				if (level.isClientSide() && !simulate)
 					break;
 
 				int tracks = info.requiredTracks;
@@ -412,18 +412,19 @@ public class TrackPlacement {
 				int foundPavement = 0;
 
 				Inventory inv = player.getInventory();
-				int size = inv.items.size();
+				int size = inv.getNonEquipmentItems().size();
+				int selectedSlot = inv.getSelectedSlot();
 				for (int j = 0; j <= size + 1; j++) {
 					int i = j;
 					boolean offhand = j == size + 1;
 					if (j == size)
-						i = inv.selected;
+						i = selectedSlot;
 					else if (offhand)
 						i = 0;
-					else if (j == inv.selected)
+					else if (j == selectedSlot)
 						continue;
 
-					ItemStack stackInSlot = (offhand ? inv.offhand : inv.items).get(i);
+					ItemStack stackInSlot = offhand ? inv.getItem(Inventory.SLOT_OFFHAND) : inv.getNonEquipmentItems().get(i);
 					boolean isTrack = AllTags.AllBlockTags.TRACKS.matches(stackInSlot) && stackInSlot.is(stack.getItem());
 					if (!isTrack && (!shouldPave || offhandItem.getItem() != stackInSlot.getItem()))
 						continue;
@@ -435,7 +436,7 @@ public class TrackPlacement {
 					if (!simulate) {
 						int remainingItems =
 							count - Math.min(isTrack ? tracks - foundTracks : pavement - foundPavement, count);
-						if (i == inv.selected)
+						if (!offhand && i == selectedSlot)
 							stackInSlot.remove(AllDataComponents.TRACK_CONNECTING_FROM);
 						ItemStack newItem = stackInSlot.copyWithCount(remainingItems);
 						if (offhand)
@@ -641,12 +642,11 @@ public class TrackPlacement {
 			BlueprintOverlayRenderer.displayTrackRequirements(info, player.getOffhandItem());
 
 		if (info.valid)
-			player.displayClientMessage(CreateLang.translateDirect("track.valid_connection")
-				.withStyle(ChatFormatting.GREEN), true);
+			player.sendOverlayMessage(CreateLang.translateDirect("track.valid_connection")
+				.withStyle(ChatFormatting.GREEN));
 		else if (info.message != null)
-			player.displayClientMessage(CreateLang.translateDirect(info.message)
-					.withStyle(info.message.equals("track.second_point") ? ChatFormatting.WHITE : ChatFormatting.RED),
-				true);
+			player.sendOverlayMessage(CreateLang.translateDirect(info.message)
+				.withStyle(info.message.equals("track.second_point") ? ChatFormatting.WHITE : ChatFormatting.RED));
 
 		if (bhr.getDirection() == Direction.UP) {
 			Vec3 lookVec = player.getLookAngle();

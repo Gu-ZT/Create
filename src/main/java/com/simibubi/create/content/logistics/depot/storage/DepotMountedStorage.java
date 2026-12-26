@@ -15,13 +15,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
+import net.minecraft.world.level.storage.TagValueInput;
 
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
 
 public class DepotMountedStorage extends WrapperMountedItemStorage<Handler> implements SyncedMountedStorage {
 	public static final MapCodec<DepotMountedStorage> CODEC = ItemStack.OPTIONAL_CODEC.xmap(
@@ -84,26 +88,27 @@ public class DepotMountedStorage extends WrapperMountedItemStorage<Handler> impl
 	}
 
 	public static DepotMountedStorage fromLegacy(HolderLookup.Provider registries, CompoundTag nbt) {
-		ItemStackHandler handler = new ItemStackHandler();
-		handler.deserializeNBT(registries, nbt);
-		if (handler.getSlots() == 1) {
-			ItemStack stack = handler.getStackInSlot(0);
+		ItemStacksResourceHandler handler = new ItemStacksResourceHandler(1);
+		handler.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, registries, nbt));
+		if (handler.size() == 1) {
+			ItemStack stack = ItemUtil.getStack(handler, 0);
 			return new DepotMountedStorage(stack);
 		} else {
 			return new DepotMountedStorage(ItemStack.EMPTY);
 		}
 	}
 
-	public static final class Handler extends ItemStackHandler {
+	public static final class Handler extends ItemStacksResourceHandler {
 		private Runnable onChange = () -> {};
 
 		private Handler(ItemStack stack) {
 			super(1);
-			this.setStackInSlot(0, stack);
+			if (!stack.isEmpty())
+				this.set(0, ItemResource.of(stack), stack.getCount());
 		}
 
 		@Override
-		protected void onContentsChanged(int slot) {
+		protected void onContentsChanged(int slot, ItemStack previousContents) {
 			this.onChange.run();
 		}
 	}

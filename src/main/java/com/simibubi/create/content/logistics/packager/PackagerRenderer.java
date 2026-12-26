@@ -12,9 +12,10 @@ import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -28,48 +29,49 @@ public class PackagerRenderer extends SmartBlockEntityRenderer<PackagerBlockEnti
 	}
 
 	@Override
-	protected void renderSafe(PackagerBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(PackagerBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
-		super.renderSafe(be, partialTicks, ms, buffer, light, overlay);
+		super.renderSafe(be, partialTicks, ms, collector, light, overlay);
 
 		ItemStack renderedBox = be.getRenderedBox();
 		float trayOffset = be.getTrayOffset(partialTicks);
 		BlockState blockState = be.getBlockState();
 		Direction facing = blockState.getValue(PackagerBlock.FACING)
 			.getOpposite();
-		
+
 		if (!VisualizationManager.supportsVisualization(be.getLevel())) {
 			var hatchModel = getHatchModel(be);
 
 			SuperByteBuffer sbb = CachedBuffers.partial(hatchModel, blockState);
-			sbb.translate(Vec3.atLowerCornerOf(facing.getNormal())
+			sbb.translate(Vec3.atLowerCornerOf(facing.getUnitVec3i())
 					.scale(.49999f))
 				.rotateYCenteredDegrees(AngleHelper.horizontalAngle(facing))
 				.rotateXCenteredDegrees(AngleHelper.verticalAngle(facing))
 				.light(light)
-				.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+				.submitInto(ms, collector, RenderTypes.solidMovingBlock());
 
 			sbb = CachedBuffers.partial(getTrayModel(blockState), blockState);
-			sbb.translate(Vec3.atLowerCornerOf(facing.getNormal())
+			sbb.translate(Vec3.atLowerCornerOf(facing.getUnitVec3i())
 					.scale(trayOffset))
 				.rotateYCenteredDegrees(facing.toYRot())
 				.light(light)
-				.renderInto(ms, buffer.getBuffer(RenderType.cutoutMipped()));
+				.submitInto(ms, collector, RenderTypes.cutoutMovingBlock());
 		}
 
 		if (!renderedBox.isEmpty()) {
 			ms.pushPose();
 			var msr = TransformStack.of(ms);
-			msr.translate(Vec3.atLowerCornerOf(facing.getNormal())
+			msr.translate(Vec3.atLowerCornerOf(facing.getUnitVec3i())
 					.scale(trayOffset))
 				.translate(.5f, .5f, .5f)
 				.rotateYDegrees(facing.toYRot())
 				.translate(0, 2 / 16f, 0)
 				.scale(1.49f, 1.49f, 1.49f);
+			ItemStackRenderState itemState = new ItemStackRenderState();
 			Minecraft.getInstance()
-				.getItemRenderer()
-				.renderStatic(null, renderedBox, ItemDisplayContext.FIXED, false, ms, buffer, be.getLevel(), light,
-					overlay, 0);
+				.getItemModelResolver()
+				.updateForTopItem(itemState, renderedBox, ItemDisplayContext.FIXED, be.getLevel(), null, 0);
+			itemState.submit(ms, collector, light, overlay, 0);
 			ms.popPose();
 		}
 	}

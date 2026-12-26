@@ -16,14 +16,11 @@ import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.font.glyphs.BakedGlyph;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.MultiBufferSource.BufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,7 +32,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 	public NixieTubeRenderer(BlockEntityRendererProvider.Context context) {}
 
 	@Override
-	protected void renderSafe(NixieTubeBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	protected void renderSafe(NixieTubeBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		ms.pushPose();
 		BlockState blockState = be.getBlockState();
@@ -51,7 +48,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 			.uncenter();
 
 		if (be.signalState != null || be.computerSignal != null) {
-			renderAsSignal(be, partialTicks, ms, buffer, light, overlay);
+			renderAsSignal(be, partialTicks, ms, collector, light, overlay);
 			ms.popPose();
 			return;
 		}
@@ -68,19 +65,19 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 		ms.pushPose();
 		ms.translate(-4 / 16f, 0, 0);
 		ms.scale(scale, -scale, scale);
-		drawTube(ms, buffer, s.getFirst(), height, color, random);
+		drawTube(ms, collector, s.getFirst(), height, color, random);
 		ms.popPose();
 
 		ms.pushPose();
 		ms.translate(4 / 16f, 0, 0);
 		ms.scale(scale, -scale, scale);
-		drawTube(ms, buffer, s.getSecond(), height, color, random);
+		drawTube(ms, collector, s.getSecond(), height, color, random);
 		ms.popPose();
 
 		ms.popPose();
 	}
 
-	public static void drawTube(PoseStack ms, MultiBufferSource buffer, String c, float height, DyeColor color, RandomSource random) {
+	public static void drawTube(PoseStack ms, SubmitNodeCollector collector, String c, float height, DyeColor color, RandomSource random) {
 		Font fontRenderer = Minecraft.getInstance().font;
 		float charWidth = fontRenderer.width(c);
 		float shadowOffset = .5f;
@@ -92,40 +89,35 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 
 		ms.pushPose();
 		ms.translate((charWidth - shadowOffset) / -2f, -height, 0);
-		drawInWorldString(ms, buffer, c, flickeringBrightColor);
+		drawInWorldString(ms, collector, c, flickeringBrightColor);
 		ms.pushPose();
 		ms.translate(shadowOffset, shadowOffset, -1 / 16f);
-		drawInWorldString(ms, buffer, c, darkColor);
+		drawInWorldString(ms, collector, c, darkColor);
 		ms.popPose();
 		ms.popPose();
 
 		ms.pushPose();
 		ms.scale(-1, 1, 1);
 		ms.translate((charWidth - shadowOffset) / -2f, -height, 0);
-		drawInWorldString(ms, buffer, c, darkColor);
+		drawInWorldString(ms, collector, c, darkColor);
 		ms.pushPose();
 		ms.translate(-shadowOffset, shadowOffset, -1 / 16f);
-		drawInWorldString(ms, buffer, c, Color.mixColors(darkColor, 0, .35f));
+		drawInWorldString(ms, collector, c, Color.mixColors(darkColor, 0, .35f));
 		ms.popPose();
 		ms.popPose();
 	}
 
-	public static void drawInWorldString(PoseStack ms, MultiBufferSource buffer, String c, int color) {
-		Font fontRenderer = Minecraft.getInstance().font;
-		fontRenderer.drawInBatch(c, 0, 0, color, false, ms.last()
-			.pose(), buffer, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
-		if (buffer instanceof BufferSource) {
-			BakedGlyph texturedglyph = fontRenderer.getFontSet(Style.DEFAULT_FONT)
-				.whiteGlyph();
-			((BufferSource) buffer).endBatch(texturedglyph.renderType(Font.DisplayMode.NORMAL));
-		}
+	public static void drawInWorldString(PoseStack ms, SubmitNodeCollector collector, String c, int color) {
+		int argb = (color & 0xFF000000) == 0 ? (color | 0xFF000000) : color;
+		collector.submitText(ms, 0, 0, Component.literal(c).getVisualOrderText(), false,
+			Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, argb, 0, 0);
 	}
 
-	private void renderAsSignal(NixieTubeBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+	private void renderAsSignal(NixieTubeBlockEntity be, float partialTicks, PoseStack ms, SubmitNodeCollector collector,
 		int light, int overlay) {
 		BlockState blockState = be.getBlockState();
 		Direction facing = NixieTubeBlock.getFacing(blockState);
-		Vec3 observerVec = Minecraft.getInstance().cameraEntity.getEyePosition(partialTicks);
+		Vec3 observerVec = Minecraft.getInstance().getCameraEntity().getEyePosition(partialTicks);
 		var msr = TransformStack.of(ms);
 
 		if (facing == Direction.DOWN)
@@ -138,7 +130,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 
 		CachedBuffers.partial(AllPartialModels.SIGNAL_PANEL, blockState)
 			.light(light)
-			.renderInto(ms, buffer.getBuffer(RenderType.solid()));
+			.submitInto(ms, collector, net.minecraft.client.renderer.rendertype.RenderTypes.solidMovingBlock());
 
 		ms.pushPose();
 		ms.translate(1 / 2f, 7.5f / 16f, 1 / 2f);
@@ -169,7 +161,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 						.light(0xf000f0)
 						.disableDiffuse()
 						.scale(vert ? longSide : 1, vert ? 1 : longSide, 1)
-						.renderInto(ms, buffer.getBuffer(RenderType.translucent()));
+						.submitInto(ms, collector, net.minecraft.client.renderer.rendertype.RenderTypes.translucentMovingBlock());
 
 					CachedBuffers
 						.partial(
@@ -179,7 +171,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 						.light(0xf000f0)
 						.disableDiffuse()
 						.scale(vert ? longSideGlow : 2, vert ? 2 : longSideGlow, 2)
-						.renderInto(ms, buffer.getBuffer(RenderTypes.additive()));
+						.submitInto(ms, collector, RenderTypes.additive());
 				}
 
 				CachedBuffers
@@ -188,7 +180,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 					.light(0xF000F0)
 					.disableDiffuse()
 					.scale(1 + 1 / 16f)
-					.renderInto(ms, buffer.getBuffer(RenderTypes.additive()));
+					.submitInto(ms, collector, RenderTypes.additive());
 
 				ms.popPose();
 			}
@@ -213,7 +205,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 						.light(0xf000f0)
 						.disableDiffuse()
 						.scale(width, height,  1)
-						.renderInto(ms, buffer.getBuffer(RenderType.translucent()));
+						.submitInto(ms, collector, net.minecraft.client.renderer.rendertype.RenderTypes.translucentMovingBlock());
 
 					CachedBuffers
 						.partial(AllPartialModels.SIGNAL_COMPUTER_WHITE_GLOW, blockState)
@@ -225,7 +217,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 							255)
 						.disableDiffuse()
 						.scale(width + 1.125f, height + 1.125f, 2)
-						.renderInto(ms, buffer.getBuffer(RenderTypes.additive()));
+						.submitInto(ms, collector, RenderTypes.additive());
 				}
 
 				CachedBuffers
@@ -234,7 +226,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 					.color(12, 12, 12, 255)
 					.disableDiffuse()
 					.scale(1 + 1.25f / 16f)
-					.renderInto(ms, buffer.getBuffer(RenderTypes.additive()));
+					.submitInto(ms, collector, RenderTypes.additive());
 
 				CachedBuffers
 					.partial(AllPartialModels.SIGNAL_COMPUTER_WHITE, blockState)
@@ -242,7 +234,7 @@ public class NixieTubeRenderer extends SafeBlockEntityRenderer<NixieTubeBlockEnt
 					.color(tubeDisplay.r, tubeDisplay.g, tubeDisplay.b, 255)
 					.disableDiffuse()
 					.scale(1 + 1 / 16f)
-					.renderInto(ms, buffer.getBuffer(RenderTypes.additive()));
+					.submitInto(ms, collector, RenderTypes.additive());
 
 				ms.popPose();
 			}

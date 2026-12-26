@@ -15,7 +15,6 @@ import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.placement.IPlacementHelper;
 import net.createmod.catnip.placement.PlacementHelpers;
 import net.createmod.catnip.placement.PlacementOffset;
-import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -55,7 +54,7 @@ public class CogwheelBlockItem extends BlockItem {
 		BlockHitResult ray = new BlockHitResult(context.getClickLocation(), context.getClickedFace(), pos, true);
 		if (helper.matchesState(state) && player != null && !player.isShiftKeyDown()) {
 			return helper.getOffset(player, world, state, pos, ray)
-				.placeInWorld(world, this, player, context.getHand(), ray).result();
+				.placeInWorld(world, this, player, context.getHand(), ray);
 		}
 
 		if (integratedCogHelperId != -1) {
@@ -63,14 +62,12 @@ public class CogwheelBlockItem extends BlockItem {
 
 			if (helper.matchesState(state) && player != null && !player.isShiftKeyDown()) {
 				return helper.getOffset(player, world, state, pos, ray)
-					.placeInWorld(world, this, player, context.getHand(), ray).result();
+					.placeInWorld(world, this, player, context.getHand(), ray);
 			}
 		}
 
 		return super.onItemUseFirst(stack, context);
 	}
-
-	@MethodsReturnNonnullByDefault
 	private static class SmallCogHelper extends DiagonalCogHelper {
 
 		@Override
@@ -108,8 +105,6 @@ public class CogwheelBlockItem extends BlockItem {
 			return super.getOffset(player, world, state, pos, ray);
 		}
 	}
-
-	@MethodsReturnNonnullByDefault
 	private static class LargeCogHelper extends DiagonalCogHelper {
 
 		@Override
@@ -148,8 +143,6 @@ public class CogwheelBlockItem extends BlockItem {
 			return super.getOffset(player, world, state, pos, ray);
 		}
 	}
-
-	@MethodsReturnNonnullByDefault
 	public abstract static class DiagonalCogHelper implements IPlacementHelper {
 
 		@Override
@@ -192,8 +185,6 @@ public class CogwheelBlockItem extends BlockItem {
 						.align(Iterate.axisSet)));
 		}
 	}
-
-	@MethodsReturnNonnullByDefault
 	public static class IntegratedLargeCogHelper implements IPlacementHelper {
 
 		@Override
@@ -247,8 +238,6 @@ public class CogwheelBlockItem extends BlockItem {
 		}
 
 	}
-
-	@MethodsReturnNonnullByDefault
 	public static class IntegratedSmallCogHelper implements IPlacementHelper {
 
 		@Override

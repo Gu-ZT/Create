@@ -6,10 +6,11 @@ import com.simibubi.create.content.contraptions.minecart.capability.MinecartCont
 
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.platform.CatnipServices;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -60,11 +61,11 @@ public class MinecartCouplingItem extends Item {
 														  AbstractMinecart minecart, Player player, MinecartController controller) {
 		Level world = event.getLevel();
 		if (controller.isFullyCoupled()) {
-			if (!world.isClientSide)
+			if (!world.isClientSide())
 				CouplingHandler.status(player, "two_couplings_max");
 			return true;
 		}
-		if (world != null && world.isClientSide)
+		if (world != null && world.isClientSide())
 			CatnipServices.PLATFORM.executeOnClientOnly(() -> () -> cartClicked(player, minecart));
 		return true;
 	}
@@ -74,7 +75,7 @@ public class MinecartCouplingItem extends Item {
 		int couplings = (controller.isConnectedToCoupling() ? 1 : 0) + (controller.isLeadingCoupling() ? 1 : 0);
 		if (couplings == 0)
 			return false;
-		if (event.getLevel().isClientSide)
+		if (event.getLevel().isClientSide())
 			return true;
 
 		for (boolean forward : Iterate.trueAndFalse) {
@@ -86,7 +87,7 @@ public class MinecartCouplingItem extends Item {
 		controller.decouple();
 		if (!player.isCreative())
 			player.getInventory()
-				.placeItemBackInInventory(new ItemStack(AllItems.MINECART_COUPLING.get(), couplings));
+				.placeItemBackInInventory(new ItemStack(AllItems.MINECART_COUPLING.get(), couplings), Prediction.PREDICTED);
 		return true;
 	}
 

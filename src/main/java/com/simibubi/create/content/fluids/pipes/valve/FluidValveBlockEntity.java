@@ -43,7 +43,7 @@ public class FluidValveBlockEntity extends KineticBlockEntity {
 		super.tick();
 		pointer.tickChaser();
 
-		if (level.isClientSide)
+		if (level.isClientSide())
 			return;
 
 		BlockState blockState = getBlockState();
@@ -62,7 +62,7 @@ public class FluidValveBlockEntity extends KineticBlockEntity {
 	}
 
 	private float getChaseSpeed() {
-		return Mth.clamp(Math.abs(getSpeed()) / 16 / 20, 0, 1);
+		return Math.clamp(Math.abs(getSpeed()) / 16 / 20, 0, 1);
 	}
 
 	@Override
@@ -74,7 +74,7 @@ public class FluidValveBlockEntity extends KineticBlockEntity {
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
-		pointer.readNBT(compound.getCompound("Pointer"), clientPacket);
+		pointer.readNBT(compound.getCompoundOrEmpty("Pointer"), clientPacket);
 	}
 
 	@Override

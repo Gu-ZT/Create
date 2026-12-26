@@ -11,14 +11,12 @@ import com.simibubi.create.foundation.utility.BlockHelper;
 import net.createmod.catnip.nbt.NBTHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,7 +27,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 
 	@Override
 	public void startMoving(MovementContext context) {
-		if (context.world.isClientSide)
+		if (context.world.isClientSide())
 			return;
 		context.data.putInt("BreakerId", -BlockBreakingKineticBlockEntity.NEXT_BREAKER_ID.incrementAndGet());
 	}
@@ -41,12 +39,12 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 
 		if (!stateVisited.isRedstoneConductor(world, pos))
 			damageEntities(context, pos, world);
-		if (world.isClientSide)
+		if (world.isClientSide())
 			return;
 
 		if (!canBreak(world, pos, stateVisited))
 			return;
-		context.data.put("BreakingPos", NbtUtils.writeBlockPos(pos));
+		NBTHelper.writeBlockPos(context.data, "BreakingPos", pos);
 		context.stall = true;
 	}
 
@@ -69,11 +67,11 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 						&& ((AbstractContraptionEntity) passenger).getContraption() == context.contraption)
 						continue Entities;
 
-			if (damageSource != null && !world.isClientSide) {
-				float damage = (float) Mth.clamp(6 * Math.pow(context.relativeMotion.length(), 0.4) + 1, 2, 10);
+			if (damageSource != null && !world.isClientSide()) {
+				float damage = (float) Math.clamp(6 * Math.pow(context.relativeMotion.length(), 0.4) + 1, 2, 10);
 				entity.hurt(damageSource, damage);
 			}
-			if (throwsEntities(world) && (world.isClientSide == (entity instanceof Player)))
+			if (throwsEntities(world) && (world.isClientSide() == (entity instanceof Player)))
 				throwEntity(context, entity);
 		}
 	}
@@ -87,7 +85,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 		}
 		entity.setDeltaMovement(entity.getDeltaMovement()
 			.add(motionBoost));
-		entity.hurtMarked = true;
+		entity.needsSync = true;
 	}
 
 	protected DamageSource getDamageSource(Level level) {
@@ -101,13 +99,13 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 	@Override
 	public void cancelStall(MovementContext context) {
 		CompoundTag data = context.data;
-		if (context.world.isClientSide)
+		if (context.world.isClientSide())
 			return;
 		if (!data.contains("BreakingPos"))
 			return;
 
 		Level world = context.world;
-		int id = data.getInt("BreakerId");
+		int id = data.getIntOr("BreakerId", 0);
 		BlockPos breakingPos = NBTHelper.readBlockPos(data, "BreakingPos");
 
 		data.remove("Progress");
@@ -131,7 +129,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 		if (!data.contains("WaitingTicks"))
 			return;
 
-		int waitingTicks = data.getInt("WaitingTicks");
+		int waitingTicks = data.getIntOr("WaitingTicks", 0);
 		if (waitingTicks-- > 0) {
 			data.putInt("WaitingTicks", waitingTicks);
 			context.stall = true;
@@ -147,7 +145,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 
 	public void tickBreaker(MovementContext context) {
 		CompoundTag data = context.data;
-		if (context.world.isClientSide)
+		if (context.world.isClientSide())
 			return;
 		if (!data.contains("BreakingPos")) {
 			context.stall = false;
@@ -158,7 +156,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 			return;
 		}
 
-		int ticksUntilNextProgress = data.getInt("TicksUntilNextProgress");
+		int ticksUntilNextProgress = data.getIntOr("TicksUntilNextProgress", 0);
 		if (ticksUntilNextProgress-- > 0) {
 			data.putInt("TicksUntilNextProgress", ticksUntilNextProgress);
 			return;
@@ -166,8 +164,8 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 
 		Level world = context.world;
 		BlockPos breakingPos = NBTHelper.readBlockPos(data, "BreakingPos");
-		int destroyProgress = data.getInt("Progress");
-		int id = data.getInt("BreakerId");
+		int destroyProgress = data.getIntOr("Progress", 0);
+		int id = data.getIntOr("BreakerId", 0);
 		BlockState stateToBreak = world.getBlockState(breakingPos);
 		float blockHardness = stateToBreak.getDestroySpeed(world, breakingPos);
 
@@ -184,9 +182,11 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 		}
 
 		float breakSpeed = getBlockBreakingSpeed(context);
-		destroyProgress += Mth.clamp((int) (breakSpeed / blockHardness), 1, 10 - destroyProgress);
-		world.playSound(null, breakingPos, stateToBreak.getSoundType(world, breakingPos, null)
-			.getHitSound(), SoundSource.NEUTRAL, .25f, 1);
+		destroyProgress += Math.clamp((int) (breakSpeed / blockHardness), 1, 10 - destroyProgress);
+		BlockPos soundPos = breakingPos;
+		stateToBreak.getSounds(world)
+			.hitSound()
+			.ifPresent(sound -> world.playSound(null, soundPos, sound.value(), SoundSource.NEUTRAL, .25f, 1));
 
 		if (destroyProgress >= 10) {
 			world.destroyBlockProgress(id, breakingPos, -1);
@@ -227,7 +227,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 			lowerLimit = 1f;
 		if (context.contraption instanceof CarriageContraption)
 			lowerLimit = 2f;
-		return Mth.clamp(Math.abs(context.getAnimationSpeed()) / 500f, lowerLimit, 16f);
+		return Math.clamp(Math.abs(context.getAnimationSpeed()) / 500f, lowerLimit, 16f);
 	}
 
 	protected boolean shouldDestroyStartBlock(BlockState stateToBreak) {
@@ -246,7 +246,7 @@ public class BlockBreakingMovementBehaviour implements MovementBehaviour {
 
 		CompoundTag data = context.data;
 		data.putInt("WaitingTicks", 10);
-		data.put("LastPos", NbtUtils.writeBlockPos(pos));
+		NBTHelper.writeBlockPos(data, "LastPos", pos);
 		context.stall = true;
 	}
 
