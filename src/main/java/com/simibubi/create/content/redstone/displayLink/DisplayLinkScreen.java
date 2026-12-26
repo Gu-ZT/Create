@@ -44,7 +44,13 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class DisplayLinkScreen extends AbstractSimiScreen {
 
-	private static final ItemStack FALLBACK = new ItemStack(Items.BARRIER);
+	private static ItemStack fallback;
+
+	private static ItemStack getFallback() {
+		if (fallback == null)
+			fallback = new ItemStack(Items.BARRIER);
+		return fallback;
+	}
 
 	private AllGuiTextures background;
 	private DisplayLinkBlockEntity blockEntity;
@@ -113,9 +119,9 @@ public class DisplayLinkScreen extends AbstractSimiScreen {
 		Block targetBlock = targetState.getBlock();
 
 		asItem = sourceState.getCloneItemStack(level, blockEntity.getSourcePosition(), false);
-		ItemStack sourceIcon = asItem == null || asItem.isEmpty() ? FALLBACK : asItem;
+		ItemStack sourceIcon = asItem == null || asItem.isEmpty() ? getFallback() : asItem;
 		asItem = targetState.getCloneItemStack(level, blockEntity.getTargetPosition(), false);
-		ItemStack targetIcon = asItem == null || asItem.isEmpty() ? FALLBACK : asItem;
+		ItemStack targetIcon = asItem == null || asItem.isEmpty() ? getFallback() : asItem;
 
 		sources = DisplaySource.getAll(level, blockEntity.getSourcePosition());
 		target = DisplayTarget.get(level, blockEntity.getTargetPosition());
