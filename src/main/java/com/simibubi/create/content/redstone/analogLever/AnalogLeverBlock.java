@@ -1,8 +1,6 @@
 package com.simibubi.create.content.redstone.analogLever;
 
 
-import com.simibubi.create.foundation.mixin.accessor.BlockBehaviourAccessor;
-
 import org.jetbrains.annotations.NotNull;
 
 import com.simibubi.create.AllBlockEntityTypes;
@@ -105,7 +103,10 @@ public class AnalogLeverBlock extends FaceAttachedHorizontalDirectionalBlock imp
 
 	@Override
 	public @NotNull VoxelShape getShape(@NotNull BlockState state, @NotNull BlockGetter worldIn, @NotNull BlockPos pos, @NotNull CollisionContext context) {
-		return ((BlockBehaviourAccessor) Blocks.LEVER).create$getShape(state, worldIn, pos, context);
+		return Blocks.LEVER.defaultBlockState()
+			.setValue(FACING, state.getValue(FACING))
+			.setValue(FACE, state.getValue(FACE))
+			.getShape(worldIn, pos, context);
 	}
 
 	@Override
