@@ -35,7 +35,6 @@ public class TrainCommand {
 				)
 			).then(Commands.literal("tp")
 				.then(Commands.argument("train", UuidArgument.uuid())
-					.requires(CommandSourceStack::isPlayer)
 					.executes(ctx -> runTeleport(ctx.getSource(), UuidArgument.getUuid(ctx, "train")))
 				)
 			);
