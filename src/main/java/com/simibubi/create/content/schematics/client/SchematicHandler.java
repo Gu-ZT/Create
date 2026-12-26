@@ -69,8 +69,13 @@ public class SchematicHandler implements HudLayer {
 	public SchematicHandler() {
 		overlay = new SchematicHotbarSlotOverlay();
 		currentTool = ToolType.DEPLOY;
-		selectionScreen = new ToolSelectionScreen(ImmutableList.of(ToolType.DEPLOY), this::equip);
 		transformation = new SchematicTransformation();
+	}
+
+	private ToolSelectionScreen getSelectionScreen() {
+		if (selectionScreen == null)
+			selectionScreen = new ToolSelectionScreen(ImmutableList.of(ToolType.DEPLOY), this::equip);
+		return selectionScreen;
 	}
 
 	public void tick() {
@@ -112,7 +117,7 @@ public class SchematicHandler implements HudLayer {
 		if (syncCooldown == 1)
 			sync();
 
-		selectionScreen.update();
+		getSelectionScreen().update();
 		currentTool.getTool()
 			.updateSelection();
 	}
@@ -261,7 +266,7 @@ public class SchematicHandler implements HudLayer {
 			this.overlay.renderOn(guiGraphics, activeHotbarSlot);
 		currentTool.getTool()
 			.renderOverlay(mc.gui, guiGraphics, partialTicks, guiGraphics.guiWidth(), guiGraphics.guiHeight());
-		selectionScreen.renderPassive(guiGraphics, partialTicks);
+		getSelectionScreen().renderPassive(guiGraphics, partialTicks);
 	}
 
 	public boolean onMouseInput(int button, boolean pressed) {
@@ -289,6 +294,7 @@ public class SchematicHandler implements HudLayer {
 		if (!AllKeys.TOOL_MENU.doesModifierAndCodeMatch(key))
 			return;
 
+		ToolSelectionScreen selectionScreen = getSelectionScreen();
 		if (pressed && !selectionScreen.focused)
 			selectionScreen.focused = true;
 		if (!pressed && selectionScreen.focused) {
@@ -301,6 +307,7 @@ public class SchematicHandler implements HudLayer {
 		if (!active)
 			return false;
 
+		ToolSelectionScreen selectionScreen = getSelectionScreen();
 		if (selectionScreen.focused) {
 			selectionScreen.cycle((int) Math.signum(delta));
 			return true;

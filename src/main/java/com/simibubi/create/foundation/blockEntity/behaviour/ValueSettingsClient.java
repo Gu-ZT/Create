@@ -21,8 +21,6 @@ import net.neoforged.neoforge.client.gui.HudLayer;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 public class ValueSettingsClient implements HudLayer {
-	private Minecraft mc;
-
 	public int interactHeldTicks = -1;
 	public BlockPos interactHeldPos = null;
 	public BehaviourType<?> interactHeldBehaviour = null;
@@ -34,7 +32,6 @@ public class ValueSettingsClient implements HudLayer {
 	public int hoverWarmup;
 
 	public ValueSettingsClient() {
-		mc = Minecraft.getInstance();
 	}
 
 	public void cancelIfWarmupAlreadyStarted(PlayerInteractEvent.RightClickBlock event) {
@@ -65,6 +62,7 @@ public class ValueSettingsClient implements HudLayer {
 			hoverTicks--;
 		if (interactHeldTicks == -1)
 			return;
+		Minecraft mc = Minecraft.getInstance();
 		Player player = mc.player;
 
 		if (!ValueSettingsInputHandler.canInteract(player) || AllBlocks.CLIPBOARD.isIn(player.getMainHandItem())) {
@@ -101,6 +99,7 @@ public class ValueSettingsClient implements HudLayer {
 	}
 
 	public void showHoverTip(List<MutableComponent> tip) {
+		Minecraft mc = Minecraft.getInstance();
 		if (mc.gui.screen() != null)
 			return;
 		if (hoverWarmup < 6) {
