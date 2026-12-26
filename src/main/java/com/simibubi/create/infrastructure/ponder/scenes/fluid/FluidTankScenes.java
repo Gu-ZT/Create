@@ -30,10 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 
 public class FluidTankScenes {
 
@@ -86,10 +83,9 @@ public class FluidTankScenes {
 
 		scene.world().hideIndependentSection(chocLink, Direction.DOWN);
 		scene.idle(5);
-		FluidStack content = new FluidStack(AllFluids.CHOCOLATE.get()
-			.getSource(), 16000);
+		FluidStack content = new FluidStack(AllFluids.CHOCOLATE.get(), 16000);
 		scene.world().modifyBlockEntity(tankPos, FluidTankBlockEntity.class, be -> be.getTankInventory()
-			.fill(content, FluidAction.EXECUTE));
+			.fill(content, false));
 		scene.idle(25);
 
 		scene.world().moveSection(tankLink, util.vector().of(0, 0, 1), 10);
@@ -107,12 +103,12 @@ public class FluidTankScenes {
 		scene.idle(5);
 		scene.world().propagatePipeChange(pumpPos);
 		scene.world().modifyBlockEntity(util.grid().at(2, 0, 5), FluidTankBlockEntity.class, be -> be.getTankInventory()
-			.fill(content, FluidAction.EXECUTE));
+			.fill(content, false));
 		scene.idle(20);
 
 		for (int i = 0; i < 4; i++) {
 			scene.world().modifyBlockEntity(tankPos, FluidTankBlockEntity.class, be -> be.getTankInventory()
-				.drain(2000, FluidAction.EXECUTE));
+				.drain(2000, false));
 			scene.idle(5);
 		}
 
@@ -127,7 +123,7 @@ public class FluidTankScenes {
 		scene.world().propagatePipeChange(pumpPos);
 		for (int i = 0; i < 4; i++) {
 			scene.world().modifyBlockEntity(tankPos, FluidTankBlockEntity.class, be -> be.getTankInventory()
-				.fill(FluidHelper.copyStackWithAmount(content, 2000), FluidAction.EXECUTE));
+				.fill(FluidHelper.copyStackWithAmount(content, 2000), false));
 			scene.idle(5);
 		}
 		scene.idle(40);
@@ -168,11 +164,7 @@ public class FluidTankScenes {
 			.pointAt(util.vector().blockSurface(util.grid().at(2, 2, 2), Direction.WEST));
 		scene.idle(80);
 		scene.world().modifyBlockEntity(util.grid().at(4, 3, 0), SpoutBlockEntity.class,
-			be -> {
-				IFluidHandler handler = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (handler != null)
-					handler.fill(content, FluidAction.EXECUTE);
-			});
+			be -> CreateSceneBuilder.fillFluid(be, content));
 
 		scene.world().moveSection(tankLink, util.vector().of(0, 0, 1), 7);
 		scene.world().multiplyKineticSpeed(spoutstuff, -1);
@@ -196,9 +188,7 @@ public class FluidTankScenes {
 			.pointAt(util.vector().topOf(2, 1, 1));
 		scene.idle(90);
 
-		ItemStack chocBucket = AllFluids.CHOCOLATE.get()
-			.getFluidType()
-			.getBucket(new FluidStack(FluidHelper.convertToStill(AllFluids.CHOCOLATE.get()), 1000));
+		ItemStack chocBucket = new ItemStack(AllFluids.CHOCOLATE.getBucket().orElse(Items.AIR));
 		scene.world().createItemOnBeltLike(util.grid().at(3, 1, 0), Direction.WEST, chocBucket);
 		scene.idle(40);
 		scene.world().modifyBlockEntityNBT(util.select().position(util.grid().at(4, 3, 0)), SpoutBlockEntity.class,
@@ -379,7 +369,7 @@ public class FluidTankScenes {
 		scene.idle(7);
 		scene.world().modifyBlockEntity(cTankPos, CreativeFluidTankBlockEntity.class,
 			be -> ((CreativeSmartFluidTank) be.getTankInventory())
-				.setContainedFluid(new FluidStack(Fluids.FLOWING_LAVA, 1000)));
+				.setContainedFluid(new FluidStack(Fluids.LAVA, 1000)));
 		scene.idle(5);
 
 		scene.overlay().showText(50)

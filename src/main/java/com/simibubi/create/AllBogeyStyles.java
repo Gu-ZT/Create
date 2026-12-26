@@ -12,6 +12,7 @@ import com.simibubi.create.content.trains.bogey.BogeySizes;
 import com.simibubi.create.content.trains.bogey.BogeyStyle;
 import com.simibubi.create.content.trains.bogey.BogeyStyle.SizeRenderer;
 import com.simibubi.create.content.trains.bogey.StandardBogeyRenderer;
+import com.simibubi.create.content.trains.bogey.StandardBogeyVisual;
 
 import net.minecraft.resources.Identifier;
 
@@ -24,8 +25,8 @@ public class AllBogeyStyles {
 
 	public static final BogeyStyle STANDARD
             = builder("standard", STANDARD_CYCLE_GROUP).displayName(Component.translatable("create.bogey.style.standard"))
-                .size(BogeySizes.SMALL, AllBlocks.SMALL_BOGEY, () -> () -> new SizeRenderer(new StandardBogeyRenderer.Small(), null))
-                .size(BogeySizes.LARGE, AllBlocks.LARGE_BOGEY, () -> () -> new SizeRenderer(new StandardBogeyRenderer.Large(), null))
+                .size(BogeySizes.SMALL, AllBlocks.SMALL_BOGEY, () -> () -> new SizeRenderer(new StandardBogeyRenderer.Small(), StandardBogeyVisual.Small::new))
+                .size(BogeySizes.LARGE, AllBlocks.LARGE_BOGEY, () -> () -> new SizeRenderer(new StandardBogeyRenderer.Large(), StandardBogeyVisual.Large::new))
                 .build();
 
     public static Map<Identifier, BogeyStyle> getCycleGroup(Identifier cycleGroup) {

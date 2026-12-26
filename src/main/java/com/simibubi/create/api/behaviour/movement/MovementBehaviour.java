@@ -5,9 +5,12 @@ import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.api.registry.SimpleRegistry;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
+import com.simibubi.create.content.contraptions.render.ActorVisual;
 import com.simibubi.create.content.contraptions.render.ContraptionMatrices;
 import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
 import com.simibubi.create.infrastructure.config.AllConfigs;
+
+import dev.engine_room.flywheel.api.visualization.VisualizationContext;
 
 import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
 
@@ -115,4 +118,13 @@ public interface MovementBehaviour {
 		ContraptionMatrices matrices,
 		SubmitNodeCollector collector
 	) {}
+
+	@Nullable
+	default ActorVisual createVisual(
+		VisualizationContext visualizationContext,
+		VirtualRenderWorld simulationWorld,
+		MovementContext movementContext
+	) {
+		return null;
+	}
 }

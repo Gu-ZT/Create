@@ -16,12 +16,14 @@ import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder;
 import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
 import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
+import dev.anvilcraft.lib.v2.util.DistExecutor;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer;
 
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.neoforged.api.distmarker.Dist;
 
 public class CreateBlockEntityBuilder<T extends BlockEntity, P> extends BlockEntityBuilder<T, P> {
 
@@ -102,8 +104,22 @@ public class CreateBlockEntityBuilder<T extends BlockEntity, P> extends BlockEnt
 		NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory,
 		Predicate<@NotNull T> renderNormally
 	) {
+		if (this.visualFactory == null) {
+			DistExecutor.run(Dist.CLIENT, () -> this::registerVisualizer);
+		}
 		this.visualFactory = visualFactory;
 		this.renderNormally = renderNormally;
 		return this;
+	}
+
+	protected void registerVisualizer() {
+		this.onRegister(type -> {
+			if (this.visualFactory != null) {
+				SimpleBlockEntityVisualizer.builder(type)
+					.factory(this.visualFactory.get())
+					.skipVanillaRender(be -> !this.renderNormally.test(be))
+					.apply();
+			}
+		});
 	}
 }

@@ -15,10 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 
 public class DrainScenes {
 
@@ -57,9 +54,7 @@ public class DrainScenes {
 		scene.world().modifyBlockEntity(drainPos, ItemDrainBlockEntity.class, be -> {
 			be.getBehaviour(SmartFluidTankBehaviour.TYPE)
 				.allowInsertion();
-			IFluidHandler fh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-			if (fh != null)
-				fh.fill(new FluidStack(Fluids.LAVA, 1000), FluidAction.EXECUTE);
+			CreateSceneBuilder.fillFluid(be, new FluidStack(Fluids.LAVA, 1000));
 		});
 		scene.idle(10);
 
@@ -71,11 +66,7 @@ public class DrainScenes {
 		scene.idle(60);
 
 		scene.world().modifyBlockEntity(drainPos, ItemDrainBlockEntity.class,
-			be -> {
-				IFluidHandler fh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (fh != null)
-					fh.drain(500, FluidAction.EXECUTE);
-			});
+			be -> CreateSceneBuilder.drainFluid(be, 500));
 
 		scene.world().moveSection(drainLink, util.vector().of(1, 0, 0), 7);
 		scene.world().showSection(largeCog, Direction.UP);

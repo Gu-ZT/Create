@@ -107,9 +107,17 @@ public class SawMovementBehaviour extends BlockBreakingMovementBehaviour {
 	}
 
 	@Override
+	public com.simibubi.create.content.contraptions.render.ActorVisual createVisual(
+		dev.engine_room.flywheel.api.visualization.VisualizationContext visualizationContext,
+		VirtualRenderWorld simulationWorld, MovementContext movementContext) {
+		return new SawActorVisual(visualizationContext, simulationWorld, movementContext);
+	}
+
+	@Override
 	public void renderInContraption(MovementContext context, VirtualRenderWorld renderWorld,
 		ContraptionMatrices matrices, SubmitNodeCollector collector) {
-		SawRenderer.renderInContraption(context, renderWorld, matrices, collector);
+		if (!dev.engine_room.flywheel.api.visualization.VisualizationManager.supportsVisualization(context.world))
+			SawRenderer.renderInContraption(context, renderWorld, matrices, collector);
 	}
 
 	@Override

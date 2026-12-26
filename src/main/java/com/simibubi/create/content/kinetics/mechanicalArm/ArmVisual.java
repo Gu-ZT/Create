@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.function.Consumer;
 
 import com.google.common.collect.Lists;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.SingleAxisRotatingVisual;
 
@@ -16,15 +17,15 @@ import dev.engine_room.flywheel.lib.instance.InstanceTypes;
 import dev.engine_room.flywheel.lib.instance.TransformedInstance;
 import dev.engine_room.flywheel.lib.model.Models;
 import dev.engine_room.flywheel.lib.transform.TransformStack;
-import dev.engine_room.flywheel.lib.util.RecyclingPoseStack;
 import dev.engine_room.flywheel.lib.visual.SimpleDynamicVisual;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 public class ArmVisual extends SingleAxisRotatingVisual<ArmBlockEntity> implements SimpleDynamicVisual {
@@ -38,7 +39,8 @@ public class ArmVisual extends SingleAxisRotatingVisual<ArmBlockEntity> implemen
 	private final ArrayList<TransformedInstance> models;
 	private final boolean ceiling;
 
-	private final RecyclingPoseStack poseStack = new RecyclingPoseStack();
+	private final PoseStack poseStack = new PoseStack();
+	private final ItemStackRenderState itemState = new ItemStackRenderState();
 
 	private boolean wasDancing = false;
 	private float baseAngle = Float.NaN;
@@ -157,12 +159,15 @@ public class ArmVisual extends SingleAxisRotatingVisual<ArmBlockEntity> implemen
 			msr.rotateZDegrees(180);
 
 		ItemStack item = blockEntity.heldItem;
-		ItemRenderer itemRenderer = Minecraft.getInstance()
-			.getItemRenderer();
 		boolean hasItem = !item.isEmpty();
-		boolean isBlockItem = hasItem && (item.getItem() instanceof BlockItem)
-			&& itemRenderer.getModel(item, Minecraft.getInstance().level, null, 0)
-			.isGui3d();
+		boolean isBlockItem = false;
+		if (hasItem && item.getItem() instanceof BlockItem) {
+			itemState.clear();
+			Minecraft.getInstance()
+				.getItemModelResolver()
+				.updateForTopItem(itemState, item, ItemDisplayContext.FIXED, blockEntity.getLevel(), null, 0);
+			isBlockItem = itemState.usesBlockLight();
+		}
 
 		for (int index : Iterate.zeroAndOne) {
 			poseStack.pushPose();

@@ -49,6 +49,13 @@ public class DrillMovementBehaviour extends BlockBreakingMovementBehaviour {
 	}
 
 	@Override
+	public com.simibubi.create.content.contraptions.render.ActorVisual createVisual(
+		dev.engine_room.flywheel.api.visualization.VisualizationContext visualizationContext,
+		VirtualRenderWorld simulationWorld, MovementContext movementContext) {
+		return new DrillActorVisual(visualizationContext, simulationWorld, movementContext);
+	}
+
+	@Override
 	public boolean canBreak(Level world, BlockPos breakingPos, BlockState state) {
 		return super.canBreak(world, breakingPos, state) && !state.getCollisionShape(world, breakingPos)
 			.isEmpty() && !AllTags.AllBlockTags.TRACKS.matches(state);

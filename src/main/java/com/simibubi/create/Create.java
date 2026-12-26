@@ -126,7 +126,6 @@ public class Create {
 		AllStructureProcessorTypes.register(modEventBus);
 		AllEntityDataSerializers.register(modEventBus);
 		modEventBus.addListener(AllPackets::register);
-		modEventBus.addListener(CatnipPacketRegistry::onRegisterPayloadHandlers);
 		AllFeatures.register(modEventBus);
 		AllPlacementModifiers.register(modEventBus);
 		AllIngredients.register(modEventBus);

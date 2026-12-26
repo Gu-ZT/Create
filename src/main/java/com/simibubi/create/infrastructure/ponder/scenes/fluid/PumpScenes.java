@@ -23,7 +23,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 
 public class PumpScenes {
 
@@ -183,7 +182,7 @@ public class PumpScenes {
 
 		scene.world().modifyBlock(pumpPos, s -> s.setValue(PumpBlock.FACING, Direction.WEST), false);
 		scene.world().modifyBlockEntity(util.grid().at(0, 1, 2), FluidTankBlockEntity.class, be -> be.getTankInventory()
-			.drain(3000, FluidAction.EXECUTE));
+			.drain(3000, false));
 		scene.world().multiplyKineticSpeed(util.select().everywhere(), 0.125f);
 
 		BlockPos east = pumpPos.east();

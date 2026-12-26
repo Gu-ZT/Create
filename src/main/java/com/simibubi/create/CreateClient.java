@@ -16,11 +16,11 @@ import com.simibubi.create.content.trains.GlobalRailwayManager;
 import com.simibubi.create.foundation.ClientResourceReloadListener;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsClient;
 import com.simibubi.create.foundation.model.ModelSwapper;
+import com.simibubi.create.foundation.ponder.CreatePonderPlugin;
 
-import dev.engine_room.flywheel.lib.model.baked.PartialModel;
-import net.createmod.catnip.client.CatnipClientHooks;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBufferCache;
+import net.createmod.ponder.foundation.PonderIndex;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -57,24 +57,19 @@ public class CreateClient {
 		modEventBus.addListener(CreateClient::clientInit);
 		modEventBus.addListener(AllParticleTypes::registerFactories);
 		AllPartialModels.init();
-		modEventBus.addListener(PartialModel::registerAll);
-		modEventBus.addListener(PartialModel::refreshAll);
 
 		MODEL_SWAPPER.registerListeners(modEventBus);
 
 		ZAPPER_RENDER_HANDLER.registerListeners(neoEventBus);
 		POTATO_CANNON_RENDER_HANDLER.registerListeners(neoEventBus);
-		neoEventBus.addListener(CatnipClientHooks::onClientTickPost);
-		modEventBus.addListener((net.neoforged.neoforge.client.event.RegisterHudLayersEvent event) ->
-			event.registerAbove(net.neoforged.neoforge.client.gui.VanillaHudLayers.CROSSHAIR,
-				Create.asResource("catnip_placement_crosshair"),
-				graphics -> CatnipClientHooks.onRenderCrosshairOverlay(graphics, net.minecraft.client.Minecraft.getInstance().getDeltaTracker())));
 
 		// Optional compats (FTB, Sodium) gated for Milestone 1
 		PojavChecker.init();
 	}
 
 	public static void clientInit(final FMLClientSetupEvent event) {
+		PonderIndex.addPlugin(new CreatePonderPlugin());
+
 		SuperByteBufferCache.getInstance().registerCompartment(CachedBuffers.PARTIAL);
 		SuperByteBufferCache.getInstance().registerCompartment(CachedBuffers.DIRECTIONAL_PARTIAL);
 		SuperByteBufferCache.getInstance().registerCompartment(KineticBlockEntityRenderer.KINETIC_BLOCK);

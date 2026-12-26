@@ -301,6 +301,13 @@ public class DeployerMovementBehaviour implements MovementBehaviour {
 	}
 
 	@Override
+	public com.simibubi.create.content.contraptions.render.ActorVisual createVisual(
+		dev.engine_room.flywheel.api.visualization.VisualizationContext visualizationContext,
+		VirtualRenderWorld simulationWorld, MovementContext movementContext) {
+		return new DeployerActorVisual(visualizationContext, simulationWorld, movementContext);
+	}
+
+	@Override
 	public void renderInContraption(MovementContext context, VirtualRenderWorld renderWorld,
 		ContraptionMatrices matrices, SubmitNodeCollector collector) {
 		if (!VisualizationManager.supportsVisualization(context.world))

@@ -5,7 +5,6 @@ import java.util.LinkedList;
 import java.util.List;
 
 import com.simibubi.create.content.fluids.hosePulley.HosePulleyBlockEntity;
-import com.simibubi.create.content.fluids.hosePulley.HosePulleyFluidHandler;
 import com.simibubi.create.content.fluids.pump.PumpBlock;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
@@ -22,10 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 
 public class HosePulleyScenes {
 
@@ -125,11 +121,8 @@ public class HosePulleyScenes {
 			scene.idle(3);
 		}
 
-		scene.world().modifyBlockEntity(util.grid().at(1, 5, 1), HosePulleyBlockEntity.class, be -> {
-			IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-			if (ifh != null)
-				ifh.fill(new FluidStack(Fluids.WATER, 100), FluidAction.EXECUTE);
-		});
+		scene.world().modifyBlockEntity(util.grid().at(1, 5, 1), HosePulleyBlockEntity.class,
+			be -> CreateSceneBuilder.fillFluid(be, new FluidStack(Fluids.WATER, 100)));
 
 		scene.idle(20);
 		scene.world().modifyBlock(util.grid().at(3, 2, 1), s -> s.setValue(PumpBlock.FACING, Direction.DOWN), true);
@@ -229,11 +222,8 @@ public class HosePulleyScenes {
 
 		scene.world().showSectionAndMerge(cogs, Direction.NORTH, hoselink);
 		scene.world().showSectionAndMerge(pipes, Direction.WEST, hoselink);
-		scene.world().modifyBlockEntity(util.grid().at(1, 6, 1), HosePulleyBlockEntity.class, be -> {
-			IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-			if (ifh != null)
-				ifh.fill(new FluidStack(Fluids.WATER, 100), FluidAction.EXECUTE);
-		});
+		scene.world().modifyBlockEntity(util.grid().at(1, 6, 1), HosePulleyBlockEntity.class,
+			be -> CreateSceneBuilder.fillFluid(be, new FluidStack(Fluids.WATER, 100)));
 		scene.world().propagatePipeChange(util.grid().at(3, 2, 1));
 
 		Vec3 surface = util.vector().topOf(1, 3, 1)
@@ -345,11 +335,8 @@ public class HosePulleyScenes {
 			.pointAt(entryPoint);
 
 		scene.idle(40);
-		scene.world().modifyBlockEntity(util.grid().at(1, 3, 2), HosePulleyBlockEntity.class, be -> {
-			IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-			if (ifh != null)
-				ifh.fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
-		});
+		scene.world().modifyBlockEntity(util.grid().at(1, 3, 2), HosePulleyBlockEntity.class,
+			be -> CreateSceneBuilder.fillFluid(be, new FluidStack(Fluids.WATER, 1000)));
 		scene.world().setKineticSpeed(hose, 0);
 		scene.world().modifyBlock(pumpPos, s -> s.setValue(PumpBlock.FACING, Direction.DOWN), true);
 		scene.world().propagatePipeChange(pumpPos);
@@ -366,7 +353,7 @@ public class HosePulleyScenes {
 		scene.idle(60);
 
 		scene.world().modifyBlockEntity(util.grid().at(4, 1, 1), FluidTankBlockEntity.class, be -> be.getTankInventory()
-			.fill(new FluidStack(Fluids.WATER, 24000), FluidAction.EXECUTE));
+			.fill(new FluidStack(Fluids.WATER, 24000), false));
 
 		scene.idle(20);
 

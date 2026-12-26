@@ -179,7 +179,7 @@ public class BasinRenderer extends SmartBlockEntityRenderer<BasinBlockEntity> {
 
 				float partial = Math.clamp(units / totalUnits, 0, 1);
 				xMax += partial * 12 / 16f;
-				NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(renderedFluid, xMin, yMin, zMin, xMax, yMax, zMax,
+				net.createmod.catnip.render.FluidRenderHelper.submitFluidBox(renderedFluid, xMin, yMin, zMin, xMax, yMax, zMax,
 					collector, ms, light, false, false);
 
 				xMin = xMax;

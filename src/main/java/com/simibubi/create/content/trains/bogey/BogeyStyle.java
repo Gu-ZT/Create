@@ -96,7 +96,7 @@ public class BogeyStyle {
 
 	@OnlyIn(Dist.CLIENT)
 	@Nullable
-	public Object createVisual(BogeySize size, VisualizationContext ctx, float partialTick, boolean inContraption) {
+	public BogeyVisual createVisual(BogeySize size, VisualizationContext ctx, float partialTick, boolean inContraption) {
 		SizeRenderer renderer = sizeRenderers.get(size);
 		if (renderer != null && renderer.visualizer != null) {
 			return renderer.visualizer.createVisual(ctx, partialTick, inContraption);

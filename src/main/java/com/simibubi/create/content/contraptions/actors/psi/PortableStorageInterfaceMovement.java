@@ -201,6 +201,13 @@ public class PortableStorageInterfaceMovement implements MovementBehaviour {
 		return Optional.of(facingFromVector);
 	}
 
+	@Override
+	public com.simibubi.create.content.contraptions.render.ActorVisual createVisual(
+		dev.engine_room.flywheel.api.visualization.VisualizationContext visualizationContext,
+		VirtualRenderWorld simulationWorld, MovementContext movementContext) {
+		return new PSIActorVisual(visualizationContext, simulationWorld, movementContext);
+	}
+
 	public static LerpedFloat getAnimation(MovementContext context) {
 		if (!(context.temporaryData instanceof LerpedFloat lf)) {
 			LerpedFloat nlf = LerpedFloat.linear();

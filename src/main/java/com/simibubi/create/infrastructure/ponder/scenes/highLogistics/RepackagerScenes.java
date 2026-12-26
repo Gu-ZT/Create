@@ -19,9 +19,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 
-import net.neoforged.neoforge.capabilities.Capabilities.ItemHandler;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class RepackagerScenes {
 
@@ -384,10 +386,14 @@ public class RepackagerScenes {
 		scene.world()
 			.modifyBlockEntity(util.grid()
 				.at(3, 2, 5), BlockEntity.class, be -> {
-					IItemHandler handler = be.getLevel().getCapability(ItemHandler.BLOCK, be.getBlockPos(), null);
-					if (handler == null)
+					ResourceHandler<ItemResource> handler = be.getLevel()
+						.getCapability(Capabilities.Item.BLOCK, be.getBlockPos(), null);
+					if (handler == null || stack.isEmpty())
 						return;
-					ItemHandlerHelper.insertItemStacked(handler, stack, false);
+					try (Transaction tx = Transaction.openRoot()) {
+						ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), tx);
+						tx.commit();
+					}
 				});
 	}
 

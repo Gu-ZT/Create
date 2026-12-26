@@ -6,18 +6,18 @@ import com.simibubi.create.foundation.utility.flywheel.box.MutableBox;
 import dev.engine_room.flywheel.lib.memory.MemoryBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndLightGetter;
 
 import net.minecraft.world.level.LightLayer;
 
 import org.lwjgl.system.MemoryUtil;
 
 public class LightVolume implements Box {
-	protected final BlockAndTintGetter level;
+	protected final BlockAndLightGetter level;
 	protected final MutableBox box = new MutableBox();
 	protected MemoryBlock lightData;
 
-	public LightVolume(BlockAndTintGetter level, Box sampleVolume) {
+	public LightVolume(BlockAndLightGetter level, Box sampleVolume) {
 		this.level = level;
 		this.setBox(sampleVolume);
 

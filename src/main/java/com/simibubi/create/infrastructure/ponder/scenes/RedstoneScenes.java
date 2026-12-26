@@ -33,7 +33,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -534,7 +534,7 @@ public class RedstoneScenes {
 			.pointAt(leverVec);
 		scene.idle(70);
 
-		IntegerProperty power = RedStoneWireBlock.POWER;
+		IntegerProperty power = RedstoneWireBlock.POWER;
 		scene.overlay().showControls(leverVec, Pointing.DOWN, 40).rightClick();
 		scene.idle(7);
 		for (int i = 0; i < 7; i++) {
@@ -610,7 +610,7 @@ public class RedstoneScenes {
 		scene.effects().indicateRedstone(util.grid().at(2, 1, 1));
 		scene.world().modifyBlockEntityNBT(util.select().position(2, 1, 1), AnalogLeverBlockEntity.class,
 			nbt -> nbt.putInt("State", 11));
-		scene.world().modifyBlock(util.grid().at(2, 1, 2), s -> s.setValue(RedStoneWireBlock.POWER, 11), false);
+		scene.world().modifyBlock(util.grid().at(2, 1, 2), s -> s.setValue(RedstoneWireBlock.POWER, 11), false);
 		scene.world().modifyBlockEntityNBT(tubes, NixieTubeBlockEntity.class, nbt -> nbt.putInt("RedstoneStrength", 11));
 		scene.idle(20);
 
@@ -642,7 +642,7 @@ public class RedstoneScenes {
 			final int index = i;
 			scene.world().modifyBlockEntityNBT(util.select().position(3 - i, 1, 3), NixieTubeBlockEntity.class, nbt -> {
 				nbt.putString("RawCustomText", component.getString());
-				nbt.putString("CustomText", Component.Serializer.toJson(component, scene.world().getHolderLookupProvider()));
+				nbt.putString("CustomText", CreateSceneBuilder.componentToJson(scene.world().getHolderLookupProvider(), component));
 				nbt.putInt("CustomTextIndex", index);
 			});
 		}
@@ -662,7 +662,7 @@ public class RedstoneScenes {
 		scene.idle(90);
 
 		scene.overlay().showControls(util.vector().blockSurface(util.grid().at(3, 1, 3), Direction.UP), Pointing.DOWN, 30)
-			.withItem(new ItemStack(Items.BLUE_DYE));
+			.withItem(new ItemStack(Items.DYE.blue()));
 		scene.idle(7);
 		scene.world().setBlocks(util.select().fromTo(1, 1, 3, 3, 1, 3), AllBlocks.NIXIE_TUBES.get(DyeColor.BLUE)
 			.getDefaultState()
@@ -786,30 +786,30 @@ public class RedstoneScenes {
 		scene.idle(7);
 		scene.overlay().showControls(backSlot, Pointing.DOWN, 30).withItem(sapling);
 		scene.world().modifyBlockEntityNBT(link1Select, RedstoneLinkBlockEntity.class,
-			nbt -> nbt.put("FrequencyLast", iron.saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("FrequencyLast", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), iron)));
 		scene.idle(7);
 		scene.world().modifyBlockEntityNBT(link1Select, RedstoneLinkBlockEntity.class,
-			nbt -> nbt.put("FrequencyFirst", sapling.saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("FrequencyFirst", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), sapling)));
 		scene.idle(20);
 
 		scene.overlay().showControls(bottom2Slot, Pointing.UP, 30).withItem(iron);
 		scene.idle(7);
 		scene.overlay().showControls(top2Slot, Pointing.DOWN, 30).withItem(sapling);
 		scene.world().modifyBlockEntityNBT(link2Select, RedstoneLinkBlockEntity.class,
-			nbt -> nbt.put("FrequencyLast", iron.saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("FrequencyLast", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), iron)));
 		scene.idle(7);
 		scene.world().modifyBlockEntityNBT(link2Select, RedstoneLinkBlockEntity.class,
-			nbt -> nbt.put("FrequencyFirst", sapling.saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("FrequencyFirst", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), sapling)));
 		scene.idle(20);
 
 		scene.overlay().showControls(bottom3Slot, Pointing.UP, 30).withItem(gold);
 		scene.idle(7);
 		scene.overlay().showControls(top3Slot, Pointing.DOWN, 30).withItem(sapling);
 		scene.world().modifyBlockEntityNBT(link3Select, RedstoneLinkBlockEntity.class,
-			nbt -> nbt.put("FrequencyLast", gold.saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("FrequencyLast", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), gold)));
 		scene.idle(7);
 		scene.world().modifyBlockEntityNBT(link3Select, RedstoneLinkBlockEntity.class,
-			nbt -> nbt.put("FrequencyFirst", sapling.saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("FrequencyFirst", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), sapling)));
 		scene.idle(20);
 
 		scene.world().toggleRedstonePower(redstone);

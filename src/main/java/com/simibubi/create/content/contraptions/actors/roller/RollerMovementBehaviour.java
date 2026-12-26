@@ -483,4 +483,12 @@ public class RollerMovementBehaviour extends BlockBreakingMovementBehaviour {
 		return PaveResult.SUCCESS;
 	}
 
+	@Override
+	public com.simibubi.create.content.contraptions.render.ActorVisual createVisual(
+		dev.engine_room.flywheel.api.visualization.VisualizationContext visualizationContext,
+		com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld simulationWorld,
+		MovementContext movementContext) {
+		return new RollerActorVisual(visualizationContext, simulationWorld, movementContext);
+	}
+
 }

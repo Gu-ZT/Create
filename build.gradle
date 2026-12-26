@@ -122,6 +122,10 @@ dependencies {
     // AnvilLib 26.4.1 (replaces Registrate, Catnip net/config/codec/util, radial menus, etc.)
     api("dev.anvilcraft.lib:anvillib-neoforge-26.4:${anvillib_version}")
 
+    // Real Flywheel & Ponder 26.4.1 ports from mavenLocal()
+    api("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}")
+    api("net.createmod.ponder:ponder-neoforge:${ponder_version}")
+
     // Optional compat dependencies (gated during Milestone 1 core port; re-enabled in Phase 2E)
     if (jei_enable.toBoolean()) {
         localImplementation("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}")
@@ -189,22 +193,8 @@ sourceSets.main {
         exclude("com/simibubi/create/compat/trainmap/XaeroTrainMap.java")
         exclude("com/simibubi/create/foundation/mixin/compat/xaeros/**")
 
-        // Strategy P1 (Milestone 1): Defer Ponder 3D scenes & gametests; minimal Ponder API stubs live in net/createmod/ponder
-        exclude("com/simibubi/create/infrastructure/ponder/**")
-        exclude("com/simibubi/create/foundation/ponder/**")
+        // Gametests deferred
         exclude("com/simibubi/create/infrastructure/gametest/**")
-
-        // Strategy F1 (Milestone 1): Exclude Flywheel instanced GPU visuals (non-Flywheel BER fallbacks render everything)
-        exclude("com/simibubi/create/**/*Visual.java")
-        exclude("com/simibubi/create/foundation/render/AllInstanceTypes.java")
-        exclude("com/simibubi/create/foundation/render/SpecialModels.java")
-        exclude("com/simibubi/create/foundation/utility/flywheel/**")
-        exclude("com/simibubi/create/content/fluids/FluidInstance.java")
-        exclude("com/simibubi/create/content/kinetics/base/RotatingInstance.java")
-        exclude("com/simibubi/create/content/processing/burner/ScrollInstance.java")
-        exclude("com/simibubi/create/content/processing/burner/ScrollTransformedInstance.java")
-        exclude("com/simibubi/create/content/contraptions/actors/ActorInstance.java")
-        exclude("com/simibubi/create/content/contraptions/actors/psi/PIInstance.java")
 
         // Milestone 1: Exclude offline datagen-only providers (all generated JSON assets/data live in src/generated/resources)
         exclude("com/simibubi/create/infrastructure/data/**")

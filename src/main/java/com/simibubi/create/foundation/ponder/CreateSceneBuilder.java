@@ -3,6 +3,8 @@ package com.simibubi.create.foundation.ponder;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
+import com.google.gson.JsonParseException;
+import com.mojang.serialization.JsonOps;
 import com.simibubi.create.content.contraptions.actors.trainControls.ControlsBlock;
 import com.simibubi.create.content.contraptions.glue.SuperGlueItem;
 import com.simibubi.create.content.fluids.pump.PumpBlockEntity;
@@ -28,6 +30,7 @@ import com.simibubi.create.foundation.ponder.element.BeltItemElement;
 import com.simibubi.create.foundation.ponder.element.ExpandedParrotElement;
 import com.simibubi.create.foundation.ponder.instruction.AnimateBlockEntityInstruction;
 
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.data.FunctionalHelper;
 import net.createmod.catnip.math.VecHelper;
 import net.createmod.catnip.nbt.NBTHelper;
@@ -44,13 +47,22 @@ import net.createmod.ponder.foundation.element.ElementLinkImpl;
 import net.createmod.ponder.foundation.instruction.CreateParrotInstruction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.animal.Parrot;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class CreateSceneBuilder extends PonderSceneBuilder {
 
@@ -227,11 +239,11 @@ public class CreateSceneBuilder extends PonderSceneBuilder {
 
 		public void modifyKineticSpeed(Selection selection, UnaryOperator<Float> speedFunc) {
 			modifyBlockEntityNBT(selection, SpeedGaugeBlockEntity.class, nbt -> {
-				float newSpeed = speedFunc.apply(nbt.getFloat("Speed"));
+				float newSpeed = speedFunc.apply(nbt.getFloatOr("Speed", 0f));
 				nbt.putFloat("Value", SpeedGaugeBlockEntity.getDialTarget(newSpeed));
 			});
 			modifyBlockEntityNBT(selection, KineticBlockEntity.class, nbt -> {
-				nbt.putFloat("Speed", speedFunc.apply(nbt.getFloat("Speed")));
+				nbt.putFloat("Speed", speedFunc.apply(nbt.getFloatOr("Speed", 0f)));
 			});
 		}
 
@@ -241,7 +253,7 @@ public class CreateSceneBuilder extends PonderSceneBuilder {
 
 		public void setFilterData(Selection selection, Class<? extends BlockEntity> teType, ItemStack filter) {
 			modifyBlockEntityNBT(selection, teType, nbt -> {
-				nbt.put("Filter", filter.saveOptional(world().getHolderLookupProvider()));
+				nbt.put("Filter", saveItemOptional(world().getHolderLookupProvider(), filter));
 			});
 		}
 
@@ -250,7 +262,7 @@ public class CreateSceneBuilder extends PonderSceneBuilder {
 			modifyBlockEntityNBT(scene.getSceneBuildingUtil().select().position(armLocation), ArmBlockEntity.class,
 				compound -> {
 					NBTHelper.writeEnum(compound, "Phase", phase);
-					compound.put("HeldItem", heldItem.saveOptional(world().getHolderLookupProvider()));
+					compound.put("HeldItem", saveItemOptional(world().getHolderLookupProvider(), heldItem));
 					compound.putInt("TargetPointIndex", targetedPoint);
 					compound.putFloat("MovementProgress", 0);
 				});
@@ -371,6 +383,46 @@ public class CreateSceneBuilder extends PonderSceneBuilder {
 				entity.yRotO = entity.getYRot();
 				entity.setYRot(entity.getYRot() + (rpm * .3f));
 			}
+		}
+	}
+
+	public static CompoundTag saveItemOptional(HolderLookup.Provider registries, ItemStack stack) {
+		return CatnipCodecUtils.encode(ItemStack.OPTIONAL_CODEC, registries, stack)
+			.filter(CompoundTag.class::isInstance)
+			.map(CompoundTag.class::cast)
+			.orElseGet(CompoundTag::new);
+	}
+
+	public static String componentToJson(HolderLookup.Provider registries, Component component) {
+		return ComponentSerialization.CODEC
+			.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), component)
+			.getOrThrow(JsonParseException::new)
+			.toString();
+	}
+
+	public static void fillFluid(BlockEntity be, FluidStack stack) {
+		if (be == null || be.getLevel() == null || stack.isEmpty())
+			return;
+		ResourceHandler<FluidResource> handler = be.getLevel()
+			.getCapability(Capabilities.Fluid.BLOCK, be.getBlockPos(), null);
+		if (handler == null)
+			return;
+		try (Transaction tx = Transaction.openRoot()) {
+			handler.insert(FluidResource.of(stack), stack.getAmount(), tx);
+			tx.commit();
+		}
+	}
+
+	public static void drainFluid(BlockEntity be, int amount) {
+		if (be == null || be.getLevel() == null || amount <= 0)
+			return;
+		ResourceHandler<FluidResource> handler = be.getLevel()
+			.getCapability(Capabilities.Fluid.BLOCK, be.getBlockPos(), null);
+		if (handler == null)
+			return;
+		try (Transaction tx = Transaction.openRoot()) {
+			ResourceHandlerUtil.extractFirst(handler, r -> true, amount, tx);
+			tx.commit();
 		}
 	}
 

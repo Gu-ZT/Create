@@ -112,4 +112,11 @@ public class StabilizedBearingMovementBehaviour implements MovementBehaviour {
 		return offset;
 	}
 
+	@Override
+	public com.simibubi.create.content.contraptions.render.ActorVisual createVisual(
+		dev.engine_room.flywheel.api.visualization.VisualizationContext visualizationContext,
+		VirtualRenderWorld simulationWorld, MovementContext movementContext) {
+		return new StabilizedBearingVisual(visualizationContext, simulationWorld, movementContext);
+	}
+
 }

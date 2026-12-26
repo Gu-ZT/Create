@@ -32,15 +32,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class ProcessingScenes {
 
@@ -97,7 +99,7 @@ public class ProcessingScenes {
 		scene.idle(18);
 		scene.world().modifyEntity(entity1, Entity::discard);
 		scene.world().modifyBlockEntity(millstone, MillstoneBlockEntity.class,
-			ms -> ms.inputInv.setStackInSlot(0, itemStack));
+			ms -> ms.inputInv.set(0, ItemResource.of(itemStack), itemStack.getCount()));
 		scene.idle(10);
 		scene.overlay().showControls(millstoneTop, Pointing.DOWN, 30).withItem(itemStack);
 		scene.idle(7);
@@ -110,7 +112,7 @@ public class ProcessingScenes {
 		scene.idle(60);
 
 		scene.world().modifyBlockEntity(millstone, MillstoneBlockEntity.class,
-			ms -> ms.inputInv.setStackInSlot(0, ItemStack.EMPTY));
+			ms -> ms.inputInv.set(0, ItemResource.EMPTY, 0));
 
 		scene.overlay().showText(50)
 			.text("After some time, the result can be obtained via Right-click")
@@ -212,7 +214,7 @@ public class ProcessingScenes {
 		scene.idle(18);
 		scene.world().modifyEntity(entity1, Entity::discard);
 		ParticleEmitter blockSpace =
-				scene.effects().particleEmitterWithinBlockSpace(new ItemParticleOption(ParticleTypes.ITEM, input), util.vector().of(0, 0, 0));
+				scene.effects().particleEmitterWithinBlockSpace(new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(input)), util.vector().of(0, 0, 0));
 		scene.effects().emitParticles(util.vector().centerOf(center)
 			.add(0, -0.2, 0), blockSpace, 3, 40);
 		scene.idle(10);
@@ -402,9 +404,9 @@ public class ProcessingScenes {
 		BlockPos pressPos = util.grid().at(1, 4, 2);
 		Vec3 basinSide = util.vector().blockSurface(basin, Direction.WEST);
 
-		ItemStack blue = new ItemStack(Items.BLUE_DYE);
-		ItemStack red = new ItemStack(Items.RED_DYE);
-		ItemStack purple = new ItemStack(Items.PURPLE_DYE);
+		ItemStack blue = new ItemStack(Items.DYE.blue());
+		ItemStack red = new ItemStack(Items.DYE.red());
+		ItemStack purple = new ItemStack(Items.DYE.purple());
 
 		scene.overlay().showText(60)
 			.pointAt(basinSide)
@@ -423,7 +425,7 @@ public class ProcessingScenes {
 		scene.idle(80);
 		scene.world().modifyBlockEntityNBT(util.select().position(basin), BasinBlockEntity.class, nbt -> {
 			nbt.put("VisualizedItems",
-				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, purple)), ia -> (CompoundTag) ia.getValue().saveOptional(scene.world().getHolderLookupProvider())));
+				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, purple)), ia -> CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), ia.getValue())));
 		});
 		scene.idle(4);
 		scene.world().createItemOnBelt(util.grid().at(1, 1, 1), Direction.UP, purple);
@@ -485,7 +487,7 @@ public class ProcessingScenes {
 		Vec3 basinSide = util.vector().blockSurface(basin, Direction.WEST);
 
 		ItemStack copper = new ItemStack(Items.COPPER_INGOT);
-		ItemStack copperBlock = new ItemStack(Items.COPPER_BLOCK);
+		ItemStack copperBlock = new ItemStack(Items.COPPER_BLOCK.weathering().unaffected());
 
 		scene.overlay().showText(60)
 			.pointAt(basinSide)
@@ -504,7 +506,7 @@ public class ProcessingScenes {
 			.makeCompactingParticleEffect(util.vector().centerOf(basin), copper));
 		scene.world().modifyBlockEntityNBT(util.select().position(basin), BasinBlockEntity.class, nbt -> {
 			nbt.put("VisualizedItems",
-				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, copperBlock)), ia -> (CompoundTag) ia.getValue().saveOptional(scene.world().getHolderLookupProvider())));
+				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, copperBlock)), ia -> CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), ia.getValue())));
 		});
 		scene.idle(4);
 		scene.world().createItemOnBelt(util.grid().at(1, 1, 1), Direction.UP, copperBlock);
@@ -529,7 +531,7 @@ public class ProcessingScenes {
 			.makeCompactingParticleEffect(util.vector().centerOf(basin), log));
 		scene.world().modifyBlockEntityNBT(util.select().position(basin), BasinBlockEntity.class, nbt -> {
 			nbt.put("VisualizedItems",
-				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, bark)), ia -> (CompoundTag) ia.getValue().saveOptional(scene.world().getHolderLookupProvider())));
+				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, bark)), ia -> CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), ia.getValue())));
 		});
 		scene.idle(4);
 		scene.world().createItemOnBelt(util.grid().at(1, 1, 1), Direction.UP, bark);
@@ -568,7 +570,7 @@ public class ProcessingScenes {
 		BlockPos center = util.grid().at(2, 0, 2);
 
 		scene.world().createEntity(w -> {
-			Blaze blazeEntity = EntityType.BLAZE.create(w);
+			Blaze blazeEntity = EntityTypes.BLAZE.create(w, EntitySpawnReason.LOAD);
 			Vec3 v = util.vector().topOf(center);
 			blazeEntity.setPosRaw(v.x, v.y, v.z);
 			blazeEntity.setYRot(blazeEntity.yRotO = 180);
@@ -701,7 +703,7 @@ public class ProcessingScenes {
 
 		Class<DeployerBlockEntity> teType = DeployerBlockEntity.class;
 		scene.world().modifyBlockEntityNBT(util.select().position(4, 1, 2), teType,
-			nbt -> nbt.put("HeldItem", AllItems.BLAZE_CAKE.asStack().saveOptional(scene.world().getHolderLookupProvider())));
+			nbt -> nbt.put("HeldItem", CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), AllItems.BLAZE_CAKE.asStack())));
 
 		scene.world().showSection(util.select().fromTo(3, 0, 5, 2, 0, 5), Direction.UP);
 		scene.idle(5);
@@ -823,7 +825,7 @@ public class ProcessingScenes {
 		scene.world().modifyBlockEntityNBT(util.select().position(basinPos), BasinBlockEntity.class, nbt -> {
 			nbt.put("VisualizedItems",
 				NBTHelper.writeCompoundList(ImmutableList.of(IntAttached.with(1, new ItemStack(Blocks.BRICKS))),
-					ia -> (CompoundTag) ia.getValue().saveOptional(scene.world().getHolderLookupProvider())));
+					ia -> CreateSceneBuilder.saveItemOptional(scene.world().getHolderLookupProvider(), ia.getValue())));
 		});
 		scene.idle(4);
 		scene.overlay().showControls(util.vector().topOf(basinPos.below().north()), Pointing.RIGHT, 30).withItem(new ItemStack(Items.BRICKS));
@@ -867,7 +869,7 @@ public class ProcessingScenes {
 		scene.world().modifyBlockEntity(pressPos, type, pte -> pte.getPressingBehaviour()
 			.makeCompactingParticleEffect(util.vector().centerOf(basinPos), ingot));
 
-		ItemStack block = new ItemStack(Items.COPPER_BLOCK);
+		ItemStack block = new ItemStack(Items.COPPER_BLOCK.weathering().unaffected());
 		scene.idle(30);
 		scene.overlay().showControls(util.vector().topOf(basinPos), Pointing.RIGHT, 30).withItem(block);
 		scene.overlay().showText(70)

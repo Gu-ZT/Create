@@ -71,7 +71,7 @@ public class FluidTankRenderer extends SafeBlockEntityRenderer<FluidTankBlockEnt
 
 		ms.pushPose();
 		ms.translate(0, clampedLevel - totalHeight, 0);
-		NeoForgeCatnipServices.FLUID_RENDERER.renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, collector,
+		net.createmod.catnip.render.FluidRenderHelper.submitFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, collector,
 			ms, light, false, true);
 		ms.popPose();
 	}

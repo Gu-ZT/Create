@@ -155,7 +155,8 @@ public class DisplayLinkScreen extends AbstractSimiScreen {
 		sourceWidget = new ElementWidget(x + 37, y + 26)
 			.showingElement(GuiGameElement.of(sourceIcon))
 			.withCallback((mX, mY) -> {
-				// Ponder disabled in Milestone 1
+				net.createmod.catnip.gui.ScreenOpener.open(new net.createmod.ponder.foundation.ui.PonderTagScreen(
+					com.simibubi.create.infrastructure.ponder.AllCreatePonderTags.DISPLAY_SOURCES));
 			});
 
 		sourceWidget.getToolTip().addAll(List.of(
@@ -172,7 +173,8 @@ public class DisplayLinkScreen extends AbstractSimiScreen {
 		targetWidget = new ElementWidget(x + 37, y + 105)
 			.showingElement(GuiGameElement.of(targetIcon))
 			.withCallback((mX, mY) -> {
-				// Ponder disabled in Milestone 1
+				net.createmod.catnip.gui.ScreenOpener.open(new net.createmod.ponder.foundation.ui.PonderTagScreen(
+					com.simibubi.create.infrastructure.ponder.AllCreatePonderTags.DISPLAY_TARGETS));
 			});
 
 		targetWidget.getToolTip().addAll(List.of(

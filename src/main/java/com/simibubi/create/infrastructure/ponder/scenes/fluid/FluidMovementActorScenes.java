@@ -17,10 +17,8 @@ import net.createmod.ponder.api.scene.Selection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.capabilities.Capabilities;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 
 public class FluidMovementActorScenes {
 
@@ -44,17 +42,12 @@ public class FluidMovementActorScenes {
 		BlockPos ct2 = util.grid().at(6, 3, 2);
 		BlockPos st = util.grid().at(0, 1, 5);
 		Class<FluidTankBlockEntity> type = FluidTankBlockEntity.class;
-		ItemStack bucket = AllFluids.CHOCOLATE.get()
-			.getFluidType()
-			.getBucket(chocolate);
+		ItemStack bucket = new ItemStack(AllFluids.CHOCOLATE.getBucket().orElse(Items.AIR));
 
 		scene.world().modifyBlock(pumpPos, s -> s.setValue(PumpBlock.FACING, Direction.NORTH), false);
 
-		scene.world().modifyBlockEntity(st, type, be -> {
-			IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-			if (ifh != null)
-				ifh.fill(FluidHelper.copyStackWithAmount(chocolate, 10000), FluidAction.EXECUTE);
-		});
+		scene.world().modifyBlockEntity(st, type,
+			be -> CreateSceneBuilder.fillFluid(be, FluidHelper.copyStackWithAmount(chocolate, 10000)));
 
 		BlockPos bearing = util.grid().at(5, 1, 2);
 		scene.world().showSection(util.select().position(bearing), Direction.DOWN);
@@ -147,29 +140,13 @@ public class FluidMovementActorScenes {
 								.add(0, 0.5, 0), Pointing.LEFT, 30)
 						.withItem(bucket);
 
-			scene.world().modifyBlockEntity(st, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.drain(1000, FluidAction.EXECUTE);
-			});
-			scene.world().modifyBlockEntity(ct1, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.fill(chocolate, FluidAction.EXECUTE);
-			});
+			scene.world().modifyBlockEntity(st, type, be -> CreateSceneBuilder.drainFluid(be, 1000));
+			scene.world().modifyBlockEntity(ct1, type, be -> CreateSceneBuilder.fillFluid(be, chocolate));
 			scene.idle(2);
 		}
 		for (int i = 0; i < 8; i++) {
-			scene.world().modifyBlockEntity(st, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.drain(1000, FluidAction.EXECUTE);
-			});
-			scene.world().modifyBlockEntity(ct2, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.fill(chocolate, FluidAction.EXECUTE);
-			});
+			scene.world().modifyBlockEntity(st, type, be -> CreateSceneBuilder.drainFluid(be, 1000));
+			scene.world().modifyBlockEntity(ct2, type, be -> CreateSceneBuilder.fillFluid(be, chocolate));
 			scene.idle(2);
 		}
 
@@ -184,37 +161,18 @@ public class FluidMovementActorScenes {
 		scene.idle(30);
 
 		for (int i = 0; i < 8; i++) {
-			scene.world().modifyBlockEntity(ct2, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.drain(1000, FluidAction.EXECUTE);
-			});
-			scene.world().modifyBlockEntity(st, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.fill(chocolate, FluidAction.EXECUTE);
-			});
+			scene.world().modifyBlockEntity(ct2, type, be -> CreateSceneBuilder.drainFluid(be, 1000));
+			scene.world().modifyBlockEntity(st, type, be -> CreateSceneBuilder.fillFluid(be, chocolate));
 			scene.idle(2);
 		}
 		for (int i = 0; i < 16; i++) {
-			scene.world().modifyBlockEntity(ct1, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.drain(1000, FluidAction.EXECUTE);
-			});
-			scene.world().modifyBlockEntity(st, type, be -> {
-				IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-				if (ifh != null)
-					ifh.fill(chocolate, FluidAction.EXECUTE);
-			});
+			scene.world().modifyBlockEntity(ct1, type, be -> CreateSceneBuilder.drainFluid(be, 1000));
+			scene.world().modifyBlockEntity(st, type, be -> CreateSceneBuilder.fillFluid(be, chocolate));
 			scene.idle(2);
 		}
 
-		scene.world().modifyBlockEntity(util.grid().at(2, 2, 3), type, be -> {
-			IFluidHandler ifh = be.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), null);
-			if (ifh != null)
-				ifh.drain(8000, FluidAction.EXECUTE);
-		});
+		scene.world().modifyBlockEntity(util.grid().at(2, 2, 3), type,
+			be -> CreateSceneBuilder.drainFluid(be, 8000));
 		scene.idle(50);
 
 		scene.overlay().showText(120)

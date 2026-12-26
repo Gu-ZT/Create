@@ -2,10 +2,7 @@ package com.simibubi.create.content.fluids.pipes;
 
 import java.util.function.Consumer;
 
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
-
-import net.neoforged.neoforge.fluids.FluidType;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -13,6 +10,7 @@ import com.simibubi.create.content.fluids.FluidInstance;
 import com.simibubi.create.content.fluids.FluidMesh;
 import com.simibubi.create.content.fluids.FluidTransportBehaviour;
 import com.simibubi.create.content.fluids.PipeConnection.Flow;
+import com.simibubi.create.content.fluids.potion.PotionFluid;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.render.AllInstanceTypes;
 
@@ -27,10 +25,9 @@ import dev.engine_room.flywheel.lib.visual.util.SmartRecycler;
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.data.Iterate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.material.Fluid;
 
 public class GlassPipeVisual extends AbstractBlockEntityVisual<StraightPipeBlockEntity> implements SimpleDynamicVisual {
@@ -93,15 +90,25 @@ public class GlassPipeVisual extends AbstractBlockEntityVisual<StraightPipeBlock
 			}
 
 			Fluid fluid = fluidStack.getFluid();
-			IClientFluidTypeExtensions clientFluid = IClientFluidTypeExtensions.of(fluid);
-			FluidType fluidAttributes = fluid.getFluidType();
-			var atlas = Minecraft.getInstance()
-				.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-			TextureAtlasSprite flowTexture = atlas.apply(clientFluid.getFlowingTexture(fluidStack));
+			FluidModel model = Minecraft.getInstance()
+				.getModelManager()
+				.getFluidStateModelSet()
+				.get(fluid.defaultFluidState());
+			TextureAtlasSprite flowTexture = model.flowingMaterial()
+				.sprite();
 
-			int color = clientFluid.getTintColor(fluidStack);
+			int color;
+			if (fluid instanceof PotionFluid) {
+				color = PotionFluid.getTintColor(fluidStack);
+			} else if (model.fluidTintSource() != null) {
+				color = model.fluidTintSource().colorAsStack(fluidStack);
+				if ((color & 0xFF000000) == 0)
+					color |= 0xFF000000;
+			} else {
+				color = 0xFFFFFFFF;
+			}
 			int blockLightIn = (light >> 4) & 0xF;
-			int luminosity = Math.max(blockLightIn, fluidAttributes.getLightLevel(fluidStack));
+			int luminosity = Math.max(blockLightIn, fluid.getExtendedProperties().getLightEmission());
 			int light = (this.light & 0xF00000) | luminosity << 4;
 
 			if (inbound)
@@ -129,7 +136,8 @@ public class GlassPipeVisual extends AbstractBlockEntityVisual<StraightPipeBlock
 			fluidInstance.setChanged();
 
 			if (progress != 1) {
-				TextureAtlasSprite stillTexture = atlas.apply(clientFluid.getStillTexture(fluidStack));
+				TextureAtlasSprite stillTexture = model.stillMaterial()
+					.sprite();
 				surface.get(stillTexture)
 					.setIdentityTransform()
 					.translate(getVisualPosition())

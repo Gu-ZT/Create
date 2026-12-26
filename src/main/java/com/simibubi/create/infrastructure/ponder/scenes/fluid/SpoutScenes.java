@@ -4,7 +4,6 @@ import com.simibubi.create.AllFluids;
 import com.simibubi.create.content.fluids.FluidFX;
 import com.simibubi.create.content.fluids.pump.PumpBlock;
 import com.simibubi.create.content.fluids.spout.SpoutBlockEntity;
-import com.simibubi.create.foundation.fluid.FluidHelper;
 import com.simibubi.create.foundation.gui.AllIcons;
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
 import com.simibubi.create.foundation.ponder.element.BeltItemElement;
@@ -71,10 +70,7 @@ public class SpoutScenes {
 		scene.world().showSection(pipes, Direction.NORTH);
 
 		scene.idle(20);
-		FluidStack honey = new FluidStack(FluidHelper.convertToStill(AllFluids.HONEY.get()), 1000);
-		ItemStack bucket = AllFluids.HONEY.get()
-			.getFluidType()
-			.getBucket(honey);
+		ItemStack bucket = new ItemStack(AllFluids.HONEY.getBucket().orElse(Items.AIR));
 		scene.overlay().showControls(util.vector().blockSurface(util.grid().at(2, 3, 2), Direction.NORTH), Pointing.RIGHT, 40)
 				.showing(AllIcons.I_MTD_CLOSE)
 				.withItem(bucket);

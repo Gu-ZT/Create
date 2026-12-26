@@ -29,7 +29,7 @@ import dev.engine_room.flywheel.lib.instance.InstanceTypes;
 import dev.engine_room.flywheel.lib.instance.TransformedInstance;
 import dev.engine_room.flywheel.lib.material.SimpleMaterial;
 import dev.engine_room.flywheel.lib.model.ModelUtil;
-import dev.engine_room.flywheel.lib.model.baked.BlockModelBuilder;
+import dev.engine_room.flywheel.lib.model.baked.LevelModelBuilder;
 import dev.engine_room.flywheel.lib.task.ForEachPlan;
 import dev.engine_room.flywheel.lib.task.NestedPlan;
 import dev.engine_room.flywheel.lib.task.PlanMap;
@@ -37,11 +37,11 @@ import dev.engine_room.flywheel.lib.task.RunnablePlan;
 import dev.engine_room.flywheel.lib.visual.AbstractEntityVisual;
 import it.unimi.dsi.fastutil.longs.LongArraySet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -88,14 +88,14 @@ public class ContraptionVisual<E extends AbstractContraptionEntity> extends Abst
 
 		RenderedBlocks blocks = clientContraption.getRenderedBlocks();
 		// Must wrap the render level so that the differences between the contraption's actual structure and the rendered blocks are accounted for in e.g. ambient occlusion.
-		BlockAndLightGetter modelWorld = new WrappedBlockAndTintGetter(renderLevel) {
+		BlockAndTintGetter modelWorld = new WrappedBlockAndTintGetter(renderLevel) {
 			@Override
 			public BlockState getBlockState(BlockPos pos) {
 				return blocks.lookup().apply(pos);
 			}
 		};
 
-		var model = new BlockModelBuilder(modelWorld, blocks.positions())
+		var model = new LevelModelBuilder(modelWorld, blocks.positions())
 			.materialFunc((renderType, shaded, ao) -> {
 				Material material = ModelUtil.getMaterial(renderType, shaded, ao);
 				if (material != null && material.cardinalLightingMode() == CardinalLightingMode.ENTITY) {
