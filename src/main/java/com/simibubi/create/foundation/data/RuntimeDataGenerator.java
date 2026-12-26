@@ -28,9 +28,11 @@ import com.simibubi.create.foundation.recipe.IRecipeTypeInfo;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.createmod.catnip.codecs.CatnipCodecUtils;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.tags.TagEntry;
 import net.minecraft.tags.TagFile;
 import net.minecraft.tags.TagKey;
@@ -49,6 +51,7 @@ public class RuntimeDataGenerator {
 	private static final Pattern NON_STRIPPED_WOODS_REGEX = Pattern.compile("^(?!stripped_)([a-z_]+)(_log|_wood|_stem|_hyphae|(?<!bioshroom)_block)(([a-z_]+)(?<!_stripped))?$");
 	private static final Multimap<Identifier, TagEntry> TAGS = HashMultimap.create();
 	private static final Object2ObjectOpenHashMap<Identifier, JsonElement> JSON_FILES = new Object2ObjectOpenHashMap<>();
+	private static RegistryOps<JsonElement> registryOps;
 	private static final Map<Identifier, Identifier> MISMATCHED_WOOD_NAMES = ImmutableMap.<Identifier, Identifier>builder()
 		.put(Mods.ARS_N.asResource("blue_archwood"), Mods.ARS_N.asResource("archwood")) // Generate recipes for planks -> everything else
 		//.put(Mods.UUE.asResource("chorus_cane"), Mods.UUE.asResource("chorus_nest")) // Has a weird setup with both normal and stripped planks, that it already provides cutting recipes for
@@ -61,6 +64,8 @@ public class RuntimeDataGenerator {
 		.build();
 
 	public static void insertIntoPack(DynamicPack dynamicPack) {
+		registryOps = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)
+			.createSerializationContext(JsonOps.INSTANCE);
 		for (Identifier itemId : BuiltInRegistries.ITEM.keySet()) {
 			cuttingRecipes(itemId);
 			washingRecipes(itemId);
@@ -78,6 +83,7 @@ public class RuntimeDataGenerator {
 		JSON_FILES.clear();
 		JSON_FILES.trim();
 		TAGS.clear();
+		registryOps = null;
 	}
 
 	// logs/woods -> stripped variants
@@ -216,7 +222,8 @@ public class RuntimeDataGenerator {
 			Identifier id = Identifier.fromNamespaceAndPath(recipeId.getNamespace(),
 				typeId.getPath() + "/" + recipeId.getPath());
 
-			Optional<JsonElement> serialized = CatnipCodecUtils.encode(Recipe.DIRECT_CODEC, JsonOps.INSTANCE, recipe);
+			Optional<JsonElement> serialized = CatnipCodecUtils.encode(Recipe.DIRECT_CODEC,
+				registryOps != null ? registryOps : JsonOps.INSTANCE, recipe);
 			serialized.ifPresent(r -> JSON_FILES.put(id.withPrefix("recipe/"), r));
 			return recipe;
 		}

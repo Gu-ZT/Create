@@ -131,7 +131,7 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	public S require(TagKey<Item> tag) {
 		HolderSet<Item> holders = BuiltInRegistries.ITEM.get(tag)
 			.<HolderSet<Item>>map(h -> h)
-			.orElseGet(HolderSet::empty);
+			.orElseGet(() -> HolderSet.emptyNamed(BuiltInRegistries.ITEM, tag));
 		return require(Ingredient.of(holders));
 	}
 
@@ -161,7 +161,7 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	public S require(TagKey<Fluid> fluidTag, int amount) {
 		HolderSet<Fluid> holders = BuiltInRegistries.FLUID.get(fluidTag)
 			.<HolderSet<Fluid>>map(h -> h)
-			.orElseGet(HolderSet::empty);
+			.orElseGet(() -> HolderSet.emptyNamed(BuiltInRegistries.FLUID, fluidTag));
 		return require(new SizedFluidIngredient(FluidIngredient.of(holders), amount));
 	}
 
@@ -183,7 +183,7 @@ public abstract class ProcessingRecipeBuilder<P extends ProcessingRecipeParams, 
 	}
 
 	public S output(float chance, ItemLike item, int amount) {
-		return output(chance, new ItemStack(item, amount));
+		return output(new ProcessingOutput(item.asItem(), amount, chance));
 	}
 
 	public S output(ItemStack output) {
