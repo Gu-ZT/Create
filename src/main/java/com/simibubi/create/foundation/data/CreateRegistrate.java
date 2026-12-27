@@ -26,10 +26,12 @@ import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour;
 import com.simibubi.create.foundation.item.TooltipModifier;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.builders.AbstractBlockBuilder;
 import dev.anvilcraft.lib.v2.registrum.builders.BlockBuilder;
 import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder.BlockEntityFactory;
 import dev.anvilcraft.lib.v2.registrum.builders.Builder;
 import dev.anvilcraft.lib.v2.registrum.builders.FluidBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.ItemBuilder;
 import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 import dev.anvilcraft.lib.v2.util.DistExecutor;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
@@ -57,6 +59,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 public class CreateRegistrate extends AbstractRegistrum<CreateRegistrate> {
 	private static final Map<RegistryEntry<?, ?>, DeferredHolder<CreativeModeTab, CreativeModeTab>> TAB_LOOKUP =
@@ -106,7 +109,43 @@ public class CreateRegistrate extends AbstractRegistrum<CreateRegistrate> {
 	}
 
 	@Override
-	protected <R, T extends R> RegistryEntry<R, T> accept(
+	public synchronized <R, T extends R> CreateRegistrate addRegisterCallback(
+		String name,
+		ResourceKey<? extends Registry<R>> registryType,
+		NonNullConsumer<? super T> callback
+	) {
+		return super.addRegisterCallback(name, registryType, callback);
+	}
+
+	@Override
+	public synchronized <R> CreateRegistrate addRegisterCallback(
+		ResourceKey<? extends Registry<R>> registryType,
+		Runnable callback
+	) {
+		return super.addRegisterCallback(registryType, callback);
+	}
+
+	@Override
+	protected synchronized void onRegister(RegisterEvent event) {
+		super.onRegister(event);
+	}
+
+	@Override
+	protected synchronized void onRegisterLate(RegisterEvent event) {
+		super.onRegisterLate(event);
+	}
+
+	@Override
+	public <T extends Item, P> ItemBuilder<T, P> item(P parent, String name, NonNullFunction<Item.Properties, T> factory) {
+		ItemBuilder<T, P> builder = super.item(parent, name, factory);
+		if (parent instanceof AbstractBlockBuilder<?, ?, ?>) {
+			builder.properties(Item.Properties::useBlockDescriptionPrefix);
+		}
+		return builder;
+	}
+
+	@Override
+	protected synchronized <R, T extends R> RegistryEntry<R, T> accept(
 		String name,
 		ResourceKey<? extends Registry<R>> type,
 		Builder<R, T, ?, ?> builder,
