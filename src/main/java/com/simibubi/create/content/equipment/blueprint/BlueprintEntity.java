@@ -133,22 +133,24 @@ public class BlueprintEntity extends HangingEntity
 	protected void readAdditionalSaveData(ValueInput input) {
 		byte facing = input.getByteOr("Facing", (byte) -1);
 		if (facing >= 0) {
-			this.setDirectionRaw(Direction.from3DDataValue(facing));
 			this.verticalOrientation = Direction.from3DDataValue(input.getByteOr("Orientation", (byte) Direction.DOWN.get3DDataValue()));
 			this.size = input.getIntOr("Size", 1);
+			this.setDirectionRaw(Direction.from3DDataValue(facing));
 		} else {
-			this.setDirectionRaw(Direction.SOUTH);
 			this.verticalOrientation = Direction.DOWN;
 			this.size = 1;
+			this.setDirectionRaw(Direction.SOUTH);
 		}
 		super.readAdditionalSaveData(input);
 		this.updateFacingWithBoundingBox(this.getDirection(), this.verticalOrientation);
 	}
 
-	protected void updateFacingWithBoundingBox(Direction facing, Direction verticalOrientation) {
+	@Override
+	protected void setDirection(Direction facing) {
 		Objects.requireNonNull(facing);
-		this.setDirectionRaw(facing);
-		this.verticalOrientation = verticalOrientation;
+		if (this.getDirection() != facing)
+			this.setDirectionRaw(facing);
+		Direction orientation = this.verticalOrientation != null ? this.verticalOrientation : Direction.DOWN;
 		if (facing.getAxis()
 			.isHorizontal()) {
 			setXRot(0.0F);
@@ -156,13 +158,19 @@ public class BlueprintEntity extends HangingEntity
 		} else {
 			setXRot(-90 * facing.getAxisDirection()
 				.getStep());
-			setYRot(verticalOrientation.getAxis()
-				.isHorizontal() ? 180 + verticalOrientation.toYRot() : 0);
+			setYRot(orientation.getAxis()
+				.isHorizontal() ? 180 + orientation.toYRot() : 0);
 		}
 
 		this.xRotO = getXRot();
 		this.yRotO = getYRot();
 		this.recalculateBoundingBox();
+	}
+
+	protected void updateFacingWithBoundingBox(Direction facing, Direction verticalOrientation) {
+		Objects.requireNonNull(facing);
+		this.verticalOrientation = verticalOrientation;
+		this.setDirection(facing);
 	}
 
 	@Override
