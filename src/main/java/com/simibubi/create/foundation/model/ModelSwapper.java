@@ -5,6 +5,8 @@ import java.util.function.Function;
 
 import com.simibubi.create.foundation.block.render.CustomBlockModels;
 import com.simibubi.create.foundation.item.render.CustomItemModels;
+import com.simibubi.create.foundation.item.render.CustomRenderedItemModelWrapper;
+import com.simibubi.create.foundation.item.render.CustomRenderedItems;
 
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -40,6 +42,19 @@ public class ModelSwapper {
 		customItemModels.forEach((item, modelFunc) -> {
 			Identifier id = RegisteredObjectsHelper.getKeyOrThrow(item);
 			swapItemModel(itemModels, id, modelFunc);
+		});
+		CustomRenderedItems.forEachRenderer((item, entry) -> {
+			Identifier id = RegisteredObjectsHelper.getKeyOrThrow(item);
+			swapItemModel(
+				itemModels,
+				id,
+				existing -> new CustomRenderedItemModelWrapper(
+					existing,
+					entry.renderer(),
+					entry.baseModel(),
+					entry.keepDelegateInGui()
+				)
+			);
 		});
 	}
 

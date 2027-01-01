@@ -22,7 +22,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.environment.FogEnvironment;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.item.BucketItem;
+import net.minecraft.core.dispenser.DispenseBehaviorIds;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
@@ -66,7 +66,7 @@ public class AllFluids {
 			.properties(p -> p.mapColor(MapColor.TERRACOTTA_YELLOW))
 			.build()
 			.bucket()
-			.onRegister(AllFluids::registerFluidDispenseBehavior)
+			.properties(p -> p.dispensed(DispenseBehaviorIds.FILLED_BUCKET))
 			.tag(Tags.Items.BUCKETS, AllItemTags.HONEY_BUCKETS.tag)
 			.build()
 			.register();
@@ -84,7 +84,7 @@ public class AllFluids {
 			.properties(p -> p.mapColor(MapColor.TERRACOTTA_BROWN))
 			.build()
 			.bucket()
-			.onRegister(AllFluids::registerFluidDispenseBehavior)
+			.properties(p -> p.dispensed(DispenseBehaviorIds.FILLED_BUCKET))
 			.tag(Tags.Items.BUCKETS, AllItemTags.CHOCOLATE_BUCKETS.tag)
 			.build()
 			.register();
@@ -132,10 +132,6 @@ public class AllFluids {
 				.get()
 				.defaultBlockState();
 		return null;
-	}
-
-	private static void registerFluidDispenseBehavior(BucketItem bucket) {
-		// In MC 26.4.1 dispenser behaviors are data-driven via DispenseBehavior codecs
 	}
 
 	private static IClientFluidExtensions createSolidFogExtension(int fogRgb, Supplier<Float> fogDistanceSupplier) {

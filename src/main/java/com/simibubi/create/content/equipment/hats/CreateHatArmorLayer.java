@@ -77,6 +77,10 @@ public class CreateHatArmorLayer<S extends LivingEntityRenderState, M extends En
 	}
 
 	public static void registerOnAll(EntityRenderDispatcher renderManager) {
+		for (EntityRenderer<?, ?> renderer : renderManager.getPlayerRenderers().values())
+			registerOn(renderer);
+		for (EntityRenderer<?, ?> renderer : renderManager.getMannequinRenderers().values())
+			registerOn(renderer);
 		for (EntityRenderer<?, ?> renderer : ((EntityRenderDispatcherAccessor) renderManager).create$getRenderers().values())
 			registerOn(renderer);
 	}

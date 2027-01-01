@@ -47,7 +47,6 @@ public class CreateEntityBuilder<T extends Entity, P> extends EntityBuilder<T, P
 		super(owner, parent, name, callback, factory, classification);
 	}
 
-	// Strategy F1: Keep Flywheel visual(...) builder overloads as no-ops for source compatibility
 	public CreateEntityBuilder<T, P> visual(NonNullSupplier<SimpleEntityVisualizer.Factory<T>> visualFactory) {
 		return visual(visualFactory, true);
 	}

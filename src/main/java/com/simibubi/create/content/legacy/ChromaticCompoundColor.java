@@ -2,7 +2,9 @@ package com.simibubi.create.content.legacy;
 
 import org.jspecify.annotations.Nullable;
 
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.theme.Color;
@@ -16,7 +18,19 @@ import net.minecraft.world.item.ItemStack;
 
 public class ChromaticCompoundColor implements ItemTintSource {
 
-	public static final MapCodec<ChromaticCompoundColor> MAP_CODEC = MapCodec.unit(ChromaticCompoundColor::new);
+	public static final MapCodec<ChromaticCompoundColor> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+		Codec.INT.optionalFieldOf("layer", 0).forGetter(c -> c.layer)
+	).apply(instance, ChromaticCompoundColor::new));
+
+	private final int layer;
+
+	public ChromaticCompoundColor() {
+		this(0);
+	}
+
+	public ChromaticCompoundColor(int layer) {
+		this.layer = layer;
+	}
 
 	public int getColor(ItemStack stack, int layer) {
 		Minecraft mc = Minecraft.getInstance();
@@ -46,7 +60,7 @@ public class ChromaticCompoundColor implements ItemTintSource {
 
 	@Override
 	public int calculate(ItemStack stack, @Nullable ClientLevel level, @Nullable LivingEntity entity) {
-		return getColor(stack, 0);
+		return getColor(stack, layer);
 	}
 
 	@Override

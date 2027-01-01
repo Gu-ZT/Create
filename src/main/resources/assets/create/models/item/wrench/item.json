@@ -2,8 +2,8 @@
 	"credit": "Made with Blockbench",
 	"parent": "block/block",
 	"textures": {
-		"5": "create:item/wrench",
-		"particle": "create:item/wrench"
+		"5": "create:block/item/wrench",
+		"particle": "create:block/item/wrench"
 	},
 	"elements": [
 		{

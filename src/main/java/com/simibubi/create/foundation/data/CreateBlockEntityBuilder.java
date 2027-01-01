@@ -86,7 +86,6 @@ public class CreateBlockEntityBuilder<T extends BlockEntity, P> extends BlockEnt
 		return this;
 	}
 
-	// Strategy F1: Keep Flywheel visual(...) builder overloads as no-ops for source compatibility
 	public CreateBlockEntityBuilder<T, P> visual(
 		NonNullSupplier<SimpleBlockEntityVisualizer.Factory<T>> visualFactory
 	) {

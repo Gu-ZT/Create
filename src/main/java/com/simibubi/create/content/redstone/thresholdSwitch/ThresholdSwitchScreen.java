@@ -12,6 +12,7 @@ import com.simibubi.create.foundation.gui.widget.ScrollInput;
 import net.createmod.catnip.platform.CatnipServices;
 import com.simibubi.create.foundation.gui.widget.SelectionScrollInput;
 import com.simibubi.create.foundation.utility.CreateLang;
+import com.simibubi.create.infrastructure.ponder.AllCreatePonderTags;
 
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.gui.AbstractSimiScreen;
@@ -130,7 +131,7 @@ public class ThresholdSwitchScreen extends AbstractSimiScreen {
 		int itemX = guiLeft + 13;
 		int itemY = guiTop + 80;
 		if (mouseX >= itemX && mouseX < itemX + 16 && mouseY >= itemY && mouseY < itemY + 16) {
-			// Ponder disabled in Milestone 1
+			ScreenOpener.open(new PonderTagScreen(AllCreatePonderTags.THRESHOLD_SWITCH_TARGETS));
 			return true;
 		}
 		return super.mouseClicked(event, isDoubleClick);

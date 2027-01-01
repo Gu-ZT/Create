@@ -77,7 +77,21 @@ public class DestinationInstruction extends TextScheduleInstruction {
 	@Override
 	@OnlyIn(Dist.CLIENT)
 	protected void modifyEditBox(EditBox box) {
-		// EditBox#setFilter removed in MC 26.4.1
+		box.setResponder(s -> {
+			if (StringUtils.countMatches(s, '*') <= 3)
+				return;
+			StringBuilder trimmed = new StringBuilder(s.length());
+			int stars = 0;
+			for (int i = 0; i < s.length(); i++) {
+				char c = s.charAt(i);
+				if (c == '*') {
+					if (++stars > 3)
+						continue;
+				}
+				trimmed.append(c);
+			}
+			box.setValue(trimmed.toString());
+		});
 	}
 
 	@Override

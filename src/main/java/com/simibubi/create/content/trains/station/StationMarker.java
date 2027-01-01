@@ -5,7 +5,9 @@ import java.util.Optional;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllMapDecorationTypes;
 import com.simibubi.create.content.trains.track.TrackTargetingBehaviour;
@@ -22,6 +24,12 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.saveddata.maps.MapDecoration;
 
 public class StationMarker {
+	public static final Codec<StationMarker> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+		BlockPos.CODEC.fieldOf("source").forGetter(StationMarker::getSource),
+		BlockPos.CODEC.fieldOf("target").forGetter(StationMarker::getTarget),
+		ComponentSerialization.CODEC.optionalFieldOf("name", CommonComponents.EMPTY).forGetter(StationMarker::getName)
+	).apply(instance, StationMarker::new));
+
 	private final BlockPos source;
 	private final BlockPos target;
 	private final Component name;

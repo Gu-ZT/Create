@@ -26,7 +26,7 @@ public class LecternControllerRenderer extends SafeBlockEntityRenderer<LecternCo
 
 		ItemStack stack = AllItems.LINKED_CONTROLLER.asStack();
 		ItemDisplayContext transformType = ItemDisplayContext.NONE;
-		CustomRenderedItemModel mainModel = null;
+		CustomRenderedItemModel mainModel = new CustomRenderedItemModel(LinkedControllerItemRenderer.BASE.get());
 		PartialItemModelRenderer renderer = PartialItemModelRenderer.of(stack, transformType, ms, collector, overlay);
 		boolean active = be.hasUser();
 		boolean renderDepression = be.isUsedBy(Minecraft.getInstance().player);

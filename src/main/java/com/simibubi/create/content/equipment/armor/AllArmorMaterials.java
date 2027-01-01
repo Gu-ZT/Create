@@ -26,6 +26,8 @@ public class AllArmorMaterials {
 		ResourceKey.create(EquipmentAssets.ROOT_ID, Create.asResource("copper"));
 	public static final ResourceKey<EquipmentAsset> CARDBOARD_ASSET =
 		ResourceKey.create(EquipmentAssets.ROOT_ID, Create.asResource("cardboard"));
+	public static final ResourceKey<EquipmentAsset> NETHERITE_DIVING_ASSET =
+		ResourceKey.create(EquipmentAssets.ROOT_ID, Create.asResource("netherite_diving"));
 
 	public static final ArmorMaterial COPPER = create(
 		"copper",
@@ -49,6 +51,18 @@ public class AllArmorMaterials {
 		0.0F,
 		AllItemTags.CARDBOARD_PLATES.tag,
 		CARDBOARD_ASSET
+	);
+
+	public static final ArmorMaterial NETHERITE_DIVING = create(
+		"netherite_diving",
+		37,
+		new int[] { 3, 6, 8, 3, 11 },
+		15,
+		SoundEvents.ARMOR_EQUIP_NETHERITE,
+		3.0F,
+		0.1F,
+		ItemTags.REPAIRS_NETHERITE_ARMOR,
+		NETHERITE_DIVING_ASSET
 	);
 
 	private static ArmorMaterial create(

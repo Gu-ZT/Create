@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.foundation.item.CustomRenderedArmorItem;
+import com.simibubi.create.foundation.item.LayeredArmorItem;
 
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -27,7 +28,7 @@ public abstract class HumanoidArmorLayerMixin<S extends HumanoidRenderState, M e
 		cancellable = true
 	)
 	private void create$onRenderArmorPiece(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, ItemStack stack, EquipmentSlot slot, int light, S state, CallbackInfo ci) {
-		if (stack.getItem() instanceof CustomRenderedArmorItem renderer) {
+		if (stack.getItem() instanceof CustomRenderedArmorItem renderer && !(renderer instanceof LayeredArmorItem)) {
 			renderer.renderArmorPiece((HumanoidArmorLayer<?, ?, ?>) (Object) this, poseStack, submitNodeCollector, state, slot, light, getArmorModel(state, slot), stack);
 			ci.cancel();
 		}

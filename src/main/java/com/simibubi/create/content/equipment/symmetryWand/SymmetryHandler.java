@@ -7,7 +7,7 @@ import com.simibubi.create.content.equipment.symmetryWand.mirror.SymmetryMirror;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
-import net.createmod.catnip.render.DefaultSuperRenderTypeBuffer;
+import net.createmod.catnip.render.SubmitNodeSuperRenderTypeBuffer;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Camera;
@@ -31,7 +31,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent;
 import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 
@@ -70,7 +70,7 @@ public class SymmetryHandler {
 	@EventBusSubscriber(Dist.CLIENT)
 	public static class ClientEvents {
 		@SubscribeEvent
-		public static void onRenderWorld(RenderLevelStageEvent.AfterTranslucentParticles event) {
+		public static void onRenderWorld(SubmitCustomGeometryEvent event) {
 			Minecraft mc = Minecraft.getInstance();
 			LocalPlayer player = mc.player;
 			if (player == null)
@@ -92,7 +92,7 @@ public class SymmetryHandler {
 				double speed = 1 / 16d;
 				float yShift = Mth.sin((float) (AnimationTickHolder.getRenderTime() * speed)) / 5f;
 
-				SuperRenderTypeBuffer buffer = DefaultSuperRenderTypeBuffer.getInstance();
+				SuperRenderTypeBuffer buffer = new SubmitNodeSuperRenderTypeBuffer(event.getSubmitNodeCollector());
 				Camera info = mc.gameRenderer.mainCamera();
 				Vec3 view = info.position();
 

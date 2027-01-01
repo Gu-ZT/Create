@@ -2,6 +2,7 @@ package com.simibubi.create.foundation.events;
 
 import java.util.function.Supplier;
 
+import com.google.common.reflect.TypeToken;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.AllMapDecorationTypes;
@@ -24,14 +25,17 @@ import com.simibubi.create.content.equipment.armor.NetheriteBacktankFirstPersonR
 import com.simibubi.create.content.equipment.armor.NetheriteDivingHandler;
 import com.simibubi.create.content.equipment.armor.RemainingAirOverlay;
 import com.simibubi.create.content.equipment.blueprint.BlueprintOverlayRenderer;
+import com.simibubi.create.content.equipment.clipboard.ClipboardTypeProperty;
 import com.simibubi.create.content.equipment.clipboard.ClipboardValueSettingsHandler;
 import com.simibubi.create.content.equipment.extendoGrip.ExtendoGripRenderHandler;
 import com.simibubi.create.content.equipment.goggles.GoggleOverlayRenderer;
 import com.simibubi.create.content.equipment.hats.CreateHatArmorLayer;
+import com.simibubi.create.content.equipment.hats.EntityHats;
 import com.simibubi.create.content.equipment.potatoCannon.PotatoCannonItemRenderer;
 import com.simibubi.create.content.equipment.toolbox.ToolboxHandlerClient;
 import com.simibubi.create.content.equipment.zapper.ZapperItem;
 import com.simibubi.create.content.equipment.zapper.terrainzapper.WorldshaperRenderHandler;
+import com.simibubi.create.content.legacy.ChromaticCompoundColor;
 import com.simibubi.create.content.kinetics.KineticDebugger;
 import com.simibubi.create.content.kinetics.belt.item.BeltConnectorHandler;
 import com.simibubi.create.content.kinetics.chainConveyor.ChainConveyorConnectionHandler;
@@ -75,18 +79,23 @@ import com.simibubi.create.foundation.utility.TickBasedCache;
 import com.simibubi.create.infrastructure.command.AllCommands;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 
+import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.config.ui.BaseConfigScreen;
 import net.createmod.catnip.levelWrappers.WrappedClientLevel;
 import net.createmod.catnip.platform.CatnipServices;
-import net.createmod.catnip.render.DefaultSuperRenderTypeBuffer;
+import net.createmod.catnip.render.SubmitNodeSuperRenderTypeBuffer;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -109,11 +118,12 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
+import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -235,10 +245,10 @@ public class ClientEvents {
 	}
 
 	@SubscribeEvent
-	public static void onRenderWorld(RenderLevelStageEvent.AfterTranslucentParticles event) {
+	public static void onRenderWorld(SubmitCustomGeometryEvent event) {
 		PoseStack ms = event.getPoseStack();
 		ms.pushPose();
-		SuperRenderTypeBuffer buffer = DefaultSuperRenderTypeBuffer.getInstance();
+		SuperRenderTypeBuffer buffer = new SubmitNodeSuperRenderTypeBuffer(event.getSubmitNodeCollector());
 		Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera()
 			.position();
 
@@ -387,10 +397,30 @@ public class ClientEvents {
 	}
 
 	@SubscribeEvent
+	public static void onRegisterRenderStateModifiers(RegisterRenderStateModifiersEvent event) {
+		event.registerEntityModifier(
+			new TypeToken<LivingEntityRenderer<LivingEntity, LivingEntityRenderState, ?>>() {},
+			(entity, state) -> {
+				PartialModel hat = EntityHats.getHatFor(entity);
+				if (hat != null) {
+					state.setRenderData(CreateHatArmorLayer.HAT_KEY, hat);
+					state.setRenderData(CreateHatArmorLayer.HAT_INFO_KEY, TrainHatInfoReloadListener.getHatInfoFor(entity));
+				}
+			}
+		);
+	}
+
+	@SubscribeEvent
 	public static void onRegisterMapDecorationRenderers(RegisterEvent event) {
 		event.register(NeoForgeClientRegistries.Keys.MAP_DECORATION_RENDERER, helper -> {
 			helper.register(AllMapDecorationTypes.STATION_MAP_DECORATION.unwrapKey().orElseThrow().identifier(),
 				new StationMapDecorationRenderer());
+		});
+		event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, helper -> {
+			helper.register(Create.asResource("chromatic_compound"), ChromaticCompoundColor.MAP_CODEC);
+		});
+		event.register(ClientRegistries.SELECT_ITEM_MODEL_PROPERTY_TYPE, helper -> {
+			helper.register(Create.asResource("clipboard_type"), ClipboardTypeProperty.TYPE);
 		});
 	}
 

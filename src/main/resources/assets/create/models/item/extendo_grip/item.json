@@ -1,8 +1,8 @@
 {
 	"credit": "Made with Blockbench",
 	"textures": {
-		"3": "create:item/extendo_grip_pole",
-		"4": "create:item/extendo_grip",
+		"3": "create:block/item/extendo_grip_pole",
+		"4": "create:block/item/extendo_grip",
 		"particle": "#4"
 	},
 	"elements": [

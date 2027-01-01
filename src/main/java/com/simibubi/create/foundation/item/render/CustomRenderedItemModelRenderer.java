@@ -19,10 +19,22 @@ public abstract class CustomRenderedItemModelRenderer {
 		int light,
 		int overlay
 	) {
+		renderByItem(stack, null, transformType, ms, collector, light, overlay);
+	}
+
+	public void renderByItem(
+		ItemStack stack,
+		CustomRenderedItemModel model,
+		ItemDisplayContext transformType,
+		PoseStack ms,
+		SubmitNodeCollector collector,
+		int light,
+		int overlay
+	) {
 		PartialItemModelRenderer renderer = PartialItemModelRenderer.of(stack, transformType, ms, collector, overlay);
 		ms.pushPose();
 		ms.translate(0.5F, 0.5F, 0.5F);
-		render(stack, null, renderer, transformType, ms, collector, light, overlay);
+		render(stack, model, renderer, transformType, ms, collector, light, overlay);
 		ms.popPose();
 	}
 

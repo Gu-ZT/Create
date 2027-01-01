@@ -2,9 +2,9 @@
 	"credit": "Made with Blockbench",
 	"parent": "block/block",
 	"textures": {
-		"redstone_antenna": "create:item/linked_controller_antenna",
-		"particle": "create:item/linked_controller",
-		"redstone_bridge": "create:item/linked_controller"
+		"redstone_antenna": "create:block/item/linked_controller_antenna",
+		"particle": "create:block/item/linked_controller",
+		"redstone_bridge": "create:block/item/linked_controller"
 	},
 	"elements": [
 		{

@@ -12,10 +12,14 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.google.common.collect.Maps;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import com.simibubi.create.content.trains.station.StationBlockEntity;
 import com.simibubi.create.content.trains.station.StationMapData;
 import com.simibubi.create.content.trains.station.StationMarker;
@@ -48,7 +52,55 @@ public class MapItemSavedDataMixin implements StationMapData {
 	private int trackedDecorationCount;
 
 	@Unique
+	private static final String STATION_MARKERS_KEY = "create:stations";
+
+	@Unique
 	private final Map<String, StationMarker> create$stationMarkers = Maps.newHashMap();
+
+	@ModifyArg(
+		method = "type(Lnet/minecraft/world/level/saveddata/maps/MapId;)Lnet/minecraft/world/level/saveddata/SavedDataType;",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/world/level/saveddata/SavedDataType;<init>(Lnet/minecraft/resources/Identifier;Ljava/util/function/Supplier;Lcom/mojang/serialization/Codec;Lnet/minecraft/util/datafix/DataFixTypes;)V"
+		),
+		index = 2
+	)
+	private static Codec<MapItemSavedData> create$wrapMapCodec(Codec<MapItemSavedData> original) {
+		Codec<List<StationMarker>> markersCodec = StationMarker.CODEC.listOf();
+		return new Codec<>() {
+			@Override
+			public <T> DataResult<Pair<MapItemSavedData, T>> decode(DynamicOps<T> ops, T input) {
+				DataResult<Pair<MapItemSavedData, T>> decoded = original.decode(ops, input);
+				return decoded.map(pair -> {
+					MapItemSavedData data = pair.getFirst();
+					ops.getMap(input).result().ifPresent(map -> {
+						T stationsTag = map.get(STATION_MARKERS_KEY);
+						if (stationsTag != null) {
+							markersCodec.parse(ops, stationsTag).result().ifPresent(markers -> {
+								StationMapData stationMapData = (StationMapData) data;
+								for (StationMarker marker : markers) {
+									stationMapData.addStationMarker(marker);
+								}
+							});
+						}
+					});
+					return pair;
+				});
+			}
+
+			@Override
+			public <T> DataResult<T> encode(MapItemSavedData input, DynamicOps<T> ops, T prefix) {
+				DataResult<T> encoded = original.encode(input, ops, prefix);
+				Map<String, StationMarker> markers = ((MapItemSavedDataMixin) (Object) input).create$stationMarkers;
+				if (markers.isEmpty())
+					return encoded;
+				return encoded.flatMap(encodedVal -> {
+					DataResult<T> markersEncoded = markersCodec.encodeStart(ops, new ArrayList<>(markers.values()));
+					return markersEncoded.flatMap(markersTag -> ops.mergeToMap(encodedVal, ops.createString(STATION_MARKERS_KEY), markersTag));
+				});
+			}
+		};
+	}
 
 	@Override
 	public void addStationMarker(StationMarker marker) {

@@ -14,6 +14,11 @@
     },
     {
       "type": "single",
+      "resource": "create:item/goggles_model",
+      "sprite": "create:block/goggles_model"
+    },
+    {
+      "type": "single",
       "resource": "create:entity/blueprint_large"
     },
     {
@@ -67,6 +72,61 @@
     {
       "type": "single",
       "resource": "create:fluid/tea_still"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/wrench",
+      "sprite": "create:block/item/wrench"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/extendo_grip",
+      "sprite": "create:block/item/extendo_grip"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/extendo_grip_pole",
+      "sprite": "create:block/item/extendo_grip_pole"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/potato_cannon",
+      "sprite": "create:block/item/potato_cannon"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/linked_controller",
+      "sprite": "create:block/item/linked_controller"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/linked_controller_powered",
+      "sprite": "create:block/item/linked_controller_powered"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/linked_controller_antenna",
+      "sprite": "create:block/item/linked_controller_antenna"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/linked_controller_antenna_powered",
+      "sprite": "create:block/item/linked_controller_antenna_powered"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/cardboard_sword_in_hand",
+      "sprite": "create:block/item/cardboard_sword_in_hand"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/sand_paper",
+      "sprite": "create:block/item/sand_paper"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/red_sand_paper",
+      "sprite": "create:block/item/red_sand_paper"
     }
   ]
 }
