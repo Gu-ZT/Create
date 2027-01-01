@@ -21,6 +21,7 @@ import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.logistics.AddressEditBox;
 import com.simibubi.create.content.logistics.BigItemStack;
 import com.simibubi.create.content.logistics.box.PackageStyles;
+import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.content.trains.station.NoShadowFontWrapper;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 import com.simibubi.create.foundation.gui.AllIcons;
@@ -41,7 +42,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -221,7 +221,7 @@ public class FactoryPanelScreen extends AbstractSimiScreen {
 				craftingActive = !craftingActive;
 				init();
 				if (craftingActive) {
-					outputConfig.count = Math.max(1, availableCraftingRecipe.assemble(CraftingInput.EMPTY)
+					outputConfig.count = Math.max(1, BasinRecipe.getRecipeResult(availableCraftingRecipe)
 						.getCount());
 				}
 			});
@@ -688,8 +688,10 @@ public class FactoryPanelScreen extends AbstractSimiScreen {
 			.recipeMap()
 			.byType(RecipeType.CRAFTING)
 			.parallelStream()
-			.filter(r -> output.getItem() == r.value().assemble(CraftingInput.EMPTY)
-				.getItem())
+			.filter(r -> {
+				ItemStack result = BasinRecipe.getRecipeResult(r.value());
+				return !result.isEmpty() && output.getItem() == result.getItem();
+			})
 			.filter(r -> {
 				if (AllRecipeTypes.shouldIgnoreInAutomation(r))
 					return false;

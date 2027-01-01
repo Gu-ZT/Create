@@ -22,10 +22,14 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.item.crafting.TransmuteRecipe;
 import net.minecraft.world.level.Level;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -51,8 +55,19 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 	public static ItemStack getRecipeResult(Recipe<?> recipe) {
 		if (recipe instanceof ProcessingRecipe<?, ?> pr)
 			return pr.getResultItem();
-		if (recipe instanceof CraftingRecipe cr)
-			return cr.assemble(CraftingInput.EMPTY);
+		if (recipe instanceof ShapedRecipe shaped)
+			return shaped.assemble(CraftingInput.EMPTY);
+		if (recipe instanceof ShapelessRecipe shapeless)
+			return shapeless.assemble(CraftingInput.EMPTY);
+		if (recipe instanceof TransmuteRecipe || recipe instanceof CustomRecipe)
+			return ItemStack.EMPTY;
+		if (recipe instanceof CraftingRecipe cr) {
+			try {
+				return cr.assemble(CraftingInput.EMPTY);
+			} catch (RuntimeException ignored) {
+				return ItemStack.EMPTY;
+			}
+		}
 		return ItemStack.EMPTY;
 	}
 
@@ -61,7 +76,11 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 		if (filter == null)
 			return false;
 
-		boolean filterTest = filter.test(getRecipeResult(recipe));
+		ItemStack recipeResult = getRecipeResult(recipe);
+		if (!(recipe instanceof BasinRecipe) && recipeResult.isEmpty())
+			return false;
+
+		boolean filterTest = filter.test(recipeResult);
 		if (recipe instanceof BasinRecipe basinRecipe) {
 			if (basinRecipe.getRollableResults()
 				.isEmpty()
