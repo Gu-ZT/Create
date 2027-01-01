@@ -102,7 +102,7 @@ public abstract class GhostItemMenu<T> extends MenuBase<T> implements IClearable
 					if (!stackToInsert.isEmpty()) {
 						ItemStack copy = stackToInsert.copy();
 						copy.setCount(1);
-						try (Transaction tx = Transaction.openRoot()) {
+						try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 							ghostInventory.insert(i, ItemResource.of(copy), 1, tx);
 							tx.commit();
 						}
@@ -115,7 +115,7 @@ public abstract class GhostItemMenu<T> extends MenuBase<T> implements IClearable
 			int ghostSlot = index - 36;
 			ItemResource res = ghostInventory.getResource(ghostSlot);
 			if (!res.isEmpty()) {
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					ghostInventory.extract(ghostSlot, res, 1, tx);
 					tx.commit();
 				}

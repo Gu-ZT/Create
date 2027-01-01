@@ -59,7 +59,7 @@ public class SimpleMountedStorage extends WrapperMountedItemStorage<ItemStacksRe
 					}
 					return;
 				}
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					for (int i = 0; i < handler.size(); i++) {
 						ItemResource existing = handler.getResource(i);
 						int existingAmt = handler.getAmountAsInt(i);

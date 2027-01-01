@@ -90,7 +90,7 @@ public class ProcessingInventory extends ItemStacksResourceHandler {
 	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
 		if (stack.isEmpty())
 			return ItemStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
 			if (!simulate)
 				tx.commit();

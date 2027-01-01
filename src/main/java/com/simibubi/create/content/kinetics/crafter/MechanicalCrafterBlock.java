@@ -163,7 +163,7 @@ public class MechanicalCrafterBlock extends HorizontalKineticBlock
 				ResourceHandler<ItemResource> capability = level.getCapability(Capabilities.Item.BLOCK, crafter.getBlockPos(), null);
 				if (capability == null)
 					return InteractionResult.TRY_WITH_EMPTY_HAND;
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					int inserted = ResourceHandlerUtil.insertStacking(capability, ItemResource.of(stack), stack.getCount(), tx);
 					if (inserted > 0) {
 						tx.commit();

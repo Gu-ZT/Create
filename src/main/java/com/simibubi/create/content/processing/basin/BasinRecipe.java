@@ -128,7 +128,7 @@ public class BasinRecipe extends StandardProcessingRecipe<RecipeInput> {
 			int[] extractedItemsFromSlot = new int[availableItems.size()];
 			boolean fluidsAffected = false;
 
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				Ingredients:
 				for (Ingredient ingredient : ingredients) {
 					for (int slot = 0; slot < availableItems.size(); slot++) {

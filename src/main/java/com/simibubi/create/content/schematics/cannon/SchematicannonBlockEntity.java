@@ -542,7 +542,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 					if (res.isEmpty())
 						continue;
 					ItemStack extractItem;
-					try (Transaction tx = Transaction.openRoot()) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						int extracted = cap.extract(slot, res, 1, tx);
 						extractItem = extracted > 0 ? res.toStack(extracted) : ItemStack.EMPTY;
 					}
@@ -552,7 +552,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 						continue;
 
 					if (!simulate) {
-						try (Transaction tx = Transaction.openRoot()) {
+						try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 							int extracted = cap.extract(slot, res, 1, tx);
 							if (extracted > 0) {
 								ItemStack stack = res.toStack(extracted);
@@ -610,7 +610,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 		if (maxAmount <= 0)
 			return 0;
 		int extractedTotal = 0;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (int slot = 0; slot < handler.size() && extractedTotal < maxAmount; slot++) {
 				ItemResource res = handler.getResource(slot);
 				if (res.isEmpty())
@@ -920,7 +920,7 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 				int amount = cap.getAmountAsInt(slot);
 				if (res.isEmpty() || amount <= 0)
 					continue;
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					if (cap.extract(slot, res, 1, tx) <= 0)
 						continue;
 				}

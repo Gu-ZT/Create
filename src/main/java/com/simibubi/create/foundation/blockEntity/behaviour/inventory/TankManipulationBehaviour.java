@@ -46,7 +46,7 @@ public class TankManipulationBehaviour
 			FluidStack fluidInTank = res.toStack(amount);
 			if (!filterTest.test(fluidInTank))
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int drained = inventory.extract(i, res, amount, tx);
 				if (!shouldSimulate)
 					tx.commit();

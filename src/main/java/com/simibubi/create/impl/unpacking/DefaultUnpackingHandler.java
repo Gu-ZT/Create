@@ -32,7 +32,7 @@ public enum DefaultUnpackingHandler implements UnpackingHandler {
 		if (targetInv == null)
 			return false;
 
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (ItemStack itemStack : items) {
 				if (itemStack.isEmpty())
 					continue;

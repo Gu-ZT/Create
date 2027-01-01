@@ -47,7 +47,7 @@ public abstract class FlowSource {
 			FluidStack contained = resource.toStack(amount);
 			if (!extractionPredicate.test(contained))
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int extracted = tank.extract(i, resource, 1, tx);
 				if (extracted > 0)
 					return resource.toStack(extracted);

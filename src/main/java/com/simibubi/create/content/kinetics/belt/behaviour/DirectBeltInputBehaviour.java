@@ -75,7 +75,7 @@ public class DirectBeltInputBehaviour extends BlockEntityBehaviour {
 		ResourceHandler<ItemResource> lazy = blockEntity.getLevel().getCapability(Capabilities.Item.BLOCK, blockEntity.getBlockPos(), side);
 		if (lazy == null || inserted.stack.isEmpty())
 			return inserted.stack;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int insertedCount = ResourceHandlerUtil.insertStacking(lazy, ItemResource.of(inserted.stack), inserted.stack.getCount(), tx);
 			if (!simulate)
 				tx.commit();

@@ -198,7 +198,7 @@ public class GlobalStation extends SingleBlockEntityEdgePoint {
 
 					ItemResource resource = ItemResource.of(stack);
 					boolean moved = false;
-					try (Transaction tx = Transaction.openRoot()) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						int inserted = ResourceHandlerUtil.insertStacking(carriageInventory, resource, stack.getCount(), tx);
 						if (inserted == stack.getCount()) {
 							int extracted = postboxInventory.extract(slot, resource, stack.getCount(), tx);
@@ -246,7 +246,7 @@ public class GlobalStation extends SingleBlockEntityEdgePoint {
 
 					ItemResource resource = ItemResource.of(stack);
 					boolean moved = false;
-					try (Transaction tx = Transaction.openRoot()) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						int inserted = ResourceHandlerUtil.insertStacking(postboxInventory, resource, stack.getCount(), tx);
 						if (inserted == stack.getCount()) {
 							int extracted = carriageInventory.extract(slot, resource, stack.getCount(), tx);

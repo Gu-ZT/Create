@@ -180,7 +180,7 @@ public class StockTickerInteractionHandler {
 			if (simulate)
 				continue;
 
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				for (ItemStack s : toTransfer) {
 					if (!s.isEmpty())
 						ResourceHandlerUtil.insertStacking(tickerBE.receivedPayments, ItemResource.of(s), s.getCount(), tx);

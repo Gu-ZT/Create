@@ -77,7 +77,7 @@ public class DrillBlockEntity extends BlockBreakingKineticBlockEntity {
 		else if (blockEntityBelow instanceof HopperBlockEntity hbe) {
 			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, hbe.getBlockPos(), null);
 			if (handler != null) {
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					for (ItemStack stack : Block.getDrops(stateToBreak, sl, breakingPos, null, null, ItemStack.EMPTY)) {
 						if (!stack.isEmpty())
 							ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), tx);

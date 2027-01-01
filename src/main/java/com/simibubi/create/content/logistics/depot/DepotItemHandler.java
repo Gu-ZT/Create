@@ -151,7 +151,7 @@ public class DepotItemHandler implements ResourceHandler<ItemResource> {
 			ItemResource res = behaviour.processingOutputBuffer.getResource(slot - 1);
 			if (res.isEmpty())
 				return ItemStack.EMPTY;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int extracted = behaviour.processingOutputBuffer.extract(slot - 1, res, amount, tx);
 				if (!simulate && extracted > 0)
 					tx.commit();

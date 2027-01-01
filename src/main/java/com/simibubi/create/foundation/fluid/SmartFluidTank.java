@@ -83,7 +83,7 @@ public class SmartFluidTank extends FluidStacksResourceHandler {
 	public int fill(FluidStack resource, boolean simulate) {
 		if (resource.isEmpty())
 			return 0;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int filled = insert(0, FluidResource.of(resource), resource.getAmount(), tx);
 			if (!simulate)
 				tx.commit();
@@ -95,7 +95,7 @@ public class SmartFluidTank extends FluidStacksResourceHandler {
 		FluidResource res = getResource(0);
 		if (res.isEmpty() || maxDrain <= 0)
 			return FluidStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int drained = extract(0, res, maxDrain, tx);
 			if (!simulate)
 				tx.commit();

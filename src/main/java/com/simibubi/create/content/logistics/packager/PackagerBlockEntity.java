@@ -439,7 +439,7 @@ public class PackagerBlockEntity extends SmartBlockEntity implements Clearable {
 						continue;
 					int initialCount = requestQueue ? Math.min(64, nextRequest.getCount()) : 64;
 					ItemStack extracted;
-					try (Transaction simTx = Transaction.openRoot()) {
+					try (Transaction simTx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						int simAmount = targetInv.extract(slot, res, initialCount, simTx);
 						if (simAmount <= 0)
 							continue;
@@ -455,7 +455,7 @@ public class PackagerBlockEntity extends SmartBlockEntity implements Clearable {
 
 					anyItemPresent = true;
 					int transferred = 0;
-					try (Transaction tx = Transaction.openRoot()) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						int canInsert;
 						try (Transaction nested = Transaction.open(tx)) {
 							canInsert = ResourceHandlerUtil.insertStacking(extractedItems, res, extracted.getCount(), nested);

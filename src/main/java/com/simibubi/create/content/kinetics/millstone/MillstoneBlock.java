@@ -111,7 +111,7 @@ public class MillstoneBlock extends KineticBlock implements IBE<MillstoneBlockEn
 		if (stack.isEmpty())
 			return;
 		int inserted;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			inserted = capability.insert(0, ItemResource.of(stack), stack.getCount(), tx);
 			tx.commit();
 		}

@@ -99,7 +99,7 @@ public class PackageItem extends Item {
 
 	public static ItemStack containing(List<ItemStack> stacks) {
 		ItemStacksResourceHandler newInv = new ItemStacksResourceHandler(SLOTS);
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (ItemStack s : stacks) {
 				if (!s.isEmpty())
 					ResourceHandlerUtil.insertStacking(newInv, ItemResource.of(s), s.getCount(), tx);

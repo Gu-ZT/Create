@@ -38,7 +38,7 @@ public class ItemCountDisplaySource extends NumericSingleLineDisplaySource {
 			ItemStack stack = res.toStack(amount);
 			if (!filteringBehaviour.test(stack))
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				collected += handler.extract(i, res, amount, tx);
 			}
 		}

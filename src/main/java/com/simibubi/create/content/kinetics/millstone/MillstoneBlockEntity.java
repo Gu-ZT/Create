@@ -176,7 +176,7 @@ public class MillstoneBlockEntity extends KineticBlockEntity implements Clearabl
 		else
 			inputInv.set(0, ItemResource.of(stackInSlot), stackInSlot.getCount());
 
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (ItemStack stack : lastRecipe.rollResults(level.getRandom())) {
 				if (!stack.isEmpty())
 					ResourceHandlerUtil.insertStacking(outputInv, ItemResource.of(stack), stack.getCount(), tx);

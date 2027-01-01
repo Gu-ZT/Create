@@ -55,7 +55,7 @@ public class BeltCrusherInteractionHandler {
 			ItemStack toInsert = currentItem.stack.copy();
 
 			ItemStack remainder;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = ResourceHandlerUtil.insertStacking(crusherBE.inventory, ItemResource.of(toInsert), toInsert.getCount(), tx);
 				tx.commit();
 				remainder = inserted >= toInsert.getCount() ? ItemStack.EMPTY : toInsert.copyWithCount(toInsert.getCount() - inserted);

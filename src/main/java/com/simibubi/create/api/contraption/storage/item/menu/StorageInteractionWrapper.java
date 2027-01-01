@@ -79,7 +79,7 @@ public class StorageInteractionWrapper implements Container {
 			mis.setStackInSlot(slot, stack);
 			return;
 		}
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			ItemResource existing = inv.getResource(slot);
 			int existingAmount = inv.getAmountAsInt(slot);
 			if (!existing.isEmpty() && existingAmount > 0) {

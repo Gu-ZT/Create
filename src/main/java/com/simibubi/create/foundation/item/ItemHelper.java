@@ -50,7 +50,7 @@ public class ItemHelper {
 	public static ItemStack insertItem(ResourceHandler<ItemResource> inv, ItemStack stack, boolean simulate) {
 		if (inv == null || stack.isEmpty())
 			return stack;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int inserted = inv.insert(ItemResource.of(stack), stack.getCount(), tx);
 			if (!simulate)
 				tx.commit();
@@ -209,7 +209,7 @@ public class ItemHelper {
 			ItemStack extracting = ItemStack.EMPTY;
 			boolean potentialOtherMatch = false;
 
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				for (int slot = 0; slot < inv.size(); slot++) {
 					ItemResource res = inv.getResource(slot);
 					int avail = inv.getAmountAsInt(slot);
@@ -269,7 +269,7 @@ public class ItemHelper {
 		ItemStack extracting = ItemStack.EMPTY;
 		int maxExtractionCount = Item.ABSOLUTE_MAX_STACK_SIZE;
 
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (int slot = 0; slot < inv.size(); slot++) {
 				ItemResource res = inv.getResource(slot);
 				int avail = inv.getAmountAsInt(slot);

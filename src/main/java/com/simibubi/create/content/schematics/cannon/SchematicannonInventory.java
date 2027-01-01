@@ -70,7 +70,7 @@ public class SchematicannonInventory extends ItemStacksResourceHandler {
 		ItemResource res = getResource(slot);
 		if (res.isEmpty() || amount <= 0)
 			return ItemStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int extracted = extract(slot, res, amount, tx);
 			if (!simulate)
 				tx.commit();

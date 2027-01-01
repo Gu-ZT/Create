@@ -82,7 +82,7 @@ public class SawMovementBehaviour extends BlockBreakingMovementBehaviour {
 		ItemStack remainder = stack;
 		ResourceHandler<ItemResource> allItems = context.contraption.getStorage().getAllItems();
 		if (allItems != null && !stack.isEmpty()) {
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = allItems.insert(ItemResource.of(stack), stack.getCount(), tx);
 				tx.commit();
 				remainder = inserted >= stack.getCount()

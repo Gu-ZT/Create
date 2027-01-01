@@ -390,7 +390,7 @@ public class RepackagerScenes {
 						.getCapability(Capabilities.Item.BLOCK, be.getBlockPos(), null);
 					if (handler == null || stack.isEmpty())
 						return;
-					try (Transaction tx = Transaction.openRoot()) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), tx);
 						tx.commit();
 					}

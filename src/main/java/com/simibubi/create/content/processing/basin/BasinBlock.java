@@ -102,7 +102,7 @@ public class BasinBlock extends Block implements IBE<BasinBlockEntity>, IWrencha
 				if (stack.getItem().equals(Items.SPONGE)) {
 					ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, pos, null);
 					if (fluidHandler != null) {
-						try (Transaction tx = Transaction.openRoot()) {
+						try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 							ResourceStack<FluidResource> drained = ResourceHandlerUtil.extractFirst(fluidHandler, r -> true, Integer.MAX_VALUE, tx);
 							if (!drained.isEmpty()) {
 								tx.commit();
@@ -118,7 +118,7 @@ public class BasinBlock extends Block implements IBE<BasinBlockEntity>, IWrencha
 			if (inv == null)
 				inv = new ItemStacksResourceHandler(1);
 			boolean success = false;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				for (int slot = 0; slot < inv.size(); slot++) {
 					ItemResource res = inv.getResource(slot);
 					int amount = inv.getAmountAsInt(slot);
@@ -156,7 +156,7 @@ public class BasinBlock extends Block implements IBE<BasinBlockEntity>, IWrencha
 			ItemStack itemStack = itemEntity.getItem();
 			if (itemStack.isEmpty())
 				return;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = be.inputInventory.insert(ItemResource.of(itemStack), itemStack.getCount(), tx);
 				if (inserted > 0) {
 					tx.commit();

@@ -120,7 +120,7 @@ public class FluidHelper {
 		if (capability == null || fluidStack.isEmpty())
 			return false;
 		FluidResource res = FluidResource.of(fluidStack);
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			if (fluidStack.getAmount() != capability.insert(res, fluidStack.getAmount(), tx))
 				return false;
 			if (worldIn.isClientSide())
@@ -173,7 +173,7 @@ public class FluidHelper {
 				heldItem = heldItem.copy();
 			ItemStack out = GenericItemFilling.fillItem(world, requiredAmountForItem, heldItem, fluid.copy());
 
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				capability.extract(res, requiredAmountForItem, tx);
 				tx.commit();
 			}
@@ -238,7 +238,7 @@ public class FluidHelper {
 				if (((tankEmpty || itemCap <= 0) && canMoveToTank) || (undecided && preferred == FluidExchange.ITEM_TO_TANK && canMoveToTank)) {
 					int toMove = Math.min(Math.min(maxTransferAmountPerTank, tankCap), itemAmount);
 					if (toMove > 0) {
-						try (Transaction tx = Transaction.openRoot()) {
+						try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 							int extracted = fluidItem.extract(slot, itemRes, toMove, tx);
 							int inserted = extracted > 0 ? fluidTank.insert(tankSlot, itemRes, extracted, tx) : 0;
 							if (inserted > 0) {
@@ -258,7 +258,7 @@ public class FluidHelper {
 				if (((itemEmpty || tankCap <= 0) && canMoveToItem) || (undecided && preferred == FluidExchange.TANK_TO_ITEM && canMoveToItem)) {
 					int toMove = Math.min(Math.min(maxTransferAmountPerTank, itemCap), tankAmount);
 					if (toMove > 0) {
-						try (Transaction tx = Transaction.openRoot()) {
+						try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 							int extracted = fluidTank.extract(tankSlot, tankRes, toMove, tx);
 							int inserted = extracted > 0 ? fluidItem.insert(slot, tankRes, extracted, tx) : 0;
 							if (inserted > 0) {

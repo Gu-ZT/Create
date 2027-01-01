@@ -45,7 +45,7 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 
 		ItemResource boxRes = ItemResource.of(box);
 		if (!boxRes.isEmpty()) {
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				for (int slot = 0; slot < targetInv.size(); slot++) {
 					int inserted = targetInv.insert(slot, boxRes, box.getCount(), tx);
 					if (inserted < box.getCount())
@@ -108,7 +108,7 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 			if (res.isEmpty() || !(res.getItem() instanceof PackageItem))
 				continue;
 			ItemStack extracted;
-			try (Transaction simTx = Transaction.openRoot()) {
+			try (Transaction simTx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int amt = targetInv.extract(slot, res, 1, simTx);
 				if (amt <= 0)
 					continue;
@@ -116,7 +116,7 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 			}
 
 			if (!repackageHelper.isFragmented(extracted)) {
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					if (targetInv.extract(slot, res, 1, tx) > 0)
 						tx.commit();
 				}
@@ -142,7 +142,7 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 			if (res.isEmpty() || !(res.getItem() instanceof PackageItem))
 				continue;
 			ItemStack extracted;
-			try (Transaction simTx = Transaction.openRoot()) {
+			try (Transaction simTx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int amt = targetInv.extract(slot, res, 1, simTx);
 				if (amt <= 0)
 					continue;
@@ -150,7 +150,7 @@ public class RepackagerBlockEntity extends PackagerBlockEntity {
 			}
 			if (PackageItem.getOrderId(extracted) != completedOrderId)
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				if (targetInv.extract(slot, res, 1, tx) > 0)
 					tx.commit();
 			}

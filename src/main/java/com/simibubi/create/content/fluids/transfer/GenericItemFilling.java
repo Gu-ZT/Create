@@ -76,7 +76,7 @@ public class GenericItemFilling {
 
 		if (availableFluid.isEmpty())
 			return -1;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int filled = capability.insert(FluidResource.of(availableFluid), availableFluid.getAmount(), tx);
 			return filled == 0 ? -1 : filled;
 		}
@@ -122,7 +122,7 @@ public class GenericItemFilling {
 		if (capability == null)
 			return ItemStack.EMPTY;
 		if (!toFill.isEmpty()) {
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				capability.insert(FluidResource.of(toFill), toFill.getAmount(), tx);
 				tx.commit();
 			}

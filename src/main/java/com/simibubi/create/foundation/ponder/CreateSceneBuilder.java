@@ -407,7 +407,7 @@ public class CreateSceneBuilder extends PonderSceneBuilder {
 			.getCapability(Capabilities.Fluid.BLOCK, be.getBlockPos(), null);
 		if (handler == null)
 			return;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			handler.insert(FluidResource.of(stack), stack.getAmount(), tx);
 			tx.commit();
 		}
@@ -420,7 +420,7 @@ public class CreateSceneBuilder extends PonderSceneBuilder {
 			.getCapability(Capabilities.Fluid.BLOCK, be.getBlockPos(), null);
 		if (handler == null)
 			return;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			ResourceHandlerUtil.extractFirst(handler, r -> true, amount, tx);
 			tx.commit();
 		}

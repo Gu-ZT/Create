@@ -111,7 +111,7 @@ public class FunnelMovementBehaviour implements MovementBehaviour {
 			if (!filter.test(context.world, toInsert))
 				continue;
 			ItemStack remainder;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = ResourceHandlerUtil.insertStacking(
 					context.contraption.getStorage().getAllItems(), ItemResource.of(toInsert), toInsert.getCount(), tx);
 				if (inserted > 0)

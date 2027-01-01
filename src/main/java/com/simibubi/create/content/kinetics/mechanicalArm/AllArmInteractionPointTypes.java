@@ -590,7 +590,7 @@ public class AllArmInteractionPointTypes {
 			ItemResource res = handler.getResource(slot);
 			if (res.isEmpty())
 				return ItemStack.EMPTY;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int extracted = handler.extract(slot, res, amount, tx);
 				if (!simulate)
 					tx.commit();

@@ -69,7 +69,7 @@ public class GenericItemEmptying {
 			FluidResource resource = capability.getResource(i);
 			if (resource.isEmpty() || capability.getAmountAsInt(i) <= 0)
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int drained = capability.extract(i, resource, 1000, tx);
 				if (drained > 0) {
 					resultingFluid = resource.toStack(drained);

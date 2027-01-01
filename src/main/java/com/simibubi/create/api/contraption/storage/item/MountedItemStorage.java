@@ -71,7 +71,7 @@ public abstract class MountedItemStorage implements ResourceHandler<ItemResource
 	}
 
 	public void setStackInSlot(int slot, ItemStack stack) {
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			ItemResource existing = getResource(slot);
 			int existingAmount = getAmountAsInt(slot);
 			if (!existing.isEmpty() && existingAmount > 0) {
@@ -95,7 +95,7 @@ public abstract class MountedItemStorage implements ResourceHandler<ItemResource
 	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
 		if (stack.isEmpty())
 			return stack;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
 			if (!simulate)
 				tx.commit();
@@ -111,7 +111,7 @@ public abstract class MountedItemStorage implements ResourceHandler<ItemResource
 		ItemResource res = getResource(slot);
 		if (res.isEmpty())
 			return ItemStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int extracted = extract(slot, res, amount, tx);
 			if (!simulate)
 				tx.commit();

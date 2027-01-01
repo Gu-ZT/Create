@@ -1156,7 +1156,7 @@ public class Train {
 				if (burnTime <= 0)
 					continue;
 
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					int extracted = fuelItems.extract(slot, resource, 1, tx);
 					if (extracted <= 0)
 						continue;

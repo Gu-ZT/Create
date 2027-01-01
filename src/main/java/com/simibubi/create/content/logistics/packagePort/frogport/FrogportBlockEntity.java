@@ -202,7 +202,7 @@ public class FrogportBlockEntity extends PackagePortBlockEntity implements IHave
 
 		if (!currentlyDepositing && animatedPackage != null && !animatedPackage.isEmpty()) {
 			boolean insertedAll = false;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = ResourceHandlerUtil.insertStacking(inventory, ItemResource.of(animatedPackage), animatedPackage.getCount(), tx);
 				if (inserted >= animatedPackage.getCount()) {
 					tx.commit();
@@ -273,7 +273,7 @@ public class FrogportBlockEntity extends PackagePortBlockEntity implements IHave
 			ItemResource res = itemHandler.getResource(i);
 			if (res.isEmpty())
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int extracted = itemHandler.extract(i, res, 1, tx);
 				if (extracted <= 0)
 					continue;
@@ -320,7 +320,7 @@ public class FrogportBlockEntity extends PackagePortBlockEntity implements IHave
 			if (!(filterString == null || handler instanceof PackagerItemHandler
 				|| !PackageItem.matchAddress(preview, filterString)))
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int extracted = handler.extract(i, res, 1, tx);
 				if (extracted > 0) {
 					tx.commit();

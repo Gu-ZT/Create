@@ -82,7 +82,7 @@ public class MountedItemStorageWrapper extends CombinedResourceHandler<ItemResou
 			mis.setStackInSlot(localSlot, stack);
 			return;
 		}
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			ItemResource existing = handler.getResource(localSlot);
 			int existingAmount = handler.getAmountAsInt(localSlot);
 			if (!existing.isEmpty() && existingAmount > 0) {
@@ -98,7 +98,7 @@ public class MountedItemStorageWrapper extends CombinedResourceHandler<ItemResou
 	public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
 		if (stack.isEmpty())
 			return stack;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
 			if (!simulate)
 				tx.commit();
@@ -114,7 +114,7 @@ public class MountedItemStorageWrapper extends CombinedResourceHandler<ItemResou
 		ItemResource res = getResource(slot);
 		if (res.isEmpty())
 			return ItemStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int extracted = extract(slot, res, amount, tx);
 			if (!simulate)
 				tx.commit();

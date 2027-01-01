@@ -221,7 +221,7 @@ public class SmartFluidTankBehaviour extends BlockEntityBehaviour {
 		public int forceFill(FluidStack resource, boolean simulate) {
 			if (resource.isEmpty())
 				return 0;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int filled = super.insert(FluidResource.of(resource), resource.getAmount(), tx);
 				if (!simulate)
 					tx.commit();

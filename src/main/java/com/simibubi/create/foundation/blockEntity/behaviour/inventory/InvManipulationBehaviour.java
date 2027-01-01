@@ -93,7 +93,7 @@ public class InvManipulationBehaviour
 		ResourceHandler<ItemResource> inventory = targetCapability;
 		if (inventory == null || stack.isEmpty())
 			return stack;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int inserted = ResourceHandlerUtil.insertStacking(inventory, ItemResource.of(stack), stack.getCount(), tx);
 			if (!shouldSimulate)
 				tx.commit();

@@ -45,14 +45,14 @@ public enum SpoutCasting implements BlockSpoutingBehaviour {
 		// Do not fill if it would only partially fill the table (unless > 1000mb)
 		int amount = availableFluid.getAmount();
 		if (amount < 1000) {
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				if (handler.insert(fluidResource, amount + 1, tx) > amount)
 					return 0;
 			}
 		}
 
 		// Return amount filled into the table/basin
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int filled = handler.insert(fluidResource, amount, tx);
 			if (!simulate)
 				tx.commit();

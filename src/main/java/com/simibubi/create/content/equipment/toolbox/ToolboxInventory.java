@@ -182,7 +182,7 @@ public class ToolboxInventory extends ItemStacksResourceHandler implements Value
 	public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
 		if (stack.isEmpty())
 			return ItemStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int inserted = insert(slot, ItemResource.of(stack), stack.getCount(), tx);
 			if (!simulate)
 				tx.commit();
@@ -198,7 +198,7 @@ public class ToolboxInventory extends ItemStacksResourceHandler implements Value
 		ItemResource res = getResource(slot);
 		if (res.isEmpty())
 			return ItemStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int extracted = extract(slot, res, amount, tx);
 			if (!simulate)
 				tx.commit();

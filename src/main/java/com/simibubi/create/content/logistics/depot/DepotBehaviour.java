@@ -426,7 +426,7 @@ public class DepotBehaviour extends BlockEntityBehaviour implements Clearable {
 				continue;
 			}
 			ItemStack remainder;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = ResourceHandlerUtil.insertStacking(processingOutputBuffer, ItemResource.of(added.stack),
 					added.stack.getCount(), tx);
 				if (inserted > 0)

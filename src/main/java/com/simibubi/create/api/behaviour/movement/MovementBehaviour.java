@@ -76,7 +76,7 @@ public interface MovementBehaviour {
 		if (AllConfigs.server().kinetics.moveItemsToStorage.get() && !stack.isEmpty()) {
 			ResourceHandler<ItemResource> allItems = context.contraption.getStorage().getAllItems();
 			if (allItems != null) {
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					int inserted = allItems.insert(ItemResource.of(stack), stack.getCount(), tx);
 					tx.commit();
 					remainder = inserted >= stack.getCount()

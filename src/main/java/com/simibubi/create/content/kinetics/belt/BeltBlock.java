@@ -220,7 +220,7 @@ public class BeltBlock extends HorizontalKineticBlock
 				ResourceHandler<ItemResource> handler = worldIn.getCapability(Capabilities.Item.BLOCK, pos, state, be, null);
 				if (handler == null)
 					return;
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					int inserted = handler.insert(0, ItemResource.of(asItem), asItem.getCount(), tx);
 					if (inserted > 0) {
 						tx.commit();
@@ -287,7 +287,7 @@ public class BeltBlock extends HorizontalKineticBlock
 			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, belt.getBlockPos(), null);
 			if (handler == null)
 				return InteractionResult.TRY_WITH_EMPTY_HAND;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = handler.insert(0, ItemResource.of(toInsert), toInsert.getCount(), tx);
 				if (inserted == toInsert.getCount()) {
 					tx.commit();

@@ -66,7 +66,7 @@ public abstract class MountedFluidStorage implements ResourceHandler<FluidResour
 	public int fill(FluidStack resource, boolean simulate) {
 		if (resource.isEmpty())
 			return 0;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			int filled = insert(FluidResource.of(resource), resource.getAmount(), tx);
 			if (!simulate)
 				tx.commit();
@@ -77,7 +77,7 @@ public abstract class MountedFluidStorage implements ResourceHandler<FluidResour
 	public FluidStack drain(FluidStack resource, boolean simulate) {
 		if (resource.isEmpty())
 			return FluidStack.EMPTY;
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			FluidResource res = FluidResource.of(resource);
 			int drained = extract(res, resource.getAmount(), tx);
 			if (!simulate)
@@ -93,7 +93,7 @@ public abstract class MountedFluidStorage implements ResourceHandler<FluidResour
 			FluidResource res = getResource(i);
 			if (res.isEmpty())
 				continue;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int drained = extract(res, maxDrain, tx);
 				if (!simulate)
 					tx.commit();

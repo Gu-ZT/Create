@@ -371,7 +371,7 @@ public class BasinBlockEntity extends SmartBlockEntity implements IHaveGoggleInf
 				continue;
 			FluidStack fs = res.toStack(amount);
 			if (acceptOutputs(Collections.emptyList(), ImmutableList.of(fs), true)) {
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					int extracted = handler.extract(slot, res, amount, tx);
 					if (extracted > 0) {
 						tx.commit();
@@ -459,7 +459,7 @@ public class BasinBlockEntity extends SmartBlockEntity implements IHaveGoggleInf
 				break;
 
 			int simInserted;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				simInserted = ResourceHandlerUtil.insertStacking(targetInv, ItemResource.of(itemStack), itemStack.getCount(), tx);
 			}
 			if (simInserted <= 0)
@@ -472,7 +472,7 @@ public class BasinBlockEntity extends SmartBlockEntity implements IHaveGoggleInf
 			update = true;
 
 			int inserted;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				inserted = ResourceHandlerUtil.insertStacking(targetInv, ItemResource.of(itemStack), itemStack.getCount(), tx);
 				if (inserted > 0)
 					tx.commit();
@@ -495,7 +495,7 @@ public class BasinBlockEntity extends SmartBlockEntity implements IHaveGoggleInf
 			if (targetTank == null)
 				break;
 
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int fill = insertFluid(targetTank, fluidStack, tx);
 				if (fill != fluidStack.getAmount())
 					continue;
@@ -644,7 +644,7 @@ public class BasinBlockEntity extends SmartBlockEntity implements IHaveGoggleInf
 
 	private boolean acceptFluidOutputsIntoBasin(List<FluidStack> outputFluids, boolean simulate,
 												ResourceHandler<FluidResource> targetTank) {
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (FluidStack fluidStack : outputFluids) {
 				int fill = insertFluid(targetTank, fluidStack, tx);
 				if (fill != fluidStack.getAmount())
@@ -657,7 +657,7 @@ public class BasinBlockEntity extends SmartBlockEntity implements IHaveGoggleInf
 	}
 
 	private boolean acceptItemOutputsIntoBasin(List<ItemStack> outputItems, boolean simulate, ResourceHandler<ItemResource> targetInv) {
-		try (Transaction tx = Transaction.openRoot()) {
+		try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 			for (ItemStack itemStack : outputItems) {
 				if (itemStack.isEmpty())
 					continue;

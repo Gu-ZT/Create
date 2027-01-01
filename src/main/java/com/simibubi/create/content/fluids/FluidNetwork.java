@@ -196,7 +196,7 @@ public class FluidNetwork {
 				return;
 
 			int extracted;
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				extracted = sourceCap.extract(targetResource, flowSpeed, tx);
 				if (!simulate)
 					tx.commit();
@@ -240,7 +240,7 @@ public class FluidNetwork {
 						simulatedTransfer += accumulatedFill.getOrDefault(targetHandler, 0);
 
 					int fill;
-					try (Transaction tx = Transaction.openRoot()) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 						fill = targetHandler.insert(targetResource, simulatedTransfer, tx);
 						if (!simulate)
 							tx.commit();

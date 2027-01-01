@@ -137,7 +137,7 @@ public class ItemHatchBlock extends HorizontalDirectionalBlock
 				continue;
 
 			ItemResource resource = ItemResource.of(item);
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = ResourceHandlerUtil.insertStacking(targetInv, resource, item.getCount(), tx);
 				if (inserted <= 0)
 					continue;

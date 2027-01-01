@@ -72,7 +72,7 @@ public interface MountedDispenseBehavior {
 		// try inserting into own inventory first
 		ResourceHandler<ItemResource> ownStorage = context.getItemStorage();
 		if (ownStorage != null) {
-			try (Transaction tx = Transaction.openRoot()) {
+			try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 				int inserted = ownStorage.insert(resource, remaining, tx);
 				tx.commit();
 				remaining -= inserted;
@@ -82,7 +82,7 @@ public interface MountedDispenseBehavior {
 			// next, try the whole contraption inventory
 			ResourceHandler<ItemResource> contraption = context.contraption.getStorage().getAllItems();
 			if (contraption != null) {
-				try (Transaction tx = Transaction.openRoot()) {
+				try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
 					int inserted = contraption.insert(resource, remaining, tx);
 					tx.commit();
 					remaining -= inserted;
