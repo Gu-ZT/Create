@@ -28,19 +28,24 @@ public class ElevatorPulleyBlock extends HorizontalKineticBlock implements IBE<E
 	}
 
 	@Override
-	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
 		if (!player.mayBuild())
 			return InteractionResult.FAIL;
 		if (player.isShiftKeyDown())
 			return InteractionResult.FAIL;
-		if (!stack.isEmpty())
-			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		if (level.isClientSide())
 			return InteractionResult.SUCCESS;
-		return onBlockEntityUseItemOn(level, pos, be -> {
+		return onBlockEntityUse(level, pos, be -> {
 			be.clicked();
 			return InteractionResult.SUCCESS;
 		});
+	}
+
+	@Override
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (stack.isEmpty())
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
+		return InteractionResult.PASS;
 	}
 
 	@Override

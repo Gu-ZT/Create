@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
 import com.simibubi.create.foundation.utility.CreateLang;
 
 import io.netty.buffer.ByteBuf;
@@ -122,7 +123,9 @@ public abstract class ClickToLinkBlockItem extends BlockItem {
 		CompoundTag beTag = new CompoundTag();
 		NBTHelper.writeBlockPos(beTag, "TargetOffset", selectedPos.subtract(placedPos));
 		NBTHelper.writeResourceLocation(beTag, "TargetDimension", selectedDim);
-		stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(((IBE<?>) this.getBlock()).getBlockEntityType(), beTag));
+		CompoundTag wrappedTag = new CompoundTag();
+		wrappedTag.put(SyncedBlockEntity.CREATE_DATA_KEY, beTag);
+		stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(((IBE<?>) this.getBlock()).getBlockEntityType(), wrappedTag));
 
 		InteractionResult useOn = super.useOn(pContext);
 		if (level.isClientSide() || useOn == InteractionResult.FAIL)

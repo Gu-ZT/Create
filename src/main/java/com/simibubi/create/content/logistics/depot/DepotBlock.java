@@ -78,6 +78,13 @@ public class DepotBlock extends Block implements IBE<DepotBlockEntity>, IWrencha
 	}
 
 	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		if (!player.getMainHandItem().isEmpty())
+			return InteractionResult.PASS;
+		return SharedDepotBlockMethods.onUse(ItemStack.EMPTY, state, level, pos, player, InteractionHand.MAIN_HAND, hitResult);
+	}
+
+	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
 		return SharedDepotBlockMethods.onUse(stack, state, level, pos, player, hand, hitResult);
 	}

@@ -13,6 +13,7 @@ import com.simibubi.create.content.logistics.BigItemStack;
 import com.simibubi.create.content.logistics.stockTicker.PackageOrderWithCrafts;
 import com.simibubi.create.content.logistics.stockTicker.StockTickerBlockEntity;
 import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
 import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.minecraft.ChatFormatting;
@@ -111,7 +112,9 @@ public class RedstoneRequesterBlock extends Block implements IBE<RedstoneRequest
 		if (isRequester) {
 			TypedEntityData<BlockEntityType<?>> existing = stack.get(DataComponents.BLOCK_ENTITY_DATA);
 			CompoundTag beTag = existing != null ? existing.copyTagWithoutId() : new CompoundTag();
-			beTag.store("Freq", UUIDUtil.CODEC, be.behaviour.freqId);
+			CompoundTag createData = beTag.getCompoundOrEmpty(SyncedBlockEntity.CREATE_DATA_KEY);
+			createData.store("Freq", UUIDUtil.CODEC, be.behaviour.freqId);
+			beTag.put(SyncedBlockEntity.CREATE_DATA_KEY, createData);
 			stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(AllBlockEntityTypes.REDSTONE_REQUESTER.get(), beTag));
 		}
 

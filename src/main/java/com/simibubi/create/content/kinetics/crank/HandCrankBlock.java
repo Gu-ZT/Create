@@ -65,6 +65,13 @@ public class HandCrankBlock extends DirectionalKineticBlock
 	}
 
 	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		if (player.isSpectator())
+			return InteractionResult.PASS;
+		return useItemOn(ItemStack.EMPTY, state, level, pos, player, InteractionHand.MAIN_HAND, hitResult);
+	}
+
+	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
 		if (player.isSpectator())
 			return InteractionResult.TRY_WITH_EMPTY_HAND;

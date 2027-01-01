@@ -167,11 +167,24 @@ public class BeltBlock extends HorizontalKineticBlock
 	}
 
 	@Override
-	public void bounceOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
-		super.bounceOn(worldIn, state, pos, entityIn, fallDistance);
+	public void fallOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
+		super.fallOn(worldIn, state, pos, entityIn, fallDistance);
+		handleEntityOnBelt(worldIn, pos, entityIn);
+	}
+
+	@Override
+	public void stepOn(Level worldIn, BlockPos pos, BlockState state, Entity entityIn) {
+		super.stepOn(worldIn, pos, state, entityIn);
+		handleEntityOnBelt(worldIn, pos, entityIn);
+	}
+
+	private void handleEntityOnBelt(Level worldIn, BlockPos pos, Entity entityIn) {
+		if (AllBlocks.BELT.has(worldIn.getBlockState(pos))) {
+			handleEntityInside(worldIn.getBlockState(pos), worldIn, pos, entityIn);
+			return;
+		}
 		BlockPos entityPosition = entityIn.blockPosition();
 		BlockPos beltPos = null;
-
 		if (AllBlocks.BELT.has(worldIn.getBlockState(entityPosition)))
 			beltPos = entityPosition;
 		else if (AllBlocks.BELT.has(worldIn.getBlockState(entityPosition.below())))

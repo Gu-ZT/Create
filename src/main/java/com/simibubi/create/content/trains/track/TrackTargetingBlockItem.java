@@ -17,6 +17,7 @@ import com.simibubi.create.content.trains.signal.TrackEdgePoint;
 import com.simibubi.create.content.trains.track.TrackBlockOutline.BezierPointSelection;
 import com.simibubi.create.foundation.advancement.AllAdvancements;
 import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
 import com.simibubi.create.foundation.utility.CreateLang;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullBiFunction;
@@ -140,8 +141,10 @@ public class TrackTargetingBlockItem extends BlockItem {
 		}
 
 		NBTHelper.writeBlockPos(blockEntityData, "TargetTrack", selectedPos.subtract(placedPos));
+		CompoundTag wrappedData = new CompoundTag();
+		wrappedData.put(SyncedBlockEntity.CREATE_DATA_KEY, blockEntityData);
 		stack.set(DataComponents.BLOCK_ENTITY_DATA,
-			TypedEntityData.of(((IBE<?>) this.getBlock()).getBlockEntityType(), blockEntityData));
+			TypedEntityData.of(((IBE<?>) this.getBlock()).getBlockEntityType(), wrappedData));
 		stack.remove(AllDataComponents.TRACK_TARGETING_ITEM_SELECTED_POS);
 		stack.remove(AllDataComponents.TRACK_TARGETING_ITEM_SELECTED_DIRECTION);
 		stack.remove(AllDataComponents.TRACK_TARGETING_ITEM_BEZIER);

@@ -48,6 +48,13 @@ public class ToggleLatchBlock extends AbstractDiodeBlock {
 	}
 
 	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		if (!player.mayBuild() || player.isShiftKeyDown() || AllItems.WRENCH.isIn(player.getMainHandItem()))
+			return InteractionResult.PASS;
+		return activated(level, pos, state);
+	}
+
+	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
 		if (!player.mayBuild())
 			return InteractionResult.TRY_WITH_EMPTY_HAND;

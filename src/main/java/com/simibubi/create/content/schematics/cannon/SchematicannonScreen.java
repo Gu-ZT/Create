@@ -300,7 +300,8 @@ public class SchematicannonScreen extends AbstractSimiContainerScreen<Schematica
 
 		graphics.text(font, title, x + (BG_TOP.getWidth() - 8 - font.width(title)) / 2, y + 2, 0xFF505050, false);
 
-		Component msg = CreateLang.translateDirect("schematicannon.status." + be.statusMsg);
+		String statusKey = (be.statusMsg == null || be.statusMsg.isEmpty()) ? "idle" : be.statusMsg;
+		Component msg = CreateLang.translateDirect("schematicannon.status." + statusKey);
 		int stringWidth = font.width(msg);
 
 		if (be.missingItem != null) {

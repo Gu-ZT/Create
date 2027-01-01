@@ -43,18 +43,32 @@ public class ItemDrainBlock extends Block implements IWrenchable, IBE<ItemDrainB
 	}
 
 	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		return onBlockEntityUse(level, pos, be -> {
+			ItemStack heldItemStack = be.getHeldItemStack();
+			if (!level.isClientSide() && !heldItemStack.isEmpty()) {
+				player.getInventory()
+					.placeItemBackInInventory(heldItemStack, Prediction.SERVER_ONLY);
+				be.heldItem = null;
+				be.notifyUpdate();
+			}
+			return InteractionResult.SUCCESS;
+		});
+	}
+
+	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-		if (stack.getItem() instanceof BlockItem && stack.getCapability(Capabilities.Fluid.ITEM, ItemAccess.forStack(stack)) == null)
+		if (stack.isEmpty())
 			return InteractionResult.TRY_WITH_EMPTY_HAND;
+		if (stack.getItem() instanceof BlockItem && stack.getCapability(Capabilities.Fluid.ITEM, ItemAccess.forStack(stack)) == null)
+			return InteractionResult.PASS;
 
 		return onBlockEntityUseItemOn(level, pos, be -> {
-			if (!stack.isEmpty()) {
-				be.internalTank.allowInsertion();
-				InteractionResult tryExchange = tryExchange(level, player, hand, stack, be);
-				be.internalTank.forbidInsertion();
-				if (tryExchange.consumesAction())
-					return tryExchange;
-			}
+			be.internalTank.allowInsertion();
+			InteractionResult tryExchange = tryExchange(level, player, hand, stack, be);
+			be.internalTank.forbidInsertion();
+			if (tryExchange.consumesAction())
+				return tryExchange;
 
 			ItemStack heldItemStack = be.getHeldItemStack();
 			if (!level.isClientSide() && !heldItemStack.isEmpty()) {

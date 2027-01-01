@@ -5,6 +5,7 @@ import com.simibubi.create.AllItems;
 import com.simibubi.create.content.fluids.potion.PotionFluidHandler;
 import com.simibubi.create.foundation.fluid.FluidHelper;
 
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BucketItem;
@@ -22,6 +23,7 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.fluid.BucketResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class GenericItemFilling {
@@ -42,7 +44,10 @@ public class GenericItemFilling {
 		if (stack.getItem() == Items.MILK_BUCKET)
 			return false;
 
-		ResourceHandler<FluidResource> capability = stack.getCapability(Capabilities.Fluid.ITEM, ItemAccess.forStack(stack));
+		ItemStack split = stack.copyWithCount(1);
+		ItemStacksResourceHandler singleSlot = new ItemStacksResourceHandler(NonNullList.of(ItemStack.EMPTY, split));
+		ItemAccess itemAccess = ItemAccess.forHandlerIndex(singleSlot, 0);
+		ResourceHandler<FluidResource> capability = split.getCapability(Capabilities.Fluid.ITEM, itemAccess);
 		if (capability == null)
 			return false;
 		if (!isFluidHandlerValid(stack, capability))
@@ -61,7 +66,10 @@ public class GenericItemFilling {
 		if (stack.getItem() == Items.BUCKET && canFillBucketInternally(availableFluid))
 			return 1000;
 
-		ResourceHandler<FluidResource> capability = stack.getCapability(Capabilities.Fluid.ITEM, ItemAccess.forStack(stack));
+		ItemStack split = stack.copyWithCount(1);
+		ItemStacksResourceHandler singleSlot = new ItemStacksResourceHandler(NonNullList.of(ItemStack.EMPTY, split));
+		ItemAccess itemAccess = ItemAccess.forHandlerIndex(singleSlot, 0);
+		ResourceHandler<FluidResource> capability = split.getCapability(Capabilities.Fluid.ITEM, itemAccess);
 		if (capability == null)
 			return -1;
 		if (capability instanceof BucketResourceHandler) {
@@ -117,7 +125,8 @@ public class GenericItemFilling {
 
 		ItemStack split = stack.copy();
 		split.setCount(1);
-		ItemAccess itemAccess = ItemAccess.forStack(split);
+		ItemStacksResourceHandler singleSlot = new ItemStacksResourceHandler(NonNullList.of(ItemStack.EMPTY, split));
+		ItemAccess itemAccess = ItemAccess.forHandlerIndex(singleSlot, 0);
 		ResourceHandler<FluidResource> capability = split.getCapability(Capabilities.Fluid.ITEM, itemAccess);
 		if (capability == null)
 			return ItemStack.EMPTY;

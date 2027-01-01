@@ -59,14 +59,18 @@ public class GantryCarriageBlock extends DirectionalAxisKineticBlock implements 
 	}
 
 	@Override
-	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
 		if (!player.mayBuild() || player.isShiftKeyDown())
+			return InteractionResult.PASS;
+		withBlockEntityDo(level, pos, be -> be.checkValidGantryShaft());
+		return InteractionResult.SUCCESS;
+	}
+
+	@Override
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (stack.isEmpty())
 			return InteractionResult.TRY_WITH_EMPTY_HAND;
-		if (stack.isEmpty()) {
-			withBlockEntityDo(level, pos, be -> be.checkValidGantryShaft());
-			return InteractionResult.SUCCESS;
-		}
-		return InteractionResult.TRY_WITH_EMPTY_HAND;
+		return InteractionResult.PASS;
 	}
 
 	@Override

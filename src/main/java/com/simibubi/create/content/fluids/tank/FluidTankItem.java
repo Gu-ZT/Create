@@ -6,6 +6,7 @@ import com.simibubi.create.api.connectivity.ConnectivityHandler;
 import com.simibubi.create.content.equipment.symmetryWand.SymmetryWandItem;
 
 import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
 
 import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.minecraft.core.BlockPos;
@@ -52,21 +53,26 @@ public class FluidTankItem extends BlockItem {
 		TypedEntityData<BlockEntityType<?>> blockEntityData = itemStack.get(DataComponents.BLOCK_ENTITY_DATA);
 		if (blockEntityData != null) {
 			CompoundTag nbt = blockEntityData.copyTagWithoutId();
-			nbt.remove("Luminosity");
-			nbt.remove("Size");
-			nbt.remove("Height");
-			nbt.remove("Controller");
-			nbt.remove("LastKnownPos");
-			if (nbt.contains("TankContent")) {
+			CompoundTag data = nbt.contains(SyncedBlockEntity.CREATE_DATA_KEY)
+				? nbt.getCompoundOrEmpty(SyncedBlockEntity.CREATE_DATA_KEY)
+				: nbt;
+			data.remove("Luminosity");
+			data.remove("Size");
+			data.remove("Height");
+			data.remove("Controller");
+			data.remove("LastKnownPos");
+			if (data.contains("TankContent")) {
 				FluidStack fluid = CatnipCodecUtils.decode(FluidStack.OPTIONAL_CODEC, minecraftserver.registryAccess(),
-						nbt.getCompoundOrEmpty("TankContent"))
+						data.getCompoundOrEmpty("TankContent"))
 					.orElse(FluidStack.EMPTY);
 				if (!fluid.isEmpty()) {
 					fluid.setAmount(Math.min(FluidTankBlockEntity.getCapacityMultiplier(), fluid.getAmount()));
-					nbt.put("TankContent", CatnipCodecUtils.encode(FluidStack.OPTIONAL_CODEC, minecraftserver.registryAccess(), fluid)
+					data.put("TankContent", CatnipCodecUtils.encode(FluidStack.OPTIONAL_CODEC, minecraftserver.registryAccess(), fluid)
 						.orElseGet(CompoundTag::new));
 				}
 			}
+			if (data != nbt)
+				nbt.put(SyncedBlockEntity.CREATE_DATA_KEY, data);
 			itemStack.set(DataComponents.BLOCK_ENTITY_DATA,
 				TypedEntityData.of(((IBE<?>) this.getBlock()).getBlockEntityType(), nbt));
 		}

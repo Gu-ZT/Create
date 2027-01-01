@@ -55,6 +55,13 @@ public class StockTickerBlock extends HorizontalDirectionalBlock implements IBE<
 	}
 
 	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		if (player.getMainHandItem().getItem() instanceof LogisticallyLinkedBlockItem)
+			return InteractionResult.PASS;
+		return useItemOn(ItemStack.EMPTY, state, level, pos, player, InteractionHand.MAIN_HAND, hitResult);
+	}
+
+	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
 		if (stack.getItem() instanceof LogisticallyLinkedBlockItem)
 			return InteractionResult.TRY_WITH_EMPTY_HAND;

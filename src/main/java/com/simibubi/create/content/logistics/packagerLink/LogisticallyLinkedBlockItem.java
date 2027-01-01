@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.utility.CreateLang;
 
@@ -51,7 +52,10 @@ public class LogisticallyLinkedBlockItem extends BlockItem {
 		TypedEntityData<BlockEntityType<?>> data = pStack.get(DataComponents.BLOCK_ENTITY_DATA);
 		if (data == null)
 			return null;
-		return data.copyTagWithoutId().read("Freq", UUIDUtil.CODEC).orElse(null);
+		CompoundTag tag = data.copyTagWithoutId();
+		CompoundTag createData = tag.getCompoundOrEmpty(SyncedBlockEntity.CREATE_DATA_KEY);
+		UUID freq = createData.read("Freq", UUIDUtil.CODEC).orElse(null);
+		return freq != null ? freq : tag.read("Freq", UUIDUtil.CODEC).orElse(null);
 	}
 
 	@Override
@@ -125,7 +129,9 @@ public class LogisticallyLinkedBlockItem extends BlockItem {
 	public static void assignFrequency(ItemStack stack, Player player, UUID frequency) {
 		TypedEntityData<BlockEntityType<?>> existing = stack.get(DataComponents.BLOCK_ENTITY_DATA);
 		CompoundTag tag = existing != null ? existing.copyTagWithoutId() : new CompoundTag();
-		tag.store("Freq", UUIDUtil.CODEC, frequency);
+		CompoundTag createData = tag.getCompoundOrEmpty(SyncedBlockEntity.CREATE_DATA_KEY);
+		createData.store("Freq", UUIDUtil.CODEC, frequency);
+		tag.put(SyncedBlockEntity.CREATE_DATA_KEY, createData);
 
 		player.sendOverlayMessage(CreateLang.translateDirect("logistically_linked.tuned"));
 

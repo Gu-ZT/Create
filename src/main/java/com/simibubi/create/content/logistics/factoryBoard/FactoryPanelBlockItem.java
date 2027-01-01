@@ -6,6 +6,7 @@ import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.content.logistics.factoryBoard.FactoryPanelBlock.PanelSlot;
 import com.simibubi.create.content.logistics.packagerLink.LogisticallyLinkedBlockItem;
 import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
 import com.simibubi.create.foundation.utility.CreateLang;
 
 import net.minecraft.core.BlockPos;
@@ -58,15 +59,20 @@ public class FactoryPanelBlockItem extends LogisticallyLinkedBlockItem {
 		if (isTuned(stack) && networkFromStack(stack) == null) {
 			TypedEntityData<BlockEntityType<?>> existing = stack.get(DataComponents.BLOCK_ENTITY_DATA);
 			CompoundTag bet = existing != null ? existing.copyTagWithoutId() : new CompoundTag();
+			CompoundTag source = bet.contains(SyncedBlockEntity.CREATE_DATA_KEY)
+				? bet.getCompoundOrEmpty(SyncedBlockEntity.CREATE_DATA_KEY)
+				: bet;
 			UUID frequency = UUID.randomUUID();
 
 			for (PanelSlot slot : PanelSlot.values()) {
-				CompoundTag panelTag = bet.getCompoundOrEmpty(CreateLang.asId(slot.name()));
+				CompoundTag panelTag = source.getCompoundOrEmpty(CreateLang.asId(slot.name()));
 				frequency = panelTag.read("Freq", UUIDUtil.CODEC).orElse(frequency);
 			}
 
+			CompoundTag createData = new CompoundTag();
+			createData.store("Freq", UUIDUtil.CODEC, frequency);
 			bet = new CompoundTag();
-			bet.store("Freq", UUIDUtil.CODEC, frequency);
+			bet.put(SyncedBlockEntity.CREATE_DATA_KEY, createData);
 
 			BlockEntityType<?> beType = ((IBE<?>) ((BlockItem) stack.getItem()).getBlock()).getBlockEntityType();
 			stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(beType, bet));

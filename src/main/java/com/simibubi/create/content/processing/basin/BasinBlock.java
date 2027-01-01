@@ -88,32 +88,8 @@ public class BasinBlock extends Block implements IBE<BasinBlockEntity>, IWrencha
 	}
 
 	@Override
-	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-								 return onBlockEntityUseItemOn(level, pos, be -> {
-			if (!stack.isEmpty()) {
-				if (FluidHelper.tryEmptyItemIntoBE(level, player, hand, stack, be))
-					return InteractionResult.SUCCESS;
-				if (FluidHelper.tryFillItemFromBE(level, player, hand, stack, be))
-					return InteractionResult.SUCCESS;
-
-				if (GenericItemEmptying.canItemBeEmptied(level, stack)
-					|| GenericItemFilling.canItemBeFilled(level, stack))
-					return InteractionResult.SUCCESS;
-				if (stack.getItem().equals(Items.SPONGE)) {
-					ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, pos, null);
-					if (fluidHandler != null) {
-						try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
-							ResourceStack<FluidResource> drained = ResourceHandlerUtil.extractFirst(fluidHandler, r -> true, Integer.MAX_VALUE, tx);
-							if (!drained.isEmpty()) {
-								tx.commit();
-								return InteractionResult.SUCCESS;
-							}
-						}
-					}
-				}
-				return InteractionResult.TRY_WITH_EMPTY_HAND;
-			}
-
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		return onBlockEntityUse(level, pos, be -> {
 			ResourceHandler<ItemResource> inv = be.itemCapability;
 			if (inv == null)
 				inv = new ItemStacksResourceHandler(1);
@@ -139,6 +115,35 @@ public class BasinBlock extends Block implements IBE<BasinBlockEntity>, IWrencha
 					1f + level.getRandom().nextFloat());
 			be.onEmptied();
 			return InteractionResult.SUCCESS;
+		});
+	}
+
+	@Override
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (stack.isEmpty())
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
+		return onBlockEntityUseItemOn(level, pos, be -> {
+			if (FluidHelper.tryEmptyItemIntoBE(level, player, hand, stack, be))
+				return InteractionResult.SUCCESS;
+			if (FluidHelper.tryFillItemFromBE(level, player, hand, stack, be))
+				return InteractionResult.SUCCESS;
+
+			if (GenericItemEmptying.canItemBeEmptied(level, stack)
+				|| GenericItemFilling.canItemBeFilled(level, stack))
+				return InteractionResult.SUCCESS;
+			if (stack.getItem().equals(Items.SPONGE)) {
+				ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, pos, null);
+				if (fluidHandler != null) {
+					try (Transaction tx = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
+						ResourceStack<FluidResource> drained = ResourceHandlerUtil.extractFirst(fluidHandler, r -> true, Integer.MAX_VALUE, tx);
+						if (!drained.isEmpty()) {
+							tx.commit();
+							return InteractionResult.SUCCESS;
+						}
+					}
+				}
+			}
+			return InteractionResult.PASS;
 		});
 	}
 

@@ -49,9 +49,7 @@ public class MillstoneBlock extends KineticBlock implements IBE<MillstoneBlockEn
 	}
 
 	@Override
-	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-		if (!stack.isEmpty())
-			return InteractionResult.TRY_WITH_EMPTY_HAND;
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
 		if (level.isClientSide())
 			return InteractionResult.SUCCESS;
 
@@ -85,9 +83,25 @@ public class MillstoneBlock extends KineticBlock implements IBE<MillstoneBlockEn
 	}
 
 	@Override
-	public void bounceOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
-		super.bounceOn(worldIn, state, pos, entityIn, fallDistance);
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (stack.isEmpty())
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
+		return InteractionResult.PASS;
+	}
 
+	@Override
+	public void fallOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
+		super.fallOn(worldIn, state, pos, entityIn, fallDistance);
+		handleEntityOnMillstone(worldIn, pos, entityIn);
+	}
+
+	@Override
+	public void stepOn(Level worldIn, BlockPos pos, BlockState state, Entity entityIn) {
+		super.stepOn(worldIn, pos, state, entityIn);
+		handleEntityOnMillstone(worldIn, pos, entityIn);
+	}
+
+	private void handleEntityOnMillstone(Level worldIn, BlockPos pos, Entity entityIn) {
 		if (entityIn.level().isClientSide())
 			return;
 		if (!(entityIn instanceof ItemEntity itemEntity))
@@ -95,10 +109,14 @@ public class MillstoneBlock extends KineticBlock implements IBE<MillstoneBlockEn
 		if (!entityIn.isAlive())
 			return;
 
-		MillstoneBlockEntity millstone = null;
-		for (BlockPos checkPos : Iterate.hereAndBelow(entityIn.blockPosition()))
-			if (millstone == null)
+		MillstoneBlockEntity millstone = getBlockEntity(worldIn, pos);
+		if (millstone == null) {
+			for (BlockPos checkPos : Iterate.hereAndBelow(entityIn.blockPosition())) {
 				millstone = getBlockEntity(worldIn, checkPos);
+				if (millstone != null)
+					break;
+			}
+		}
 
 		if (millstone == null)
 			return;

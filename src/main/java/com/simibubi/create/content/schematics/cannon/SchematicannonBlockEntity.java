@@ -180,7 +180,8 @@ public class SchematicannonBlockEntity extends SmartBlockEntity implements MenuP
 		}
 
 		// Gui information
-		statusMsg = compound.getStringOr("Status", "");
+		String loadedStatus = compound.getStringOr("Status", "idle");
+		statusMsg = loadedStatus.isEmpty() ? "idle" : loadedStatus;
 		schematicProgress = compound.getFloatOr("Progress", 0f);
 		bookPrintingProgress = compound.getFloatOr("PaperProgress", 0f);
 		remainingFuel = compound.getIntOr("RemainingFuel", 0);

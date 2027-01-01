@@ -591,7 +591,6 @@ public class AllBlocks {
 			.properties(p -> p.mapColor(MapColor.STONE)
 				.noOcclusion()
 				.noLootTable()
-				.air()
 				.noCollision()
 				.pushReaction(PushReaction.IMMOVEABLE))
 			.register();

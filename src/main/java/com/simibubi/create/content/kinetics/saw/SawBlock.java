@@ -159,18 +159,29 @@ public class SawBlock extends DirectionalAxisKineticBlock implements IBE<SawBloc
 	}
 
 	@Override
-	public void bounceOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
-		super.bounceOn(worldIn, state, pos, entityIn, fallDistance);
-		if (!(entityIn instanceof ItemEntity))
+	public void fallOn(Level worldIn, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
+		super.fallOn(worldIn, state, pos, entityIn, fallDistance);
+		handleEntityOnSaw(worldIn, pos, entityIn);
+	}
+
+	@Override
+	public void stepOn(Level worldIn, BlockPos pos, BlockState state, Entity entityIn) {
+		super.stepOn(worldIn, pos, state, entityIn);
+		handleEntityOnSaw(worldIn, pos, entityIn);
+	}
+
+	private void handleEntityOnSaw(Level worldIn, BlockPos pos, Entity entityIn) {
+		if (!(entityIn instanceof ItemEntity itemEntity))
 			return;
-		if (entityIn.level().isClientSide())
+		if (!entityIn.isAlive())
+			return;
+		if (worldIn.isClientSide())
 			return;
 
-		BlockPos itemPos = entityIn.blockPosition();
-		withBlockEntityDo(entityIn.level(), itemPos, be -> {
+		withBlockEntityDo(worldIn, pos, be -> {
 			if (be.getSpeed() == 0)
 				return;
-			be.insertItem((ItemEntity) entityIn);
+			be.insertItem(itemEntity);
 		});
 	}
 

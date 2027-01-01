@@ -7,6 +7,7 @@ import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.fluids.potion.PotionFluidHandler;
 
 import net.createmod.catnip.data.Pair;
+import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -18,6 +19,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public class GenericItemEmptying {
@@ -60,7 +62,8 @@ public class GenericItemEmptying {
 
 		ItemStack split = stack.copy();
 		split.setCount(1);
-		ItemAccess itemAccess = ItemAccess.forStack(split);
+		ItemStacksResourceHandler singleSlot = new ItemStacksResourceHandler(NonNullList.of(ItemStack.EMPTY, split));
+		ItemAccess itemAccess = ItemAccess.forHandlerIndex(singleSlot, 0);
 		ResourceHandler<FluidResource> capability = split.getCapability(Capabilities.Fluid.ITEM, itemAccess);
 		if (capability == null)
 			return Pair.of(resultingFluid, resultingItem);

@@ -21,24 +21,28 @@ public class ClockworkBearingBlock extends BearingBlock implements IBE<Clockwork
 	}
 
 	@Override
-	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
 		if (!player.mayBuild())
 			return InteractionResult.FAIL;
 		if (player.isShiftKeyDown())
 			return InteractionResult.FAIL;
-		if (stack.isEmpty()) {
-			if (!level.isClientSide()) {
-				withBlockEntityDo(level, pos, be -> {
-					if (be.running) {
-						be.disassemble();
-						return;
-					}
-					be.assembleNextTick = true;
-				});
-			}
-			return InteractionResult.SUCCESS;
+		if (!level.isClientSide()) {
+			withBlockEntityDo(level, pos, be -> {
+				if (be.running) {
+					be.disassemble();
+					return;
+				}
+				be.assembleNextTick = true;
+			});
 		}
-		return InteractionResult.TRY_WITH_EMPTY_HAND;
+		return InteractionResult.SUCCESS;
+	}
+
+	@Override
+	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (stack.isEmpty())
+			return InteractionResult.TRY_WITH_EMPTY_HAND;
+		return InteractionResult.PASS;
 	}
 
 	@Override

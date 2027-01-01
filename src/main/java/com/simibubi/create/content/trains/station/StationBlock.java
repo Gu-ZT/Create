@@ -97,9 +97,24 @@ public class StationBlock extends Block implements IBE<StationBlockEntity>, IWre
 	}
 
 	@Override
-	public void bounceOn(Level level, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
-		super.bounceOn(level, state, pos, entityIn, fallDistance);
+	public void fallOn(Level level, BlockState state, BlockPos pos, Entity entityIn, double fallDistance) {
+		super.fallOn(level, state, pos, entityIn, fallDistance);
 		SharedDepotBlockMethods.onLanded(level, entityIn);
+	}
+
+	@Override
+	public void stepOn(Level level, BlockPos pos, BlockState state, Entity entityIn) {
+		super.stepOn(level, pos, state, entityIn);
+		SharedDepotBlockMethods.onLanded(level, entityIn);
+	}
+
+	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+		if (player == null || player.isShiftKeyDown())
+			return InteractionResult.PASS;
+		if (AllItems.WRENCH.isIn(player.getMainHandItem()))
+			return InteractionResult.PASS;
+		return useItemOn(ItemStack.EMPTY, state, level, pos, player, InteractionHand.MAIN_HAND, hitResult);
 	}
 
 	@Override
