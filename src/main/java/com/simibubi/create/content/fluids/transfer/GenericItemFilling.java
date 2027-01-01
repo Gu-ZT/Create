@@ -39,6 +39,8 @@ public class GenericItemFilling {
 	}
 
 	public static boolean canItemBeFilled(Level world, ItemStack stack) {
+		if (stack.isEmpty())
+			return false;
 		if (stack.getItem() == Items.GLASS_BOTTLE)
 			return true;
 		if (stack.getItem() == Items.MILK_BUCKET)
@@ -61,6 +63,8 @@ public class GenericItemFilling {
 	}
 
 	public static int getRequiredAmountForItem(Level world, ItemStack stack, FluidStack availableFluid) {
+		if (stack.isEmpty())
+			return -1;
 		if (stack.getItem() == Items.GLASS_BOTTLE && canFillGlassBottleInternally(availableFluid))
 			return PotionFluidHandler.getRequiredAmountForFilledBottle(stack, availableFluid);
 		if (stack.getItem() == Items.BUCKET && canFillBucketInternally(availableFluid))
@@ -106,6 +110,8 @@ public class GenericItemFilling {
 	}
 
 	public static ItemStack fillItem(Level world, int requiredAmount, ItemStack stack, FluidStack availableFluid) {
+		if (stack.isEmpty())
+			return ItemStack.EMPTY;
 		FluidStack toFill = availableFluid.copy();
 		toFill.setAmount(requiredAmount);
 		availableFluid.shrink(requiredAmount);

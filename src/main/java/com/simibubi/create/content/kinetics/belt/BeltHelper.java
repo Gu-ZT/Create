@@ -26,6 +26,8 @@ public class BeltHelper {
 	public static final ResourceManagerReloadListener LISTENER = resourceManager -> uprightCache.clear();
 
 	public static boolean isItemUpright(ItemStack stack) {
+		if (stack.isEmpty())
+			return false;
 		return uprightCache.computeIfAbsent(
 			stack.getItem(),
 			item -> {

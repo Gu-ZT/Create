@@ -25,6 +25,8 @@ import net.neoforged.neoforge.transfer.transaction.Transaction;
 public class GenericItemEmptying {
 
 	public static boolean canItemBeEmptied(Level world, ItemStack stack) {
+		if (stack.isEmpty())
+			return false;
 		if (PotionFluidHandler.isPotionItem(stack))
 			return true;
 
@@ -45,6 +47,9 @@ public class GenericItemEmptying {
 	public static Pair<FluidStack, ItemStack> emptyItem(Level level, ItemStack stack, boolean simulate) {
 		FluidStack resultingFluid = FluidStack.EMPTY;
 		ItemStack resultingItem = ItemStack.EMPTY;
+
+		if (stack.isEmpty())
+			return Pair.of(resultingFluid, resultingItem);
 
 		if (PotionFluidHandler.isPotionItem(stack))
 			return PotionFluidHandler.emptyPotion(stack, simulate);
